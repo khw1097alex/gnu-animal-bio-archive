@@ -167,7 +167,7 @@ export default function ResearchProjects({
     e.preventDefault()
     if (!isAdmin) return
     if (!newTitle.trim() || !Number.isInteger(Number(newYear)) || Number(newYear)<1900 || Number(newYear)>2100 || (newInfo.participationType!=='independent'&&(!Number.isInteger(Number(newProjectYear)) || Number(newProjectYear)<1 || Number(newProjectYear)>100))) {
-      setCreateError('연도, 과제명, 연차를 확인하세요. (Check calendar year, project title and project year.)')
+      setCreateError('개시연도, 과제명, 연차를 확인하세요. (Check start year, project title and project year.)')
       return
     }
     try {
@@ -239,7 +239,7 @@ export default function ResearchProjects({
               </h2>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              연도 → 과제명 → 연차 순으로 과제를 탐색하고 연구자료 및 성과를 관리합니다. (Browse by calendar year, project title and project year.)
+              개시연도 → 과제명 → 연차 순으로 과제를 탐색하고 연구자료 및 성과를 관리합니다. (Browse by start year, project title and project year.)
             </p>
           </div>
 
@@ -280,7 +280,7 @@ export default function ResearchProjects({
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-4">
-              <label className="text-sm">연도 (Calendar Year)
+              <label className="text-sm">개시연도 (Start Year)
                 <input required type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
               <label className="sm:col-span-2 text-sm">국문 과제명 (Korean Project Title) *
@@ -322,7 +322,7 @@ export default function ResearchProjects({
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              1단계 · 연도 (Calendar Year)
+              1단계 · 개시연도 (Start Year)
             </label>
             <select
               value={selectedMajor}
