@@ -466,6 +466,7 @@ export default function ResearchProjects({
 function ProjectDetailView({
   project,
   workflowStage='projects',
+  directory,
   userEmail,
   isAdmin,
   isSamplePreview,
