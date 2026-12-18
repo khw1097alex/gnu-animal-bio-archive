@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import LinkedPerformance from './LinkedPerformance'
 import { LayoutDashboard, Users, FolderKanban, Target, Award, ChartColumn, ClipboardCheck, CalendarDays, Clock, ListTodo, ChevronRight, FlaskConical, FileText, GraduationCap, Handshake, BookOpen, CircleHelp } from 'lucide-react'
 function VisualIcon({icon:Icon,large=false}) { return <span aria-hidden="true" className={'inline-flex shrink-0 items-center justify-center rounded-xl bg-[#F4EBD7] text-[#88651F] '+(large?'h-12 w-12':'h-8 w-8')}><Icon className={large?'h-6 w-6':'h-4 w-4'} strokeWidth={1.8}/></span> }
 function SectionTitle({icon,title}) { return <h2 className="flex items-center gap-2 font-bold"><VisualIcon icon={icon}/>{title}</h2> }
@@ -12,7 +13,7 @@ const english={"논문":"Paper","특허":"Patent","학술발표":"Conference Pre
 const bilingual=x=>english[x]?x+' ('+english[x]+')':x
 const empty={members:[],goals:[],outputs:[]}
 const id=()=>crypto.randomUUID()
-export default function LabManagement({tab,projects=[],sample=false,onTabChange}){
+export default function LabManagement({tab,projects=[],sample=false,onTabChange,isAdmin=false,userUid='',userEmail='',linkedEnabled=false}){
  const [data,setData]=useState(empty)
  const [month,setMonth]=useState(()=>new Date().toISOString().slice(0,7))
  const [member,setMember]=useState('')
@@ -37,6 +38,7 @@ export default function LabManagement({tab,projects=[],sample=false,onTabChange}
  const titles={dashboard:'대시보드 (Dashboard)',members:'연구실원 (Members)',individual:'개인성과관리 (Individual Performance)',performance:'전체성과관리 (Laboratory Performance)'}
  return <section className="space-y-5">
  <div><p className="text-xs font-semibold tracking-widest text-[#795613]">연구실 관리 (Laboratory Management)</p><h1 className="mt-2 flex items-center gap-3 text-3xl font-bold"><VisualIcon large icon={{dashboard:LayoutDashboard,members:Users,individual:ClipboardCheck,performance:Award}[tab]||LayoutDashboard}/>{titles[tab]}</h1></div>
+ {linkedEnabled&&['individual','performance','dashboard'].includes(tab)&&(isAdmin||tab==='individual')&&<LinkedPerformance projects={projects} tab={tab==='individual'?'individual':'performance'} isAdmin={isAdmin} userUid={userUid} userEmail={userEmail} sample={sample}/>}
  <div role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">기능 검토용 데모 · 가상 데이터만 입력하세요. 입력 정보는 현재 화면 세션에만 유지되며 서버에 저장되지 않습니다. 교수 승인 기능은 권한 검증 없는 시연입니다. (Demo: use fictional data only. Records are session-only and not saved to a server. Approval is simulated without role verification.)</div>
  <label className="flex flex-wrap items-center gap-2 text-sm"><VisualIcon icon={CalendarDays}/>조회 기준 월 (Reporting Month) <input className={field+' max-w-48 ml-2'} type="month" value={month} onChange={e=>e.target.value&&setMonth(e.target.value)}/></label>
  {tab==='dashboard'&&<>
