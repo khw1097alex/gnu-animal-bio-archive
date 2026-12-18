@@ -57,7 +57,7 @@ export default function App() {
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const [plAccess,setPlAccess]=useState({uid:null,approved:false})
-  useEffect(()=>{if(!user?.uid||!user.emailVerified||isAdmin)return;const uid=user.uid;return onSnapshot(doc(db,'lab_users',uid),{includeMetadataChanges:true},snap=>{const a=snap.data();setPlAccess({uid,approved:!snap.metadata.fromCache&&a?.status==='active'&&a.role==='PL'&&a.permissions?.projects===true})},()=>setPlAccess({uid,approved:false}))},[user?.uid,user?.emailVerified,isAdmin])
+  useEffect(()=>{if(!user?.uid||!user.emailVerified||isAdmin)return;const uid=user.uid;return onSnapshot(doc(db,'lab_users',uid),{includeMetadataChanges:true},snap=>{const a=snap.data();setPlAccess({uid,approved:!snap.metadata.fromCache&&a?.status==='active'&&a.role==='PL'&&a.permissions?.projects===true,member:!snap.metadata.fromCache&&a?.status==='active'&&['PL','PM'].includes(a.role)&&a.permissions?.projects===true})},()=>setPlAccess({uid,approved:false}))},[user?.uid,user?.emailVerified,isAdmin])
   const approvedPL=Boolean(user?.emailVerified&&plAccess.uid===user.uid&&plAccess.approved)
   const directoryEnabled=Boolean(isAdmin&&directoryConfig.uid===user?.uid&&directoryConfig.enabled)
 
@@ -285,6 +285,7 @@ export default function App() {
             key={activeTab}
             workflowStage={activeTab}
             directoryEnabled={directoryEnabled}
+            approvedMember={Boolean(user?.emailVerified&&plAccess.uid===user.uid&&plAccess.member&&directoryConfig.uid===user.uid&&directoryConfig.enabled)}
             approvedPL={approvedPL&&directoryConfig.uid===user?.uid&&directoryConfig.enabled}
             userUid={user?.uid||''}
             planEnabled={planEnabled}
