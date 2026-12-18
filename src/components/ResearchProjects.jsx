@@ -135,7 +135,7 @@ export default function ResearchProjects({
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [selectedProjectId, setSelectedProjectId] = useState(null)
-  const [detailTab, setDetailTab] = useState('workflow') // 'overview' | 'literature' | 'meetings' | 'achievements'
+  const [detailTab, setDetailTab] = useState('info')
 
   // 새 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -398,7 +398,7 @@ export default function ResearchProjects({
               onChange={(e) => {
                 if (e.target.value) {
                   setSelectedProjectId(e.target.value)
-                  setDetailTab('workflow')
+                  setDetailTab('info')
                 }
               }}
               className="w-full rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
@@ -434,7 +434,7 @@ export default function ResearchProjects({
               key={proj.id}
               onClick={() => {
                 setSelectedProjectId(proj.id)
-                setDetailTab('workflow')
+                setDetailTab('info')
               }}
               className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-400 hover:shadow-sm cursor-pointer"
             >
@@ -799,20 +799,15 @@ function ProjectDetailView({
 
         {/* 프로젝트 상세 기능 탐색 */}
         <nav aria-label="프로젝트 기능 (Project Navigation)" className="border-t border-[#E6DDD0] pt-4">
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {[
               {id:'info',ko:'과제 기본정보',en:'Project Information',icon:FolderTree},
               {id:'annual',ko:'연차별 성과관리',en:'Annual Performance',icon:Target},
               {id:'subprojects',ko:'하위 프로젝트',en:'Subprojects',icon:FlaskConical,count:(project.subprojects||[]).length},
-              {id:'workflow',ko:'연구 수행 단계',en:'Workflow Records',icon:ClipboardCheck},
-              {id:'overview',ko:'참여자 · 알림',en:'Team & Alerts',icon:Users},
-              {id:'literature',ko:'문헌조사',en:'Literature',icon:BookMarked,count:(project.literature||[]).length},
-              {id:'meetings',ko:'회의 · 체크리스트',en:'Meetings & Tasks',icon:ClipboardCheck,count:(project.meetings||[]).length},
-              {id:'achievements',ko:'결과 활용',en:'Research Outputs',icon:Award,count:(project.achievements||[]).length},
             ].map(tab=>{
               const Icon=tab.icon
               const active=detailTab===tab.id
-              return <button key={tab.id} type="button" aria-current={active?'page':undefined} onClick={()=>{if(!active){setEditingProjectInfo(false);onDetailTabChange(tab.id)}}} className={'relative min-w-0 flex flex-col items-center justify-center gap-1 rounded-lg border-b-2 px-2 py-3 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(active?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-transparent text-[#6F675E] hover:bg-[#FAF8F3] hover:text-[#2E2A26]')}>
+              return <button key={tab.id} type="button" aria-current={active?'page':undefined} onClick={()=>{if(!active){setEditingProjectInfo(false);onDetailTabChange(tab.id)}}} className={'relative min-w-0 flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-3 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(active?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-[#E6DDD0] text-[#6F675E] hover:bg-[#FAF8F3] hover:text-[#2E2A26]')}>
                 <span className="flex items-center justify-center gap-1.5"><Icon aria-hidden="true" className="h-4 w-4 shrink-0"/>{tab.count>0&&<span className="text-[10px] font-medium tabular-nums text-[#8B6F3D]">{tab.count}</span>}</span>
                 <span lang="ko" className={'text-xs leading-snug break-keep [overflow-wrap:anywhere] '+(active?'font-semibold':'font-medium')}>{tab.ko}</span>
                 <span lang="en" className="text-[11px] font-normal leading-snug [overflow-wrap:anywhere]">{tab.en}</span>
@@ -853,6 +848,8 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
+      {detailTab==='info'&&<details className="rounded-xl border border-[#E6DDD0] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#8B6F3D]">상위 과제 참여자 및 기존 기록 (Parent Team & Legacy Records)</summary><p className="mt-2 text-xs text-slate-600">상위 과제 참여자 지정 및 이전 기록 열람용입니다. 신규 세부 연구활동은 하위 프로젝트에서 관리하세요. (Manage new research activities within subprojects.)</p><div className="mt-3 flex flex-wrap gap-2">{[['overview','상위 과제 참여자 (Parent Team)'],['workflow','기존 수행 기록 (Legacy Workflow)'],['literature','기존 문헌 (Legacy Literature)'],['meetings','기존 회의 (Legacy Meetings)'],['achievements','기존 성과 (Legacy Outputs)']].map(([key,label])=><button key={key} type="button" onClick={()=>onDetailTabChange(key)} className="rounded-lg border border-[#E6DDD0] px-3 py-2 text-xs text-slate-600">{label}</button>)}</div></details>}
+      {['overview','workflow','literature','meetings','achievements'].includes(detailTab)&&<div className="rounded-lg border border-[#E6DDD0] bg-[#FAF8F3] p-3 text-sm"><button type="button" onClick={()=>onDetailTabChange('info')} className="font-medium text-[#8B6F3D]">← 과제 기본정보 (Project Information)</button><p className="mt-1 text-xs text-slate-600">상위 과제의 기존 기록입니다. 신규 세부 활동은 하위 프로젝트를 이용하세요. (Legacy parent records; use subprojects for new activities.)</p></div>}
       {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview&&performanceEnabled} onSave={saveProjectUpdate}/>}
