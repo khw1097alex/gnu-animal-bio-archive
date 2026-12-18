@@ -298,6 +298,7 @@ export default function App() {
             key={effectiveTab}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
+            approvedMember={Boolean(approved&&['PL','PM'].includes(access.data?.role)&&canProjects)}
             approvedPL={Boolean(approved&&access.data?.role==='PL'&&canProjects)}
             userUid={user?.uid||''}
             planEnabled={planEnabled}
