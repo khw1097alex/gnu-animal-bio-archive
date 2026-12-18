@@ -8,6 +8,7 @@ import {
   AlertCircle,
   Plus,
   X,
+  Trash2,
 } from 'lucide-react'
 import { RESEARCH_CATEGORIES } from '../data/sampleData'
 
@@ -22,12 +23,19 @@ function isValidExternalUrl(url) {
   }
 }
 
-// 연구 자료 아카이브 목록, 검색, 태그 필터 화면
-export default function ResearchArchive({ items, onAddItem }) {
+// 연구 자료 아카이브 목록, 검색, 태그 필터 화면 (관리자만 등록·삭제 가능)
+export default function ResearchArchive({
+  items,
+  isAdmin,
+  isSamplePreview,
+  onAddItem,
+  onDeleteItem,
+}) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('전체')
   const [selectedTag, setSelectedTag] = useState('')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
   // 새 연구 자료 추가 폼 상태
   const [newTitle, setNewTitle] = useState('')
@@ -43,7 +51,7 @@ export default function ResearchArchive({ items, onAddItem }) {
   const allTags = useMemo(() => {
     const tagSet = new Set()
     items.forEach((item) => {
-      item.tags.forEach((tag) => tagSet.add(tag))
+      ;(item.tags || []).forEach((tag) => tagSet.add(tag))
     })
     return Array.from(tagSet)
   }, [items])
@@ -54,14 +62,14 @@ export default function ResearchArchive({ items, onAddItem }) {
     return items.filter((item) => {
       const matchesCategory =
         selectedCategory === '전체' || item.category === selectedCategory
-      const matchesTag = !selectedTag || item.tags.includes(selectedTag)
+      const matchesTag = !selectedTag || (item.tags || []).includes(selectedTag)
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.summary.toLowerCase().includes(q) ||
-        item.authors.toLowerCase().includes(q) ||
-        item.journal.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q))
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.summary || '').toLowerCase().includes(q) ||
+        (item.authors || '').toLowerCase().includes(q) ||
+        (item.journal || '').toLowerCase().includes(q) ||
+        (item.tags || []).some((t) => t.toLowerCase().includes(q))
 
       return matchesCategory && matchesTag && matchesQuery
     })
@@ -73,8 +81,12 @@ export default function ResearchArchive({ items, onAddItem }) {
     setSelectedTag('')
   }
 
-  const handleAddSubmit = (e) => {
+  const handleAddSubmit = async (e) => {
     e.preventDefault()
+    if (!isAdmin) {
+      setFormError('관리자 계정으로 로그인한 경우에만 자료를 등록할 수 있습니다.')
+      return
+    }
     if (!newTitle.trim() || !newSummary.trim()) {
       setFormError('논문 제목과 요약 내용은 필수 입력 항목입니다.')
       return
@@ -89,27 +101,32 @@ export default function ResearchArchive({ items, onAddItem }) {
       .map((t) => t.trim())
       .filter(Boolean)
 
-    onAddItem({
-      id: `res-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      year: new Date().getFullYear(),
-      authors: newAuthors.trim() || '경상국립대 동물생명융합학부',
-      journal: newJournal.trim() || '연구실 아카이브 등록 자료',
-      tags: parsedTags.length > 0 ? parsedTags : [newCategory],
-      link: newLink.trim(),
-      summary: newSummary.trim(),
-    })
+    try {
+      setSubmitting(true)
+      setFormError('')
+      await onAddItem({
+        title: newTitle.trim(),
+        category: newCategory,
+        year: new Date().getFullYear(),
+        authors: newAuthors.trim() || '경상국립대 동물생명융합학부',
+        journal: newJournal.trim() || '연구실 아카이브 등록 자료',
+        tags: parsedTags.length > 0 ? parsedTags : [newCategory],
+        link: newLink.trim(),
+        summary: newSummary.trim(),
+      })
 
-    // 입력 폼 초기화
-    setNewTitle('')
-    setNewAuthors('')
-    setNewJournal('')
-    setNewTags('')
-    setNewLink('')
-    setNewSummary('')
-    setFormError('')
-    setShowAddForm(false)
+      setNewTitle('')
+      setNewAuthors('')
+      setNewJournal('')
+      setNewTags('')
+      setNewLink('')
+      setNewSummary('')
+      setShowAddForm(false)
+    } catch {
+      // 상위 App.jsx에서 한국어 오류 배너로 안내
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const hasActiveFilters =
@@ -128,33 +145,36 @@ export default function ResearchArchive({ items, onAddItem }) {
               대체사료, 단백질 가수분해물, 육질 저장안정성 등 주요 연구 자료를 검색하고 태그로 모아보세요.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition shrink-0 cursor-pointer"
-          >
-            {showAddForm ? (
-              <>
-                <X className="h-4 w-4" />
-                <span>등록 닫기</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" />
-                <span>연구 자료 추가</span>
-              </>
-            )}
-          </button>
+          {/* 관리자 로그인 시에만 '연구 자료 추가' 버튼 노출 */}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition shrink-0 cursor-pointer"
+            >
+              {showAddForm ? (
+                <>
+                  <X className="h-4 w-4" />
+                  <span>등록 닫기</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  <span>연구 자료 추가</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
-        {/* 새 연구 자료 등록 폼 */}
-        {showAddForm && (
+        {/* 새 연구 자료 등록 폼 (관리자 전용) */}
+        {isAdmin && showAddForm && (
           <form
             onSubmit={handleAddSubmit}
             className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3"
           >
             <div className="text-sm font-semibold text-emerald-900">
-              새 연구 자료 등록 (현재 브라우저 세션에 반영됩니다)
+              새 연구 자료 등록 (Firestore에 영구 저장됩니다)
             </div>
             {formError && (
               <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 border border-rose-200">
@@ -204,14 +224,14 @@ export default function ResearchArchive({ items, onAddItem }) {
               />
               <input
                 type="url"
-                placeholder="외부 논문/파일 링크 (https://...)"
+                placeholder="외부 논문/Google Drive 링크 (https://...)"
                 value={newLink}
                 onChange={(e) => setNewLink(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
               />
               <textarea
                 rows={3}
-                placeholder="핵심 연구 요약 *"
+                placeholder="핵심 연구 요약 (텍스트/마크다운) *"
                 value={newSummary}
                 onChange={(e) => setNewSummary(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
@@ -227,9 +247,10 @@ export default function ResearchArchive({ items, onAddItem }) {
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 cursor-pointer"
+                disabled={submitting}
+                className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
-                아카이브에 추가
+                {submitting ? '저장 중...' : 'Firestore에 저장'}
               </button>
             </div>
           </form>
@@ -358,14 +379,14 @@ export default function ResearchArchive({ items, onAddItem }) {
                     {item.authors} · <span className="italic">{item.journal}</span>
                   </p>
 
-                  <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                  <p className="mt-3 text-sm leading-relaxed text-slate-700 whitespace-pre-line">
                     {item.summary}
                   </p>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {item.tags.map((tag) => (
+                    {(item.tags || []).map((tag) => (
                       <button
                         key={tag}
                         type="button"
@@ -383,7 +404,20 @@ export default function ResearchArchive({ items, onAddItem }) {
                     ))}
                   </div>
 
-                  <div className="flex items-center justify-end">
+                  <div className="flex items-center justify-between gap-2">
+                    {isAdmin && !isSamplePreview ? (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteItem(item.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>삭제</span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+
                     {validLink ? (
                       <a
                         href={item.link}
@@ -410,3 +444,4 @@ export default function ResearchArchive({ items, onAddItem }) {
     </section>
   )
 }
+

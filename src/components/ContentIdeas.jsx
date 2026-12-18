@@ -18,10 +18,12 @@ const STATUS_BADGE_STYLE = {
   완료: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 }
 
-// 콘텐츠 아이디어 및 초고 작성/수정/삭제 관리 화면
+// 콘텐츠 아이디어 및 초고 관리 화면 (열람은 누구나, 작성·수정·삭제는 관리자만 가능)
 export default function ContentIdeas({
   ideas,
   archiveItems,
+  isAdmin,
+  isSamplePreview,
   onAddIdea,
   onUpdateIdea,
   onDeleteIdea,
@@ -31,6 +33,7 @@ export default function ContentIdeas({
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
 
   // 작성/수정 폼 상태
   const [title, setTitle] = useState('')
@@ -47,9 +50,9 @@ export default function ContentIdeas({
       const matchesType = selectedType === '전체' || item.type === selectedType
       const matchesQuery =
         !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.draft.toLowerCase().includes(q) ||
-        item.targetAudience.toLowerCase().includes(q)
+        (item.title || '').toLowerCase().includes(q) ||
+        (item.draft || '').toLowerCase().includes(q) ||
+        (item.targetAudience || '').toLowerCase().includes(q)
       return matchesType && matchesQuery
     })
   }, [ideas, selectedType, searchQuery])
@@ -84,8 +87,12 @@ export default function ContentIdeas({
     setFormError('')
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (!isAdmin) {
+      setFormError('관리자 계정으로 로그인한 경우에만 저장할 수 있습니다.')
+      return
+    }
     if (!title.trim() || !draft.trim()) {
       setFormError('제목과 초고 본문을 모두 입력해 주세요.')
       return
@@ -102,15 +109,20 @@ export default function ContentIdeas({
       updatedAt: today,
     }
 
-    if (editingId) {
-      onUpdateIdea(editingId, payload)
-    } else {
-      onAddIdea({
-        id: `idea-${Date.now()}`,
-        ...payload,
-      })
+    try {
+      setSubmitting(true)
+      setFormError('')
+      if (editingId) {
+        await onUpdateIdea(editingId, payload)
+      } else {
+        await onAddIdea(payload)
+      }
+      closeForm()
+    } catch {
+      // 상위 App.jsx에서 한국어 오류 배너로 안내
+    } finally {
+      setSubmitting(false)
     }
-    closeForm()
   }
 
   const handleCopyDraft = async (item) => {
@@ -136,14 +148,18 @@ export default function ContentIdeas({
               연구 자료를 바탕으로 논문 요약, 세미나 노트, 산학협력 제안 초고를 작성하고 관리합니다.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition shrink-0 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>새 아이디어 · 초고 작성</span>
-          </button>
+
+          {/* 관리자 로그인 시에만 새 초고 작성 버튼 노출 */}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition shrink-0 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>새 아이디어 · 초고 작성</span>
+            </button>
+          )}
         </div>
 
         {/* 검색 및 유형 필터 */}
@@ -177,8 +193,8 @@ export default function ContentIdeas({
         </div>
       </div>
 
-      {/* 작성 / 수정 폼 */}
-      {isFormOpen && (
+      {/* 작성 / 수정 폼 (관리자 전용) */}
+      {isAdmin && isFormOpen && (
         <form
           onSubmit={handleSubmit}
           className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-4"
@@ -285,7 +301,7 @@ export default function ContentIdeas({
 
             <div className="sm:col-span-3">
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                초고 본문 *
+                초고 본문 (텍스트 / 마크다운) *
               </label>
               <textarea
                 rows={6}
@@ -307,9 +323,14 @@ export default function ContentIdeas({
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800 cursor-pointer"
+              disabled={submitting}
+              className="rounded-xl bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
             >
-              {editingId ? '수정 저장' : '작성 완료'}
+              {submitting
+                ? '저장 중...'
+                : editingId
+                  ? 'Firestore 수정 저장'
+                  : 'Firestore에 저장'}
             </button>
           </div>
         </form>
@@ -323,7 +344,7 @@ export default function ContentIdeas({
             표시할 아이디어·초고가 없습니다
           </h3>
           <p className="mt-1 text-sm text-slate-500">
-            검색어를 비우거나 &lsquo;새 아이디어 · 초고 작성&rsquo; 버튼으로 첫 초고를 만들어 보세요.
+            검색어를 비우거나 관리자 로그인 후 새 초고를 작성해 보세요.
           </p>
         </div>
       ) : (
@@ -355,7 +376,10 @@ export default function ContentIdeas({
                     {item.title}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    대상 독자: <span className="font-medium text-slate-700">{item.targetAudience}</span>
+                    대상 독자:{' '}
+                    <span className="font-medium text-slate-700">
+                      {item.targetAudience}
+                    </span>
                     {item.relatedArchiveTitle && (
                       <>
                         {' · '}참고 연구:{' '}
@@ -367,7 +391,7 @@ export default function ContentIdeas({
                   </p>
                 </div>
 
-                {/* 수정 / 복사 / 삭제 버튼 */}
+                {/* 복사 버튼 (누구나) + 수정/삭제 버튼 (관리자 전용) */}
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
@@ -387,22 +411,27 @@ export default function ContentIdeas({
                       </>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditForm(item)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>수정</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteIdea(item.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>삭제</span>
-                  </button>
+
+                  {isAdmin && !isSamplePreview && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(item)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>수정</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteIdea(item.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>삭제</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -416,3 +445,4 @@ export default function ContentIdeas({
     </section>
   )
 }
+

@@ -1,34 +1,161 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+} from 'firebase/auth'
+import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
+import { auth, googleProvider } from './firebase'
+import { isAdminEmail } from './config/admin'
 import {
   initialResearchArchive,
   initialContentIdeas,
 } from './data/sampleData'
+import {
+  subscribeResearchArchive,
+  subscribeContentIdeas,
+  addResearchItem,
+  deleteResearchItem,
+  addContentIdea,
+  updateContentIdea,
+  deleteContentIdea,
+  seedSampleDataToFirestore,
+  translateFirebaseError,
+} from './services/archiveService'
 
-// 전체 앱의 최상위 컴포넌트 (연구 아카이브와 콘텐츠 아이디어 상태를 로컬에서 관리)
+// 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App() {
   const [activeTab, setActiveTab] = useState('archive')
-  const [archiveItems, setArchiveItems] = useState(initialResearchArchive)
-  const [ideas, setIdeas] = useState(initialContentIdeas)
 
-  const handleAddArchiveItem = (newItem) => {
-    setArchiveItems((prev) => [newItem, ...prev])
-  }
+  // 인증 상태 및 관리자 권한 분기
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [loggingIn, setLoggingIn] = useState(false)
+  const isAdmin = isAdminEmail(user?.email)
 
-  const handleAddIdea = (newIdea) => {
-    setIdeas((prev) => [newIdea, ...prev])
-  }
+  // Firestore 데이터 상태
+  const [firestoreArchive, setFirestoreArchive] = useState([])
+  const [firestoreIdeas, setFirestoreIdeas] = useState([])
+  const [archiveLoaded, setArchiveLoaded] = useState(false)
+  const [ideasLoaded, setIdeasLoaded] = useState(false)
+  const [seeding, setSeeding] = useState(false)
+  const [errorBanner, setErrorBanner] = useState('')
 
-  const handleUpdateIdea = (id, updatedFields) => {
-    setIdeas((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updatedFields } : item)),
+  // 1. Firebase 로그인 상태 감시 및 리다이렉트 로그인 결과 처리
+  useEffect(() => {
+    getRedirectResult(auth).catch((error) => {
+      setErrorBanner(translateFirebaseError(error))
+    })
+
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser)
+      setAuthLoading(false)
+    })
+    return () => unsubscribe()
+  }, [])
+
+  // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
+  useEffect(() => {
+    const unsubArchive = subscribeResearchArchive(
+      (list) => {
+        setFirestoreArchive(list)
+        setArchiveLoaded(true)
+      },
+      (msg) => {
+        setErrorBanner(msg)
+        setArchiveLoaded(true)
+      },
     )
+
+    const unsubIdeas = subscribeContentIdeas(
+      (list) => {
+        setFirestoreIdeas(list)
+        setIdeasLoaded(true)
+      },
+      (msg) => {
+        setErrorBanner(msg)
+        setIdeasLoaded(true)
+      },
+    )
+
+    return () => {
+      unsubArchive()
+      unsubIdeas()
+    }
+  }, [])
+
+  // Firestore가 아직 비어 있을 때는 1~2교시 샘플 데이터를 미리보기로 표시
+  const isSamplePreview =
+    archiveLoaded &&
+    ideasLoaded &&
+    firestoreArchive.length === 0 &&
+    firestoreIdeas.length === 0
+
+  const displayArchive = isSamplePreview
+    ? initialResearchArchive
+    : firestoreArchive
+  const displayIdeas = isSamplePreview ? initialContentIdeas : firestoreIdeas
+
+  // Google 로그인 실행 (팝업 차단 시 리다이렉트 방식으로 자동 전환)
+  const handleLogin = async () => {
+    if (loggingIn) return
+    try {
+      setErrorBanner('')
+      setLoggingIn(true)
+      await signInWithPopup(auth, googleProvider)
+    } catch (error) {
+      if (
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider)
+          return
+        } catch (redirectError) {
+          setErrorBanner(translateFirebaseError(redirectError))
+        }
+      } else {
+        setErrorBanner(translateFirebaseError(error))
+      }
+    } finally {
+      setLoggingIn(false)
+    }
   }
 
-  const handleDeleteIdea = (id) => {
-    setIdeas((prev) => prev.filter((item) => item.id !== id))
+  const handleLogout = async () => {
+    try {
+      setErrorBanner('')
+      await signOut(auth)
+    } catch (error) {
+      setErrorBanner(translateFirebaseError(error))
+    }
+  }
+
+  // 관리자 전용 Firestore 쓰기 작업 래퍼 (권한 거부 등 오류 메시지 표시)
+  const runAdminAction = async (actionFn) => {
+    try {
+      setErrorBanner('')
+      await actionFn()
+    } catch (error) {
+      setErrorBanner(translateFirebaseError(error))
+      throw error
+    }
+  }
+
+  const handleSeedSamples = async () => {
+    setSeeding(true)
+    try {
+      await runAdminAction(() => seedSampleDataToFirestore())
+    } catch {
+      // runAdminAction에서 오류 배너 표시
+    } finally {
+      setSeeding(false)
+    }
   }
 
   return (
@@ -36,30 +163,93 @@ export default function App() {
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        archiveCount={archiveItems.length}
-        ideasCount={ideas.length}
+        archiveCount={displayArchive.length}
+        ideasCount={displayIdeas.length}
+        user={user}
+        isAdmin={isAdmin}
+        authLoading={authLoading}
+        loggingIn={loggingIn}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 space-y-5">
+        {/* 인증/권한 오류 안내 배너 */}
+        {errorBanner && (
+          <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="h-5 w-5 shrink-0 text-rose-600 mt-0.5" />
+              <span>{errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorBanner('')}
+              className="rounded-lg p-1 text-rose-500 hover:bg-rose-100 cursor-pointer"
+              aria-label="오류 안내 닫기"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
+        {isSamplePreview && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
+              <div>
+                <p className="font-semibold">
+                  현재 기본 샘플 데이터를 미리보기로 표시하고 있습니다.
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 글을 직접 등록할 수 있습니다.
+                </p>
+              </div>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleSeedSamples}
+                disabled={seeding}
+                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                {seeding
+                  ? 'Firestore에 저장 중...'
+                  : '샘플 데이터 Firestore에 초기 저장'}
+              </button>
+            )}
+          </div>
+        )}
+
         {activeTab === 'archive' ? (
           <ResearchArchive
-            items={archiveItems}
-            onAddItem={handleAddArchiveItem}
+            items={displayArchive}
+            isAdmin={isAdmin}
+            isSamplePreview={isSamplePreview}
+            onAddItem={(item) => runAdminAction(() => addResearchItem(item))}
+            onDeleteItem={(id) =>
+              runAdminAction(() => deleteResearchItem(id))
+            }
           />
         ) : (
           <ContentIdeas
-            ideas={ideas}
-            archiveItems={archiveItems}
-            onAddIdea={handleAddIdea}
-            onUpdateIdea={handleUpdateIdea}
-            onDeleteIdea={handleDeleteIdea}
+            ideas={displayIdeas}
+            archiveItems={displayArchive}
+            isAdmin={isAdmin}
+            isSamplePreview={isSamplePreview}
+            onAddIdea={(idea) => runAdminAction(() => addContentIdea(idea))}
+            onUpdateIdea={(id, fields) =>
+              runAdminAction(() => updateContentIdea(id, fields))
+            }
+            onDeleteIdea={(id) => runAdminAction(() => deleteContentIdea(id))}
           />
         )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        경상국립대학교 동물생명융합학부 · 연구 아카이브 및 콘텐츠 아이디어 프로토타입 (Vite + React + Tailwind CSS)
+        경상국립대학교 동물생명융합학부 · 연구 아카이브 및 콘텐츠 아이디어 (Firebase Spark + Vercel)
       </footer>
     </div>
   )
 }
+

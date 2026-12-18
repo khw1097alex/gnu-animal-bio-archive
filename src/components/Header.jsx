@@ -17,6 +17,7 @@ export default function Header({
   user,
   isAdmin,
   authLoading,
+  loggingIn,
   onLogin,
   onLogout,
 }) {
@@ -122,10 +123,11 @@ export default function Header({
                 <button
                   type="button"
                   onClick={onLogin}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 transition cursor-pointer"
+                  disabled={loggingIn}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 transition cursor-pointer"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  <span>관리자 Google 로그인</span>
+                  <span>{loggingIn ? '로그인 창 여는 중...' : '관리자 Google 로그인'}</span>
                 </button>
               )}
             </div>
