@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+  function admin() { return verified() && request.auth.token.email == 'khw1097@gmail.com'; }
+  function owner(uid) { return verified() && request.auth.uid == uid; }
+  function accessPath() { return /databases/$(database)/documents/lab_users/$(request.auth.uid); }
+  function granted(feature) {
+   return verified() && exists(accessPath()) && get(accessPath()).data.status == 'active' && get(accessPath()).data.permissions.get(feature, false) == true;
+  }
+  function profileValid(p) {
+   return p.keys().hasAll(['name','englishName','affiliation','degree','researchArea','researcherNumber','orcid','photo'])
+   && p.keys().hasOnly(['name','englishName','affiliation','degree','researchArea','researcherNumber','orcid','photo'])
+   && p.name is string && p.name.size() > 0 && p.name.size() <= 200
+   && p.englishName is string && p.englishName.size() > 0 && p.englishName.size() <= 200
+   && p.affiliation is string && p.affiliation.size() > 0 && p.affiliation.size() <= 200
+   && p.degree is string && p.degree.size() > 0 && p.degree.size() <= 100
+   && p.researchArea is string && p.researchArea.size() <= 200
+   && p.researcherNumber is string && p.researcherNumber.size() <= 200
+   && p.orcid is string && p.orcid.size() <= 19
+   && p.photo is string && p.photo.size() <= 150000 && p.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+  }
+  function validPermissions(p) {
+   return p.keys().hasOnly(['dashboard','members','projects','individual','performance','archive','ideas','image'])
+   && p.get('dashboard',false) is bool && p.get('members',false) is bool
+   && p.get('projects',false) is bool && p.get('individual',false) is bool
+   && p.get('performance',false) is bool && p.get('archive',false) is bool
+   && p.get('ideas',false) is bool && p.get('image',false) is bool;
+  }
+  match /lab_config/access {
+   allow get: if verified();
+   allow list, write: if false;
+  }
+  match /lab_users/{uid} {
+   allow get: if owner(uid) || admin();
+   allow list: if admin();
+   allow create: if owner(uid)
+    && request.resource.data.keys().hasOnly(['uid','email','profile','status','permissions','createdAt'])
+    && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email
+    && request.resource.data.status == 'pending' && request.resource.data.permissions == {}
+    && request.resource.data.createdAt == request.time && profileValid(request.resource.data.profile);
+   allow update: if admin()
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','permissions','reviewedAt'])
+    && request.resource.data.status in ['pending','active','suspended','rejected']
+    && validPermissions(request.resource.data.permissions)
+    && request.resource.data.reviewedAt == request.time;
+   allow delete: if false;
+  }
+  match /research_projects/{id} {
+   allow read: if admin() || granted('projects');
+   allow create, delete: if admin();
+   allow update: if admin() || (granted('projects')
+    && resource.data.pl.email == request.auth.token.email
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications']));
+  }
+  match /research_archive/{id} {
+   allow read: if admin() || granted('archive');
+   allow write: if admin();
+  }
+  match /content_ideas/{id} {
+   allow read: if admin() || granted('ideas');
+   allow write: if admin();
+  }
+  match /{document=**} { allow read, write: if false; }
+ }
+}

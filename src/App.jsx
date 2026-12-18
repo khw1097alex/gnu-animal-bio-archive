@@ -14,7 +14,9 @@ import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
 import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
-import { auth, googleProvider } from './firebase'
+import { auth, googleProvider, db } from './firebase'
+import { doc, onSnapshot } from 'firebase/firestore'
+import { useAccess, Onboarding, UserManagement, FEATURES } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
 import {
@@ -47,7 +49,17 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [loggingIn, setLoggingIn] = useState(false)
-  const isAdmin = isAdminEmail(user?.email)
+  const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
+  const access = useAccess(user, isAdmin)
+  const [config, setConfig] = useState({uid:null,enabled:false})
+  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),snap=>setConfig({uid,enabled:snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
+  const enabled=Boolean(user && config.uid===user.uid && config.enabled)
+  const approved=enabled && access.loaded && !access.error && access.data?.status==='active'
+  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
+  if(isAdmin && enabled) allowed.push('users')
+  const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
+  const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
+  const navigate=key=>{if(allowed.includes(key))setActiveTab(key)}
 
   // Firestore 데이터 상태
   const [firestoreProjects, setFirestoreProjects] = useState([])
@@ -78,7 +90,8 @@ export default function App() {
 
   // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
   useEffect(() => {
-    const unsubProjects = subscribeProjects(
+    setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
+    const unsubProjects = canProjects ? subscribeProjects(
       (list) => {
         setFirestoreProjects(list)
         setProjectsLoaded(true)
@@ -87,9 +100,9 @@ export default function App() {
         setErrorBanner(msg)
         setProjectsLoaded(true)
       },
-    )
+    ) : ()=>{}
 
-    const unsubArchive = subscribeResearchArchive(
+    const unsubArchive = canArchive ? subscribeResearchArchive(
       (list) => {
         setFirestoreArchive(list)
         setArchiveLoaded(true)
@@ -98,9 +111,9 @@ export default function App() {
         setErrorBanner(msg)
         setArchiveLoaded(true)
       },
-    )
+    ) : ()=>{}
 
-    const unsubIdeas = subscribeContentIdeas(
+    const unsubIdeas = canIdeas ? subscribeContentIdeas(
       (list) => {
         setFirestoreIdeas(list)
         setIdeasLoaded(true)
@@ -109,14 +122,14 @@ export default function App() {
         setErrorBanner(msg)
         setIdeasLoaded(true)
       },
-    )
+    ) : ()=>{}
 
     return () => {
       unsubProjects()
       unsubArchive()
       unsubIdeas()
     }
-  }, [])
+  }, [user?.uid,canProjects,canArchive,canIdeas])
 
   // Firestore가 아직 비어 있을 때는 샘플 데이터를 미리보기로 표시
   const isProjectsSamplePreview = projectsLoaded && firestoreProjects.length === 0
@@ -126,13 +139,13 @@ export default function App() {
     firestoreArchive.length === 0 &&
     firestoreIdeas.length === 0
 
-  const displayProjects = isProjectsSamplePreview
+  const displayProjects = !canProjects ? [] : isProjectsSamplePreview
     ? initialProjects
     : firestoreProjects
-  const displayArchive = isArchiveSamplePreview
+  const displayArchive = !canArchive ? [] : isArchiveSamplePreview
     ? initialResearchArchive
     : firestoreArchive
-  const displayIdeas = isArchiveSamplePreview
+  const displayIdeas = !canIdeas ? [] : isArchiveSamplePreview
     ? initialContentIdeas
     : firestoreIdeas
 
@@ -201,8 +214,10 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF9F6] text-slate-900">
       <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
+        activeTab={effectiveTab}
+        onTabChange={navigate}
+        allowed={allowed}
+        approved={approved}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
@@ -236,7 +251,7 @@ export default function App() {
         )}
 
         {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {showSampleBanner && ['projects','archive','ideas'].includes(activeTab) && (
+        {showSampleBanner && ['projects','archive','ideas'].includes(effectiveTab) && (
           <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
@@ -264,10 +279,13 @@ export default function App() {
           </div>
         )}
 
-        <div hidden={!['dashboard','members','individual','performance'].includes(activeTab)}>
-          <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} />
-        </div>
-        {['dashboard','members','individual','performance'].includes(activeTab) ? null : activeTab === 'projects' ? (
+        {!user ? <div className="rounded-xl bg-white p-6">Google 계정으로 로그인하세요. (Sign in with Google.)</div> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !access.data ? <Onboarding user={user}/> : !isAdmin && !approved ? <p>관리자 승인 필요 또는 접근 정지 (Approval required or access suspended).</p> : null}
+        {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
+        {effectiveTab==='users' && isAdmin && enabled && <UserManagement/>}
+        {allowed.length>0 && <div hidden={!['dashboard','members','individual','performance'].includes(effectiveTab)}>
+          <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} />
+        </div>}
+        {effectiveTab === 'projects' ? (
           <ResearchProjects
             projects={displayProjects}
             userEmail={user?.email}
@@ -281,7 +299,7 @@ export default function App() {
               runAdminAction(() => deleteProject(id))
             }
           />
-        ) : activeTab === 'archive' ? (
+        ) : effectiveTab === 'archive' ? (
           <ResearchArchive
             items={displayArchive}
             isAdmin={isAdmin}
@@ -291,7 +309,7 @@ export default function App() {
               runAdminAction(() => deleteResearchItem(id))
             }
           />
-        ) : activeTab === 'ideas' ? (
+        ) : effectiveTab === 'ideas' ? (
           <ContentIdeas
             ideas={displayIdeas}
             archiveItems={displayArchive}
@@ -305,9 +323,9 @@ export default function App() {
             }
             onDeleteIdea={(id) => runAdminAction(() => deleteContentIdea(id))}
           />
-        ) : (
+        ) : effectiveTab === 'image' ? (
           <ImageStudio />
-        )}
+        ) : null}
       </main>
 
       <footer className="border-t border-[#E7D9B9] bg-white py-4 text-center text-xs text-slate-500">
