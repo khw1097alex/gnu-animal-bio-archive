@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
+import { WorkflowOverview } from './components/ResearchWorkflow'
 import LabManagement from './components/LabManagement'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
@@ -236,7 +237,7 @@ export default function App() {
         )}
 
         {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {showSampleBanner && ['projects','archive','ideas'].includes(activeTab) && (
+        {showSampleBanner && ['planning','projects','outputs','archive','ideas'].includes(activeTab) && (
           <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
@@ -264,11 +265,14 @@ export default function App() {
           </div>
         )}
 
+        {activeTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={setActiveTab} />}
         <div hidden={!['dashboard','members','individual','performance'].includes(activeTab)}>
           <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} />
         </div>
-        {['dashboard','members','individual','performance'].includes(activeTab) ? null : activeTab === 'projects' ? (
+        {['dashboard','members','individual','performance'].includes(activeTab) ? null : ['planning','projects','outputs'].includes(activeTab) ? (
           <ResearchProjects
+            key={activeTab}
+            workflowStage={activeTab}
             projects={displayProjects}
             userEmail={user?.email}
             isAdmin={isAdmin}
