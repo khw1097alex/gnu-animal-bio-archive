@@ -9,11 +9,13 @@
 
 /* White and gold brand palette. Preserve red/green semantic status badges. */
 @theme {
-  --color-slate-50: #faf9f6;
-  --color-slate-100: #f3efe7;
-  --color-slate-200: #e7dfcf;
-  --color-slate-300: #d9ccb4;
+  --color-slate-50: #faf8f3;
+  --color-slate-100: #f3ebdd;
+  --color-slate-200: #e6ddd0;
+  --color-slate-300: #d8cbb5;
 }
 @layer base {
-  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #a17b2c; outline-offset: 2px; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #8b6f3d; outline-offset: 2px; }
 }
+
+@layer base { body { color: #2e2a26; } input[type=checkbox], input[type=radio] { accent-color: #8b6f3d; } }
