@@ -293,11 +293,11 @@ export default function ResearchProjects({
             <div className="flex items-center gap-2">
               <FolderTree className="h-5 w-5 text-emerald-700" />
               <h2 className="text-base font-bold text-slate-900">
-                연구 분류 체계 및 프로젝트 관리
+                연구 분류 체계 및 프로젝트 관리 (Research Classification & Project Management)
               </h2>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              대분류 → 중분류 → 소분류(연도) 체계로 과제를 탐색하고, 문헌조사·회의 체크리스트·실험실 실적을 관리합니다.
+              대분류 → 중분류 → 소분류(연도) 체계로 과제를 탐색하고, 문헌조사·회의 체크리스트·실험실 실적을 관리합니다. (Browse project categories, literature, meeting checklists and research outputs.)
             </p>
           </div>
 
@@ -310,12 +310,12 @@ export default function ResearchProjects({
               {showCreateForm ? (
                 <>
                   <X className="h-4 w-4" />
-                  <span>생성 닫기</span>
+                  <span>생성 닫기 (Close Form)</span>
                 </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
-                  <span>새 연구 프로젝트 등록</span>
+                  <span>새 연구 프로젝트 등록 (New Project)</span>
                 </>
               )}
             </button>
@@ -329,7 +329,7 @@ export default function ResearchProjects({
             className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3"
           >
             <div className="text-sm font-semibold text-emerald-900">
-              새 연구 프로젝트 생성 (연구책임자 전용)
+              새 연구 프로젝트 생성 (연구책임자 전용) (Create Project — PI Only)
             </div>
             {createError && (
               <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 border border-rose-200">
@@ -365,13 +365,13 @@ export default function ResearchProjects({
                     중분류: {mid}
                   </option>
                 ))}
-                <option value="__custom__">중분류 직접 입력...</option>
+                <option value="__custom__">중분류 직접 입력... (Custom Subcategory)</option>
               </select>
 
               {newMiddleSelect === '__custom__' && (
                 <input
                   type="text"
-                  placeholder="중분류 직접 입력 *"
+                  placeholder="중분류 직접 입력 * (Custom Subcategory)"
                   value={newMiddleCustom}
                   onChange={(e) => setNewMiddleCustom(e.target.value)}
                   className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
@@ -380,7 +380,7 @@ export default function ResearchProjects({
 
               <input
                 type="text"
-                placeholder="소분류 * (예: 동애등에 사료화)"
+                placeholder="소분류 * (예: 동애등에 사료화) (Specific Topic)"
                 value={newMinor}
                 onChange={(e) => setNewMinor(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
@@ -398,35 +398,35 @@ export default function ResearchProjects({
               </select>
               <input
                 type="text"
-                placeholder="연구 과제명 *"
+                placeholder="연구 과제명 * (Project Title)"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
               <textarea
                 rows={2}
-                placeholder="과제 개요 및 목표"
+                placeholder="과제 개요 및 목표 (Overview and Objectives)"
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
               <input
                 type="text"
-                placeholder="PL 이름 (예: 박지훈)"
+                placeholder="PL 이름 (예: 박지훈) (Project Leader Name)"
                 value={newPlName}
                 onChange={(e) => setNewPlName(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
               />
               <input
                 type="email"
-                placeholder="PL Google 이메일 (체크리스트 권한 부여)"
+                placeholder="PL Google 이메일 (체크리스트 권한 부여) (PL Google Email)"
                 value={newPlEmail}
                 onChange={(e) => setNewPlEmail(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
               />
               <textarea
                 rows={2}
-                placeholder="Project Member (한 줄에 한 명씩: 이름, 이메일)"
+                placeholder="Project Member (한 줄에 한 명씩: 이름, 이메일) (One member per line: name, email)"
                 value={newMembersText}
                 onChange={(e) => setNewMembersText(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
@@ -445,7 +445,7 @@ export default function ResearchProjects({
                 disabled={saving}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
-                {saving ? '저장 중...' : '프로젝트 생성'}
+                {saving ? '저장 중 (Saving)...' : '프로젝트 생성 (Create Project)'}
               </button>
             </div>
           </form>
@@ -455,7 +455,7 @@ export default function ResearchProjects({
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              1단계 · 대분류
+              1단계 · 대분류 (Step 1: Major Category)
             </label>
             <select
               value={selectedMajor}
@@ -471,7 +471,7 @@ export default function ResearchProjects({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              2단계 · 중분류
+              2단계 · 중분류 (Step 2: Subcategory)
             </label>
             <select
               value={selectedMiddle}
@@ -487,7 +487,7 @@ export default function ResearchProjects({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              3단계 · 소분류 (연도)
+              3단계 · 소분류 (연도) (Step 3: Topic / Year)
             </label>
             <select
               value={selectedMinor}
@@ -503,7 +503,7 @@ export default function ResearchProjects({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-emerald-700">
-              과제 바로 열기 (선택)
+              과제 바로 열기 (선택) (Open Project)
             </label>
             <select
               value=""
@@ -515,7 +515,7 @@ export default function ResearchProjects({
               }}
               className="w-full rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
             >
-              <option value="">과제를 선택해 바로 이동...</option>
+              <option value="">과제를 선택해 바로 이동... (Select Project)</option>
               {filteredProjects.map((p) => (
                 <option key={p.id} value={p.id}>
                   [{p.majorCategory}] {p.title} ({p.year})
@@ -884,7 +884,7 @@ function ProjectDetailView({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>연구 분류 목록으로</span>
+            <span>연구 분류 목록으로 (Back to Projects)</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -900,7 +900,7 @@ function ProjectDetailView({
                 className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>과제 삭제</span>
+                <span>과제 삭제 (Delete Project)</span>
               </button>
             )}
           </div>
@@ -924,35 +924,35 @@ function ProjectDetailView({
               onChange={(e) => onDetailTabChange(e.target.value)}
               className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
             >
-              <option value="overview">1. 참여자(PL·멤버) · 메일 알림</option>
+              <option value="overview">1. 참여자(PL·멤버) · 메일 알림 (Team & Alerts)</option>
               <option value="literature">
-                2. 문헌조사 보관함 ({(project.literature || []).length}건)
+                2. 문헌조사 보관함 (Literature) ({(project.literature || []).length}건)
               </option>
               <option value="meetings">
-                3. 회의 결과 · 체크리스트 ({(project.meetings || []).length}건)
+                3. 회의 결과 · 체크리스트 (Meetings & Tasks) ({(project.meetings || []).length}건)
               </option>
               <option value="achievements">
-                4. 실험실 실적 ({(project.achievements || []).length}건)
+                4. 실험실 실적 (Outputs) ({(project.achievements || []).length}건)
               </option>
             </select>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
             {[
-              { id: 'overview', label: '참여자 · 알림', icon: Users },
+              { id: 'overview', label: '참여자 · 알림 (Team & Alerts)', icon: Users },
               {
                 id: 'literature',
-                label: `문헌조사 (${(project.literature || []).length})`,
+                label: `문헌조사 (Literature) (${(project.literature || []).length})`,
                 icon: BookMarked,
               },
               {
                 id: 'meetings',
-                label: `회의 · 체크리스트 (${(project.meetings || []).length})`,
+                label: `회의 · 체크리스트 (Meetings & Tasks) (${(project.meetings || []).length})`,
                 icon: ClipboardCheck,
               },
               {
                 id: 'achievements',
-                label: `실험실 실적 (${(project.achievements || []).length})`,
+                label: `실험실 실적 (Outputs) (${(project.achievements || []).length})`,
                 icon: Award,
               },
             ].map((tab) => {
@@ -994,7 +994,7 @@ function ProjectDetailView({
               className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800"
             >
               <Mail className="h-4 w-4" />
-              <span>업데이트 메일 보내기</span>
+              <span>업데이트 메일 보내기 (Send Update)</span>
             </a>
             <button
               type="button"
@@ -1013,7 +1013,7 @@ function ProjectDetailView({
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
-                연구 참여자 및 권한 구성
+                연구 참여자 및 권한 구성 (Team & Permissions)
               </h3>
               {isAdmin ? (
                 <button
@@ -1026,7 +1026,7 @@ function ProjectDetailView({
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs text-slate-400">
                   <Lock className="h-3.5 w-3.5" />
-                  연구책임자 전용
+                  연구책임자 전용 (PI Only)
                 </span>
               )}
             </div>
@@ -1071,7 +1071,7 @@ function ProjectDetailView({
                   type="submit"
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
                 >
-                  참여자 설정 저장
+                  참여자 설정 저장 (Save Team)
                 </button>
               </form>
             ) : (
@@ -1103,7 +1103,7 @@ function ProjectDetailView({
                   </div>
                   {(project.members || []).length === 0 ? (
                     <p className="text-xs text-slate-400">
-                      등록된 멤버가 없습니다.
+                      등록된 멤버가 없습니다. (No Members)
                     </p>
                   ) : (
                     <ul className="space-y-1 text-xs text-slate-700">
@@ -1123,7 +1123,7 @@ function ProjectDetailView({
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
-                업데이트 메일 알림
+                업데이트 메일 알림 (Email Notifications)
               </h3>
               <div className="flex items-center gap-1.5">
                 <button
@@ -1139,7 +1139,7 @@ function ProjectDetailView({
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>수신자 복사</span>
+                      <span>수신자 복사 (Copy Recipients)</span>
                     </>
                   )}
                 </button>
@@ -1151,7 +1151,7 @@ function ProjectDetailView({
                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  <span>전체 메일 발송</span>
+                  <span>전체 메일 발송 (Email All)</span>
                 </a>
               </div>
             </div>
@@ -1163,7 +1163,7 @@ function ProjectDetailView({
             <div className="space-y-2 max-h-56 overflow-y-auto">
               {(project.notifications || []).length === 0 ? (
                 <p className="text-xs text-slate-400 py-4 text-center">
-                  아직 기록된 업데이트 알림이 없습니다.
+                  아직 기록된 업데이트 알림이 없습니다. (No Notifications)
                 </p>
               ) : (
                 project.notifications.map((n) => (
@@ -1194,7 +1194,7 @@ function ProjectDetailView({
                 <HardDrive className="h-5 w-5 text-sky-700 shrink-0 mt-0.5" />
                 <div>
                   <h3 className="text-sm font-bold text-sky-950">
-                    Google Drive RAG 지식 저장소 연동
+                    Google Drive RAG 지식 저장소 연동 (Google Drive RAG Integration)
                   </h3>
                   <p className="text-xs text-sky-800 mt-0.5">
                     문헌조사를 RAG용 마크다운(.md)으로 내려받거나 연결된 Google Drive 폴더에 저장해 AI 검색(NotebookLM·Gemini 등)에 활용하세요.
@@ -1215,7 +1215,7 @@ function ProjectDetailView({
                     className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-50 cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>전체 문헌 RAG(.md) 내보내기</span>
+                    <span>전체 문헌 RAG(.md) 내보내기 (Export Literature)</span>
                   </button>
                 )}
 
@@ -1227,7 +1227,7 @@ function ProjectDetailView({
                     className="inline-flex items-center gap-1 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    <span>Drive RAG 폴더 열기</span>
+                    <span>Drive RAG 폴더 열기 (Open Drive Folder)</span>
                   </a>
                 )}
 
@@ -1259,7 +1259,7 @@ function ProjectDetailView({
                   type="submit"
                   className="rounded-lg bg-sky-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
                 >
-                  폴더 주소 저장
+                  폴더 주소 저장 (Save Folder URL)
                 </button>
               </form>
             )}
@@ -1271,12 +1271,12 @@ function ProjectDetailView({
               className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">
-                문헌조사 결과 등록
+                문헌조사 결과 등록 (Register Literature)
               </h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <input
                   type="text"
-                  placeholder="논문/보고서 제목 *"
+                  placeholder="논문/보고서 제목 * (Paper / Report Title)"
                   value={litTitle}
                   onChange={(e) => setLitTitle(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
@@ -1294,21 +1294,21 @@ function ProjectDetailView({
                 </select>
                 <input
                   type="text"
-                  placeholder="저자"
+                  placeholder="저자 (Authors)"
                   value={litAuthors}
                   onChange={(e) => setLitAuthors(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
                 <input
                   type="url"
-                  placeholder="원문 논문 링크 (https://...)"
+                  placeholder="원문 논문 링크 (https://...) (Original Paper URL)"
                   value={litLink}
                   onChange={(e) => setLitLink(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
                 />
                 <input
                   type="url"
-                  placeholder="Google Drive 저장 파일 링크 (선택, https://drive.google.com/...)"
+                  placeholder="Google Drive 저장 파일 링크 (선택, https://drive.google.com/...) (Optional Drive File URL)"
                   value={litDriveFileUrl}
                   onChange={(e) => setLitDriveFileUrl(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
@@ -1326,7 +1326,7 @@ function ProjectDetailView({
                 </select>
                 <textarea
                   rows={2}
-                  placeholder="문헌조사 핵심 요약 *"
+                  placeholder="문헌조사 핵심 요약 * (Literature Summary)"
                   value={litSummary}
                   onChange={(e) => setLitSummary(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-3"
@@ -1337,7 +1337,7 @@ function ProjectDetailView({
                   type="submit"
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
                 >
-                  문헌조사 보관함에 저장
+                  문헌조사 보관함에 저장 (Save Literature)
                 </button>
               </div>
             </form>
@@ -1345,7 +1345,7 @@ function ProjectDetailView({
 
           {(project.literature || []).length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              아직 등록된 문헌조사 자료가 없습니다.
+              아직 등록된 문헌조사 자료가 없습니다. (No Literature Records)
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -1399,7 +1399,7 @@ function ProjectDetailView({
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
                           <Download className="h-3.5 w-3.5" />
-                          <span>RAG용 .md 저장</span>
+                          <span>RAG용 .md 저장 (Save RAG Markdown)</span>
                         </button>
 
                         {GOOGLE_DRIVE_CLIENT_ID && canContribute && (
@@ -1427,7 +1427,7 @@ function ProjectDetailView({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
                           >
-                            <span>Drive 파일</span>
+                            <span>Drive 파일 (Drive File)</span>
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         )}
@@ -1438,7 +1438,7 @@ function ProjectDetailView({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
                           >
-                            <span>원문 열기</span>
+                            <span>원문 열기 (Open Original)</span>
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         )}
@@ -1470,25 +1470,25 @@ function ProjectDetailView({
               className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">
-                회의 결과 정리 및 체크리스트 자동 생성 (연구책임자 · PL 전용)
+                회의 결과 정리 및 체크리스트 자동 생성 (연구책임자 · PL 전용) (Meeting Minutes & Checklist — PI / PL Only)
               </h3>
               <input
                 type="text"
-                placeholder="회의 제목 * (예: 2차 실험 결과 점검 회의)"
+                placeholder="회의 제목 * (예: 2차 실험 결과 점검 회의) (Meeting Title)"
                 value={meetTitle}
                 onChange={(e) => setMeetTitle(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <textarea
                 rows={3}
-                placeholder="회의 핵심 결정사항 요약 *"
+                placeholder="회의 핵심 결정사항 요약 * (Key Decisions)"
                 value={meetSummary}
                 onChange={(e) => setMeetSummary(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <textarea
                 rows={3}
-                placeholder="체크리스트로 변환할 후속 조치 (한 줄에 한 항목씩 입력하면 자동으로 체크리스트가 만들어집니다)"
+                placeholder="체크리스트로 변환할 후속 조치 (한 줄에 한 항목씩 입력하면 자동으로 체크리스트가 만들어집니다) (Action Items, One per Line)"
                 value={meetActionsText}
                 onChange={(e) => setMeetActionsText(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
@@ -1498,7 +1498,7 @@ function ProjectDetailView({
                   type="submit"
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
                 >
-                  회의록 + 체크리스트 저장
+                  회의록 + 체크리스트 저장 (Save Minutes & Checklist)
                 </button>
               </div>
             </form>
@@ -1506,7 +1506,7 @@ function ProjectDetailView({
 
           {(project.meetings || []).length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              아직 등록된 회의 결과가 없습니다.
+              아직 등록된 회의 결과가 없습니다. (No Meeting Records)
             </div>
           ) : (
             <div className="space-y-4">
@@ -1582,7 +1582,7 @@ function ProjectDetailView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
             <label className="text-xs font-semibold text-slate-500">
-              실적 구분 선택:
+              실적 구분 선택: (Output Type)
             </label>
             <select
               value={achFilter}
@@ -1603,7 +1603,7 @@ function ProjectDetailView({
               className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">
-                실험실 실적 등록 (특허 · 학술대회발표 · 논문)
+                실험실 실적 등록 (특허 · 학술대회발표 · 논문) (Register Research Output)
               </h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <select
@@ -1619,21 +1619,21 @@ function ProjectDetailView({
                 </select>
                 <input
                   type="text"
-                  placeholder="실적 제목 *"
+                  placeholder="실적 제목 * (Output Title)"
                   value={achTitle}
                   onChange={(e) => setAchTitle(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
                 />
                 <input
                   type="text"
-                  placeholder="저자 / 발명자"
+                  placeholder="저자 / 발명자 (Authors / Inventors)"
                   value={achAuthors}
                   onChange={(e) => setAchAuthors(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
                 <input
                   type="text"
-                  placeholder="학술지 · 학회명 · 특허출원번호"
+                  placeholder="학술지 · 학회명 · 특허출원번호 (Journal / Conference / Patent No.)"
                   value={achVenue}
                   onChange={(e) => setAchVenue(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -1651,7 +1651,7 @@ function ProjectDetailView({
                 </select>
                 <input
                   type="url"
-                  placeholder="관련 링크 (선택, https://...)"
+                  placeholder="관련 링크 (선택, https://...) (Optional URL)"
                   value={achLink}
                   onChange={(e) => setAchLink(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-3"
@@ -1662,7 +1662,7 @@ function ProjectDetailView({
                   type="submit"
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
                 >
-                  실험실 실적 저장
+                  실험실 실적 저장 (Save Output)
                 </button>
               </div>
             </form>
@@ -1670,7 +1670,7 @@ function ProjectDetailView({
 
           {filteredAchievements.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-              해당 구분에 등록된 실험실 실적이 없습니다.
+              해당 구분에 등록된 실험실 실적이 없습니다. (No Outputs in This Category)
             </div>
           ) : (
             <div className="space-y-3">
@@ -1705,7 +1705,7 @@ function ProjectDetailView({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 shrink-0 self-start sm:self-center"
                     >
-                      <span>자료 보기</span>
+                      <span>자료 보기 (View Record)</span>
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
