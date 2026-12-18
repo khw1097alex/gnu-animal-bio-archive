@@ -293,6 +293,7 @@ export default function App() {
           <ResearchProjects
             key={effectiveTab}
             workflowStage={effectiveTab}
+            directoryEnabled={isAdmin && enabled}
             projects={displayProjects}
             userEmail={user?.email}
             researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
