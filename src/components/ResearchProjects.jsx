@@ -42,9 +42,9 @@ import {
 } from '../services/driveService'
 
 const ROLE_LABEL = {
-  PI: { text: '연구책임자 (PI)', style: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  PL: { text: 'Project Leader (PL)', style: 'bg-sky-100 text-sky-800 border-sky-200' },
-  MEMBER: { text: 'Project Member', style: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  PI: { text: '연구책임자 (Principal Investigator · PI)', style: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  PL: { text: '연구관리자 (Project Leader · PL)', style: 'bg-sky-100 text-sky-800 border-sky-200' },
+  PM: { text: '연구원 (Project Member · PM)', style: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   VISITOR: { text: '열람 전용', style: 'bg-slate-100 text-slate-600 border-slate-200' },
 }
 
@@ -105,6 +105,7 @@ function isValidUrl(url) {
 export default function ResearchProjects({
   projects,
   userEmail,
+  researchRole,
   isAdmin,
   isSamplePreview,
   onAddProject,
@@ -270,6 +271,7 @@ export default function ResearchProjects({
       <ProjectDetailView
         project={selectedProject}
         userEmail={userEmail}
+        researchRole={researchRole}
         isAdmin={isAdmin}
         isSamplePreview={isSamplePreview}
         detailTab={detailTab}
@@ -529,7 +531,7 @@ export default function ResearchProjects({
       {/* 프로젝트 카드 목록 */}
       <div className="grid gap-4 md:grid-cols-2">
         {filteredProjects.map((proj) => {
-          const role = getProjectRole(userEmail, proj)
+          const role = getProjectRole(userEmail, proj, researchRole)
           const roleMeta = ROLE_LABEL[role]
           const totalChecklist = (proj.meetings || []).reduce(
             (sum, m) => sum + (m.checklist || []).length,
@@ -608,6 +610,7 @@ export default function ResearchProjects({
 function ProjectDetailView({
   project,
   userEmail,
+  researchRole,
   isAdmin,
   isSamplePreview,
   detailTab,
@@ -616,10 +619,10 @@ function ProjectDetailView({
   onUpdateProject,
   onDeleteProject,
 }) {
-  const role = getProjectRole(userEmail, project)
+  const role = getProjectRole(userEmail, project, researchRole)
   const roleMeta = ROLE_LABEL[role]
   const canEditChecklist = canManageChecklist(role)
-  const canContribute = role === 'PI' || role === 'PL' || role === 'MEMBER'
+  const canContribute = role === 'PI' || role === 'PL'
 
   const [lastUpdateMsg, setLastUpdateMsg] = useState('')
   const [copiedEmails, setCopiedEmails] = useState(false)
