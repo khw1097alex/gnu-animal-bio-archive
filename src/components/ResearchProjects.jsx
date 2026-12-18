@@ -17,6 +17,9 @@ import {
   AlertCircle,
   CheckSquare,
   Square,
+  HardDrive,
+  Download,
+  UploadCloud,
 } from 'lucide-react'
 import {
   ADMIN_EMAILS,
@@ -24,6 +27,14 @@ import {
   canManageChecklist,
 } from '../config/admin'
 import { ACHIEVEMENT_TYPES } from '../data/sampleData'
+import {
+  GOOGLE_DRIVE_CLIENT_ID,
+  extractDriveFolderId,
+  buildLiteratureRagMarkdown,
+  buildProjectAllLiteratureMarkdown,
+  downloadMarkdownFile,
+  uploadMarkdownToGoogleDrive,
+} from '../services/driveService'
 
 const ROLE_LABEL = {
   PI: { text: '연구책임자 (PI)', style: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
@@ -36,6 +47,14 @@ const ACHIEVEMENT_BADGE = {
   특허: 'bg-purple-50 text-purple-800 border-purple-200',
   학술대회발표: 'bg-sky-50 text-sky-800 border-sky-200',
   논문: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+}
+
+const RAG_STATUS_OPTIONS = ['미업로드', 'Drive 저장됨', 'RAG 인덱싱 완료']
+
+const RAG_STATUS_BADGE = {
+  미업로드: 'bg-slate-100 text-slate-600 border-slate-200',
+  'Drive 저장됨': 'bg-sky-50 text-sky-800 border-sky-200',
+  'RAG 인덱싱 완료': 'bg-emerald-50 text-emerald-800 border-emerald-200',
 }
 
 // 프로젝트 참여자(연구책임자 + PL + Project Member) 전체 이메일 목록 추출
@@ -545,12 +564,19 @@ function ProjectDetailView({
     (project.members || []).map((m) => `${m.name}, ${m.email}`).join('\n'),
   )
 
-  // 문헌조사 추가 상태
+  // 문헌조사 추가 및 Google Drive RAG 연동 상태
   const [litTitle, setLitTitle] = useState('')
   const [litAuthors, setLitAuthors] = useState('')
   const [litYear, setLitYear] = useState(new Date().getFullYear())
   const [litSummary, setLitSummary] = useState('')
   const [litLink, setLitLink] = useState('')
+  const [litDriveFileUrl, setLitDriveFileUrl] = useState('')
+  const [litRagStatus, setLitRagStatus] = useState('미업로드')
+  const [editingDriveFolder, setEditingDriveFolder] = useState(false)
+  const [driveFolderInput, setDriveFolderInput] = useState(
+    project.driveFolderUrl || '',
+  )
+  const [uploadingLitId, setUploadingLitId] = useState(null)
 
   // 회의 결과 + 체크리스트 생성 상태
   const [meetTitle, setMeetTitle] = useState('')
@@ -621,6 +647,12 @@ function ProjectDetailView({
       year: Number(litYear) || new Date().getFullYear(),
       summary: litSummary.trim(),
       link: litLink.trim(),
+      driveFileUrl: litDriveFileUrl.trim(),
+      ragStatus: litDriveFileUrl.trim()
+        ? litRagStatus === '미업로드'
+          ? 'Drive 저장됨'
+          : litRagStatus
+        : litRagStatus,
     }
     await saveProjectUpdate(
       { literature: [nextLit, ...(project.literature || [])] },
@@ -630,6 +662,63 @@ function ProjectDetailView({
     setLitAuthors('')
     setLitSummary('')
     setLitLink('')
+    setLitDriveFileUrl('')
+    setLitRagStatus('미업로드')
+  }
+
+  const handleSaveDriveFolder = async (e) => {
+    e.preventDefault()
+    if (!canEditChecklist) return
+    await saveProjectUpdate(
+      { driveFolderUrl: driveFolderInput.trim() },
+      `프로젝트 Google Drive RAG 폴더 주소가 업데이트되었습니다.`,
+    )
+    setEditingDriveFolder(false)
+  }
+
+  const handleCycleRagStatus = async (litId) => {
+    if (!canEditChecklist) return
+    const updatedLit = (project.literature || []).map((lit) => {
+      if (lit.id !== litId) return lit
+      const currentIdx = RAG_STATUS_OPTIONS.indexOf(lit.ragStatus || '미업로드')
+      const nextStatus =
+        RAG_STATUS_OPTIONS[(currentIdx + 1) % RAG_STATUS_OPTIONS.length]
+      return { ...lit, ragStatus: nextStatus }
+    })
+    await saveProjectUpdate(
+      { literature: updatedLit },
+      `문헌조사의 Google Drive RAG 인덱싱 상태가 변경되었습니다.`,
+    )
+  }
+
+  const handleDirectDriveUpload = async (lit) => {
+    try {
+      setUploadingLitId(lit.id)
+      const folderId = extractDriveFolderId(project.driveFolderUrl)
+      const md = buildLiteratureRagMarkdown(project, lit)
+      const result = await uploadMarkdownToGoogleDrive({
+        folderId,
+        filename: `${project.year}_${lit.title}.md`,
+        content: md,
+      })
+      const updatedLit = (project.literature || []).map((item) =>
+        item.id === lit.id
+          ? {
+              ...item,
+              driveFileUrl: result.webViewLink || item.driveFileUrl || '',
+              ragStatus: 'Drive 저장됨',
+            }
+          : item,
+      )
+      await saveProjectUpdate(
+        { literature: updatedLit },
+        `문헌 "${lit.title}"이(가) Google Drive RAG 폴더에 직접 업로드되었습니다.`,
+      )
+    } catch (err) {
+      alert(err?.message || 'Google Drive 업로드 중 오류가 발생했습니다.')
+    } finally {
+      setUploadingLitId(null)
+    }
   }
 
   const handleAddMeeting = async (e) => {
@@ -1003,9 +1092,87 @@ function ProjectDetailView({
         </div>
       )}
 
-      {/* 탭 2: 문헌조사 보관함 */}
+      {/* 탭 2: 문헌조사 보관함 & Google Drive RAG 연동 */}
       {detailTab === 'literature' && (
         <div className="space-y-4">
+          {/* Google Drive RAG 폴더 연동 카드 */}
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-xs space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <HardDrive className="h-5 w-5 text-sky-700 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-sky-950">
+                    Google Drive RAG 지식 저장소 연동
+                  </h3>
+                  <p className="text-xs text-sky-800 mt-0.5">
+                    문헌조사를 RAG용 마크다운(.md)으로 내려받거나 연결된 Google Drive 폴더에 저장해 AI 검색(NotebookLM·Gemini 등)에 활용하세요.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {(project.literature || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadMarkdownFile(
+                        `${project.year}_${project.minorCategory}_문헌조사_RAG종합.md`,
+                        buildProjectAllLiteratureMarkdown(project),
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-900 hover:bg-sky-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>전체 문헌 RAG(.md) 내보내기</span>
+                  </button>
+                )}
+
+                {isValidUrl(project.driveFolderUrl) && (
+                  <a
+                    href={project.driveFolderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Drive RAG 폴더 열기</span>
+                  </a>
+                )}
+
+                {canEditChecklist && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingDriveFolder((p) => !p)}
+                    className="rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-medium text-sky-900 hover:bg-sky-50 cursor-pointer"
+                  >
+                    {editingDriveFolder ? '닫기' : 'Drive 폴더 설정'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {editingDriveFolder && canEditChecklist && (
+              <form
+                onSubmit={handleSaveDriveFolder}
+                className="flex flex-col gap-2 sm:flex-row pt-2 border-t border-sky-200"
+              >
+                <input
+                  type="url"
+                  value={driveFolderInput}
+                  onChange={(e) => setDriveFolderInput(e.target.value)}
+                  placeholder="https://drive.google.com/drive/folders/..."
+                  className="flex-1 rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-sky-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-sky-800 cursor-pointer"
+                >
+                  폴더 주소 저장
+                </button>
+              </form>
+            )}
+          </div>
+
           {canContribute && (
             <form
               onSubmit={handleAddLiterature}
@@ -1038,11 +1205,29 @@ function ProjectDetailView({
                 />
                 <input
                   type="url"
-                  placeholder="외부 링크 / Google Drive URL (https://...)"
+                  placeholder="원문 논문 링크 (https://...)"
                   value={litLink}
                   onChange={(e) => setLitLink(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
                 />
+                <input
+                  type="url"
+                  placeholder="Google Drive 저장 파일 링크 (선택, https://drive.google.com/...)"
+                  value={litDriveFileUrl}
+                  onChange={(e) => setLitDriveFileUrl(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+                />
+                <select
+                  value={litRagStatus}
+                  onChange={(e) => setLitRagStatus(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {RAG_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      RAG 상태: {opt}
+                    </option>
+                  ))}
+                </select>
                 <textarea
                   rows={2}
                   placeholder="문헌조사 핵심 요약 *"
@@ -1068,38 +1253,104 @@ function ProjectDetailView({
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {project.literature.map((lit) => (
-                <div
-                  key={lit.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>{lit.authors}</span>
-                      <span>{lit.year}</span>
+              {project.literature.map((lit) => {
+                const ragStatus = lit.ragStatus || '미업로드'
+                return (
+                  <div
+                    key={lit.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                        <span>
+                          {lit.authors} · {lit.year}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canEditChecklist}
+                          onClick={() => handleCycleRagStatus(lit.id)}
+                          title={
+                            canEditChecklist
+                              ? '클릭하여 RAG 상태 전환'
+                              : '연구책임자·PL만 상태 변경 가능'
+                          }
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            RAG_STATUS_BADGE[ragStatus] ||
+                            RAG_STATUS_BADGE['미업로드']
+                          } ${canEditChecklist ? 'cursor-pointer hover:opacity-80' : ''}`}
+                        >
+                          RAG: {ragStatus}
+                        </button>
+                      </div>
+                      <h4 className="mt-1.5 font-bold text-slate-900 text-sm">
+                        {lit.title}
+                      </h4>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                        {lit.summary}
+                      </p>
                     </div>
-                    <h4 className="mt-1 font-bold text-slate-900 text-sm">
-                      {lit.title}
-                    </h4>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                      {lit.summary}
-                    </p>
+
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadMarkdownFile(
+                              `${project.year}_${lit.title}.md`,
+                              buildLiteratureRagMarkdown(project, lit),
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>RAG용 .md 저장</span>
+                        </button>
+
+                        {GOOGLE_DRIVE_CLIENT_ID && canContribute && (
+                          <button
+                            type="button"
+                            disabled={uploadingLitId === lit.id}
+                            onClick={() => handleDirectDriveUpload(lit)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50 cursor-pointer"
+                          >
+                            <UploadCloud className="h-3.5 w-3.5" />
+                            <span>
+                              {uploadingLitId === lit.id
+                                ? '업로드 중...'
+                                : 'Drive 직접 업로드'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {isValidUrl(lit.driveFileUrl) && (
+                          <a
+                            href={lit.driveFileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
+                          >
+                            <span>Drive 파일</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        {isValidUrl(lit.link) && (
+                          <a
+                            href={lit.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
+                          >
+                            <span>원문 열기</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  {isValidUrl(lit.link) && (
-                    <div className="mt-3 pt-2 border-t border-slate-100 flex justify-end">
-                      <a
-                        href={lit.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline"
-                      >
-                        <span>원문/파일 열기</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
