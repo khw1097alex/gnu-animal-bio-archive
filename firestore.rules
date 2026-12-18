@@ -111,6 +111,162 @@ service cloud.firestore {
       && get(/databases/$(database)/documents/lab_config/access).data.version == 1
       && canAppendSubproject())));
   }
+  // Separate meeting records: never grant PM writes to the parent project.
+  function accessActivated() {
+   return exists(/databases/$(database)/documents/lab_config/access)
+    && get(/databases/$(database)/documents/lab_config/access).data.version == 1;
+  }
+  function meetingParent(projectId) {
+   return get(/databases/$(database)/documents/research_projects/$(projectId)).data;
+  }
+  function isMeetingManager(p) {
+   return admin() || (accessActivated() && granted('projects')
+    && get(accessPath()).data.role == 'PL'
+    && p.get('pl',{}).get('uid','') == request.auth.uid
+    && p.get('pl',{}).get('email','') == request.auth.token.email);
+  }
+  function isParentMember(p) {
+   let members = p.get('members',[]);
+   return members is list && (false
+     || (members.size() > 0 && members[0].get('uid','') == request.auth.uid && members[0].get('email','') == request.auth.token.email)
+     || (members.size() > 1 && members[1].get('uid','') == request.auth.uid && members[1].get('email','') == request.auth.token.email)
+     || (members.size() > 2 && members[2].get('uid','') == request.auth.uid && members[2].get('email','') == request.auth.token.email)
+     || (members.size() > 3 && members[3].get('uid','') == request.auth.uid && members[3].get('email','') == request.auth.token.email)
+     || (members.size() > 4 && members[4].get('uid','') == request.auth.uid && members[4].get('email','') == request.auth.token.email)
+     || (members.size() > 5 && members[5].get('uid','') == request.auth.uid && members[5].get('email','') == request.auth.token.email)
+     || (members.size() > 6 && members[6].get('uid','') == request.auth.uid && members[6].get('email','') == request.auth.token.email)
+     || (members.size() > 7 && members[7].get('uid','') == request.auth.uid && members[7].get('email','') == request.auth.token.email)
+     || (members.size() > 8 && members[8].get('uid','') == request.auth.uid && members[8].get('email','') == request.auth.token.email)
+     || (members.size() > 9 && members[9].get('uid','') == request.auth.uid && members[9].get('email','') == request.auth.token.email)
+     || (members.size() > 10 && members[10].get('uid','') == request.auth.uid && members[10].get('email','') == request.auth.token.email)
+     || (members.size() > 11 && members[11].get('uid','') == request.auth.uid && members[11].get('email','') == request.auth.token.email)
+     || (members.size() > 12 && members[12].get('uid','') == request.auth.uid && members[12].get('email','') == request.auth.token.email)
+     || (members.size() > 13 && members[13].get('uid','') == request.auth.uid && members[13].get('email','') == request.auth.token.email)
+     || (members.size() > 14 && members[14].get('uid','') == request.auth.uid && members[14].get('email','') == request.auth.token.email)
+     || (members.size() > 15 && members[15].get('uid','') == request.auth.uid && members[15].get('email','') == request.auth.token.email)
+     || (members.size() > 16 && members[16].get('uid','') == request.auth.uid && members[16].get('email','') == request.auth.token.email)
+     || (members.size() > 17 && members[17].get('uid','') == request.auth.uid && members[17].get('email','') == request.auth.token.email)
+     || (members.size() > 18 && members[18].get('uid','') == request.auth.uid && members[18].get('email','') == request.auth.token.email)
+     || (members.size() > 19 && members[19].get('uid','') == request.auth.uid && members[19].get('email','') == request.auth.token.email)
+     || (members.size() > 20 && members[20].get('uid','') == request.auth.uid && members[20].get('email','') == request.auth.token.email)
+     || (members.size() > 21 && members[21].get('uid','') == request.auth.uid && members[21].get('email','') == request.auth.token.email)
+     || (members.size() > 22 && members[22].get('uid','') == request.auth.uid && members[22].get('email','') == request.auth.token.email)
+     || (members.size() > 23 && members[23].get('uid','') == request.auth.uid && members[23].get('email','') == request.auth.token.email)
+     || (members.size() > 24 && members[24].get('uid','') == request.auth.uid && members[24].get('email','') == request.auth.token.email)
+     || (members.size() > 25 && members[25].get('uid','') == request.auth.uid && members[25].get('email','') == request.auth.token.email)
+     || (members.size() > 26 && members[26].get('uid','') == request.auth.uid && members[26].get('email','') == request.auth.token.email)
+     || (members.size() > 27 && members[27].get('uid','') == request.auth.uid && members[27].get('email','') == request.auth.token.email)
+     || (members.size() > 28 && members[28].get('uid','') == request.auth.uid && members[28].get('email','') == request.auth.token.email)
+     || (members.size() > 29 && members[29].get('uid','') == request.auth.uid && members[29].get('email','') == request.auth.token.email)
+     || (members.size() > 30 && members[30].get('uid','') == request.auth.uid && members[30].get('email','') == request.auth.token.email)
+     || (members.size() > 31 && members[31].get('uid','') == request.auth.uid && members[31].get('email','') == request.auth.token.email)
+     || (members.size() > 32 && members[32].get('uid','') == request.auth.uid && members[32].get('email','') == request.auth.token.email)
+     || (members.size() > 33 && members[33].get('uid','') == request.auth.uid && members[33].get('email','') == request.auth.token.email)
+     || (members.size() > 34 && members[34].get('uid','') == request.auth.uid && members[34].get('email','') == request.auth.token.email)
+     || (members.size() > 35 && members[35].get('uid','') == request.auth.uid && members[35].get('email','') == request.auth.token.email)
+     || (members.size() > 36 && members[36].get('uid','') == request.auth.uid && members[36].get('email','') == request.auth.token.email)
+     || (members.size() > 37 && members[37].get('uid','') == request.auth.uid && members[37].get('email','') == request.auth.token.email)
+     || (members.size() > 38 && members[38].get('uid','') == request.auth.uid && members[38].get('email','') == request.auth.token.email)
+     || (members.size() > 39 && members[39].get('uid','') == request.auth.uid && members[39].get('email','') == request.auth.token.email)
+     || (members.size() > 40 && members[40].get('uid','') == request.auth.uid && members[40].get('email','') == request.auth.token.email)
+     || (members.size() > 41 && members[41].get('uid','') == request.auth.uid && members[41].get('email','') == request.auth.token.email)
+     || (members.size() > 42 && members[42].get('uid','') == request.auth.uid && members[42].get('email','') == request.auth.token.email)
+     || (members.size() > 43 && members[43].get('uid','') == request.auth.uid && members[43].get('email','') == request.auth.token.email)
+     || (members.size() > 44 && members[44].get('uid','') == request.auth.uid && members[44].get('email','') == request.auth.token.email)
+     || (members.size() > 45 && members[45].get('uid','') == request.auth.uid && members[45].get('email','') == request.auth.token.email)
+     || (members.size() > 46 && members[46].get('uid','') == request.auth.uid && members[46].get('email','') == request.auth.token.email)
+     || (members.size() > 47 && members[47].get('uid','') == request.auth.uid && members[47].get('email','') == request.auth.token.email)
+     || (members.size() > 48 && members[48].get('uid','') == request.auth.uid && members[48].get('email','') == request.auth.token.email)
+     || (members.size() > 49 && members[49].get('uid','') == request.auth.uid && members[49].get('email','') == request.auth.token.email));
+  }
+  function meetingSub(p, index) {
+   return p.subprojects[index];
+  }
+  function validMeetingScope(p, subId, index) {
+   return index is int && index >= 0
+    && p.get('subprojects',[]).size() > index
+    && meetingSub(p,index).id == subId
+    && accessActivated()
+    && (isMeetingManager(p) || (granted('projects')
+      && get(accessPath()).data.role in ['PL','PM']
+      && isParentMember(p)
+      && request.auth.uid in meetingSub(p,index).get('participantIds',[])));
+  }
+  function validText(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+  function optionalText(v, max) { return v is string && v.size() <= max; }
+  function validDate(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+  function validNewIssue(t, id, participants) {
+   return t is map
+    && t.keys().hasAll(['id','title','problem','action','ownerUid','dueDate','priority','status','done','updates'])
+    && t.keys().hasOnly(['id','title','problem','action','ownerUid','dueDate','priority','status','done','updates'])
+    && t.id == id && validText(id, 36)
+    && validText(t.title, 500) && validText(t.problem, 20000) && validText(t.action, 20000)
+    && t.ownerUid is string && t.ownerUid in participants
+    && validDate(t.dueDate) && t.priority in ['high','normal','low']
+    && t.status == 'open' && t.done == false && t.updates == [];
+  }
+  function validNewIssues(ids, tasks, participants) {
+   return ids is list && ids.size() <= 10 && ids.toSet().size() == ids.size()
+    && tasks is map && tasks.keys().hasAll(ids) && tasks.keys().hasOnly(ids)
+    && (ids.size() <= 0 || validNewIssue(tasks[ids[0]], ids[0], participants))
+    && (ids.size() <= 1 || validNewIssue(tasks[ids[1]], ids[1], participants))
+    && (ids.size() <= 2 || validNewIssue(tasks[ids[2]], ids[2], participants))
+    && (ids.size() <= 3 || validNewIssue(tasks[ids[3]], ids[3], participants))
+    && (ids.size() <= 4 || validNewIssue(tasks[ids[4]], ids[4], participants))
+    && (ids.size() <= 5 || validNewIssue(tasks[ids[5]], ids[5], participants))
+    && (ids.size() <= 6 || validNewIssue(tasks[ids[6]], ids[6], participants))
+    && (ids.size() <= 7 || validNewIssue(tasks[ids[7]], ids[7], participants))
+    && (ids.size() <= 8 || validNewIssue(tasks[ids[8]], ids[8], participants))
+    && (ids.size() <= 9 || validNewIssue(tasks[ids[9]], ids[9], participants));
+  }
+  function validNewMeeting(m, participants) {
+   return m.keys().hasAll(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
+    && m.keys().hasOnly(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
+    && validText(m.title,300) && validDate(m.date)
+    && validText(m.notes,30000) && optionalText(m.decisions,30000)
+    && m.attendeeIds is list && m.attendeeIds.size() <= 100
+    && m.attendeeIds.hasOnly(participants)
+    && m.createdBy == request.auth.uid && m.createdAt == request.time && m.lastTaskId == ''
+    && validNewIssues(m.taskIds,m.tasks,participants);
+  }
+  function validIssueUpdate(old, next, manager) {
+   let history = old.updates;
+   let updated = next.updates;
+   let entry = updated[history.size()];
+   return next.diff(old).affectedKeys().hasOnly(['status','done','updates'])
+    && (manager || (old.ownerUid == request.auth.uid && old.status != 'closed' && next.status != 'closed'))
+    && next.status in ['open','working','review','closed']
+    && (next.status != 'closed' || (manager && old.status == 'review'))
+    && next.done == (next.status == 'closed')
+    && updated is list && updated.size() == history.size()+1 && updated.size() <= 500
+    && updated == history.concat([entry])
+    && entry is map && entry.keys().hasAll(['id','date','from','to','note','url','authorUid'])
+    && entry.keys().hasOnly(['id','date','from','to','note','url','authorUid'])
+    && validText(entry.id,36) && validDate(entry.date)
+    && entry.from == old.status && entry.to == next.status
+    && validText(entry.note,20000) && optionalText(entry.url,2000)
+    && (entry.url == '' || entry.url.matches('https?://.+'))
+    && entry.authorUid == request.auth.uid;
+  }
+  function validMeetingUpdate(p, subId) {
+   let old = resource.data;
+   let next = request.resource.data;
+   let taskId = next.lastTaskId;
+   return validMeetingScope(p,subId,next.subIndex)
+    && next.diff(old).affectedKeys().hasOnly(['tasks','lastTaskId','subIndex'])
+    && taskId is string && taskId in old.taskIds
+    && next.tasks is map && next.tasks.diff(old.tasks).affectedKeys().hasOnly([taskId])
+    && validIssueUpdate(old.tasks[taskId],next.tasks[taskId],isMeetingManager(p));
+  }
+  match /research_projects/{projectId}/meeting_records/{subId}/meetings/{meetingId} {
+   // Read scope matches existing research project visibility.
+   allow read: if admin() || (accessActivated() && granted('projects'));
+   allow create: if verified()
+    && validMeetingScope(meetingParent(projectId),subId,request.resource.data.subIndex)
+    && validNewMeeting(request.resource.data,meetingSub(meetingParent(projectId),request.resource.data.subIndex).get('participantIds',[]));
+   allow update: if verified() && validMeetingUpdate(meetingParent(projectId),subId);
+   allow delete: if false;
+  }
   match /research_archive/{id} {
    allow read: if admin() || granted('archive');
    allow write: if admin();
