@@ -212,12 +212,13 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF9F6] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF8F3] text-slate-900">
       <Header
         activeTab={effectiveTab}
         onTabChange={navigate}
         allowed={allowed}
         approved={approved}
+        researchRole={isAdmin?'PI':approved?(access.data.role==='PL'?'PL':'PM'):null}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
@@ -289,6 +290,7 @@ export default function App() {
           <ResearchProjects
             projects={displayProjects}
             userEmail={user?.email}
+            researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
@@ -328,7 +330,7 @@ export default function App() {
         ) : null}
       </main>
 
-      <footer className="border-t border-[#E7D9B9] bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-[#E6DDD0] bg-white py-4 text-center text-xs text-slate-500">
         식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 
