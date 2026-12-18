@@ -268,55 +268,56 @@ export default function ResearchArchive({
           />
         </div>
 
-        {/* 분야(카테고리) 필터 */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-500 mr-1">연구 분야:</span>
-          {RESEARCH_CATEGORIES.map((category) => (
-            <button
-              key={category}
-              type="button"
-              onClick={() => setSelectedCategory(category)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                selectedCategory === category
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
+        {/* 분야 및 태그 드롭다운 필터 */}
+        <div className="grid gap-3 sm:grid-cols-3 pt-1 border-t border-slate-100">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
+              연구 분야 선택
+            </label>
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
             >
-              {category}
-            </button>
-          ))}
-        </div>
+              {RESEARCH_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        {/* 태그 필터 */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 mr-1">
-            <Tag className="h-3.5 w-3.5" />
-            태그:
-          </span>
-          {allTags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => setSelectedTag(selectedTag === tag ? '' : tag)}
-              className={`rounded-md px-2.5 py-1 text-xs transition cursor-pointer ${
-                selectedTag === tag
-                  ? 'bg-slate-900 text-white font-medium'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+          <div>
+            <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500">
+              <Tag className="h-3.5 w-3.5" />
+              <span>태그 선택</span>
+            </label>
+            <select
+              value={selectedTag}
+              onChange={(e) => setSelectedTag(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
             >
-              #{tag}
-            </button>
-          ))}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              필터 초기화
-            </button>
-          )}
+              <option value="">전체 태그</option>
+              {allTags.map((tag) => (
+                <option key={tag} value={tag}>
+                  #{tag}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-end">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                필터 초기화
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

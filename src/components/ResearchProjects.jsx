@@ -26,7 +26,12 @@ import {
   getProjectRole,
   canManageChecklist,
 } from '../config/admin'
-import { ACHIEVEMENT_TYPES } from '../data/sampleData'
+import {
+  ACHIEVEMENT_TYPES,
+  MAJOR_CATEGORIES,
+  MIDDLE_PRESETS_BY_MAJOR,
+  YEAR_OPTIONS,
+} from '../data/sampleData'
 import {
   GOOGLE_DRIVE_CLIENT_ID,
   extractDriveFolderId,
@@ -117,8 +122,11 @@ export default function ResearchProjects({
 
   // 새 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [newMajor, setNewMajor] = useState('')
-  const [newMiddle, setNewMiddle] = useState('')
+  const [newMajor, setNewMajor] = useState(MAJOR_CATEGORIES[0])
+  const [newMiddleSelect, setNewMiddleSelect] = useState(
+    MIDDLE_PRESETS_BY_MAJOR[MAJOR_CATEGORIES[0]][0],
+  )
+  const [newMiddleCustom, setNewMiddleCustom] = useState('')
   const [newMinor, setNewMinor] = useState('')
   const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
@@ -129,9 +137,12 @@ export default function ResearchProjects({
   const [createError, setCreateError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  // 대분류 -> 중분류 -> 소분류(연도) 목록 동적 추출
+  // 대분류(고정 5종) -> 중분류 -> 소분류(연도) 목록 동적 추출
   const majorOptions = useMemo(() => {
-    const set = new Set(projects.map((p) => p.majorCategory).filter(Boolean))
+    const set = new Set([
+      ...MAJOR_CATEGORIES,
+      ...projects.map((p) => p.majorCategory).filter(Boolean),
+    ])
     return ['전체', ...Array.from(set)]
   }, [projects])
 
@@ -203,9 +214,13 @@ export default function ResearchProjects({
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!isAdmin) return
+    const resolvedMiddle =
+      newMiddleSelect === '__custom__'
+        ? newMiddleCustom.trim()
+        : newMiddleSelect
     if (
       !newMajor.trim() ||
-      !newMiddle.trim() ||
+      !resolvedMiddle ||
       !newMinor.trim() ||
       !newTitle.trim()
     ) {
@@ -217,7 +232,7 @@ export default function ResearchProjects({
       setCreateError('')
       await onAddProject({
         majorCategory: newMajor.trim(),
-        middleCategory: newMiddle.trim(),
+        middleCategory: resolvedMiddle,
         minorCategory: newMinor.trim(),
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
@@ -232,8 +247,9 @@ export default function ResearchProjects({
         achievements: [],
         notifications: [],
       })
-      setNewMajor('')
-      setNewMiddle('')
+      setNewMajor(MAJOR_CATEGORIES[0])
+      setNewMiddleSelect(MIDDLE_PRESETS_BY_MAJOR[MAJOR_CATEGORIES[0]][0])
+      setNewMiddleCustom('')
       setNewMinor('')
       setNewTitle('')
       setNewDesc('')
@@ -322,20 +338,46 @@ export default function ResearchProjects({
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-4">
-              <input
-                type="text"
-                placeholder="대분류 * (예: 미래 대체사료)"
+              <select
                 value={newMajor}
-                onChange={(e) => setNewMajor(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setNewMajor(val)
+                  const presets = MIDDLE_PRESETS_BY_MAJOR[val] || []
+                  setNewMiddleSelect(presets[0] || '__custom__')
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              />
-              <input
-                type="text"
-                placeholder="중분류 * (예: 곤충 단백질원)"
-                value={newMiddle}
-                onChange={(e) => setNewMiddle(e.target.value)}
+              >
+                {MAJOR_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    대분류: {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={newMiddleSelect}
+                onChange={(e) => setNewMiddleSelect(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              />
+              >
+                {(MIDDLE_PRESETS_BY_MAJOR[newMajor] || []).map((mid) => (
+                  <option key={mid} value={mid}>
+                    중분류: {mid}
+                  </option>
+                ))}
+                <option value="__custom__">중분류 직접 입력...</option>
+              </select>
+
+              {newMiddleSelect === '__custom__' && (
+                <input
+                  type="text"
+                  placeholder="중분류 직접 입력 *"
+                  value={newMiddleCustom}
+                  onChange={(e) => setNewMiddleCustom(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+                />
+              )}
+
               <input
                 type="text"
                 placeholder="소분류 * (예: 동애등에 사료화)"
@@ -343,13 +385,17 @@ export default function ResearchProjects({
                 onChange={(e) => setNewMinor(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
               />
-              <input
-                type="number"
-                placeholder="연도 *"
+              <select
                 value={newYear}
-                onChange={(e) => setNewYear(e.target.value)}
+                onChange={(e) => setNewYear(Number(e.target.value))}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              />
+              >
+                {YEAR_OPTIONS.map((y) => (
+                  <option key={y} value={y}>
+                    {y}년
+                  </option>
+                ))}
+              </select>
               <input
                 type="text"
                 placeholder="연구 과제명 *"
@@ -405,8 +451,8 @@ export default function ResearchProjects({
           </form>
         )}
 
-        {/* 3단 분류 체계 드롭다운 필터 */}
-        <div className="grid gap-3 sm:grid-cols-3 pt-1">
+        {/* 3단 분류 체계 + 과제 바로가기 드롭다운 필터 */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
               1단계 · 대분류
@@ -451,6 +497,28 @@ export default function ResearchProjects({
               {minorOptions.map((m) => (
                 <option key={m} value={m}>
                   {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-emerald-700">
+              과제 바로 열기 (선택)
+            </label>
+            <select
+              value=""
+              onChange={(e) => {
+                if (e.target.value) {
+                  setSelectedProjectId(e.target.value)
+                  setDetailTab('overview')
+                }
+              }}
+              className="w-full rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
+            >
+              <option value="">과제를 선택해 바로 이동...</option>
+              {filteredProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  [{p.majorCategory}] {p.title} ({p.year})
                 </option>
               ))}
             </select>
@@ -845,43 +913,67 @@ function ProjectDetailView({
         <h2 className="text-xl font-bold text-slate-900">{project.title}</h2>
         <p className="text-sm text-slate-600">{project.description}</p>
 
-        {/* 프로젝트 내부 4개 탭 */}
-        <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-          {[
-            { id: 'overview', label: '참여자 · 메일 알림', icon: Users },
-            {
-              id: 'literature',
-              label: `문헌조사 보관함 (${(project.literature || []).length})`,
-              icon: BookMarked,
-            },
-            {
-              id: 'meetings',
-              label: `회의 결과 · 체크리스트 (${(project.meetings || []).length})`,
-              icon: ClipboardCheck,
-            },
-            {
-              id: 'achievements',
-              label: `실험실 실적 (${(project.achievements || []).length})`,
-              icon: Award,
-            },
-          ].map((tab) => {
-            const Icon = tab.icon
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onDetailTabChange(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
-                  detailTab === tab.id
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{tab.label}</span>
-              </button>
-            )
-          })}
+        {/* 프로젝트 내부 기능 선택 (드롭다운 + 빠른 탭) */}
+        <div className="flex flex-col gap-3 pt-2 border-t border-slate-100 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-semibold text-slate-500 shrink-0">
+              기능 선택:
+            </label>
+            <select
+              value={detailTab}
+              onChange={(e) => onDetailTabChange(e.target.value)}
+              className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
+            >
+              <option value="overview">1. 참여자(PL·멤버) · 메일 알림</option>
+              <option value="literature">
+                2. 문헌조사 보관함 ({(project.literature || []).length}건)
+              </option>
+              <option value="meetings">
+                3. 회의 결과 · 체크리스트 ({(project.meetings || []).length}건)
+              </option>
+              <option value="achievements">
+                4. 실험실 실적 ({(project.achievements || []).length}건)
+              </option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'overview', label: '참여자 · 알림', icon: Users },
+              {
+                id: 'literature',
+                label: `문헌조사 (${(project.literature || []).length})`,
+                icon: BookMarked,
+              },
+              {
+                id: 'meetings',
+                label: `회의 · 체크리스트 (${(project.meetings || []).length})`,
+                icon: ClipboardCheck,
+              },
+              {
+                id: 'achievements',
+                label: `실험실 실적 (${(project.achievements || []).length})`,
+                icon: Award,
+              },
+            ].map((tab) => {
+              const Icon = tab.icon
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onDetailTabChange(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    detailTab === tab.id
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
@@ -1189,13 +1281,17 @@ function ProjectDetailView({
                   onChange={(e) => setLitTitle(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
                 />
-                <input
-                  type="number"
-                  placeholder="연도"
+                <select
                   value={litYear}
-                  onChange={(e) => setLitYear(e.target.value)}
+                  onChange={(e) => setLitYear(Number(e.target.value))}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                >
+                  {YEAR_OPTIONS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}년
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="text"
                   placeholder="저자"
@@ -1484,24 +1580,21 @@ function ProjectDetailView({
       {/* 탭 4: 실험실 실적 (특허, 학술대회발표, 논문 구분) */}
       {detailTab === 'achievements' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 mr-1">
-              실적 구분:
-            </span>
-            {['전체', ...ACHIEVEMENT_TYPES].map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setAchFilter(t)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                  achFilter === t
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <label className="text-xs font-semibold text-slate-500">
+              실적 구분 선택:
+            </label>
+            <select
+              value={achFilter}
+              onChange={(e) => setAchFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-emerald-600 focus:outline-none"
+            >
+              {['전체', ...ACHIEVEMENT_TYPES].map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
           </div>
 
           {canContribute && (
@@ -1545,13 +1638,17 @@ function ProjectDetailView({
                   onChange={(e) => setAchVenue(e.target.value)}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
-                <input
-                  type="number"
-                  placeholder="연도"
+                <select
                   value={achYear}
-                  onChange={(e) => setAchYear(e.target.value)}
+                  onChange={(e) => setAchYear(Number(e.target.value))}
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                >
+                  {YEAR_OPTIONS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}년
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="url"
                   placeholder="관련 링크 (선택, https://...)"

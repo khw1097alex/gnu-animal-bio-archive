@@ -136,6 +136,27 @@ export const initialContentIdeas = [
   },
 ]
 
+// 연구 프로젝트 대분류 5대 체계 (고정)
+export const MAJOR_CATEGORIES = [
+  '육질분석',
+  '대체단백질',
+  '펫푸드&케어',
+  '초분광(HSI)',
+  '기타용역',
+]
+
+// 대분류별 추천 중분류 프리셋 (드롭다운에서 쉽게 선택 가능)
+export const MIDDLE_PRESETS_BY_MAJOR = {
+  육질분석: ['식육 저장안정성·포장공학', '단백질 가수분해물·육가공', '근원섬유·관능특성'],
+  대체단백질: ['곤충·미생물 단백질원', '식물성·배양육 단백질', '농식품 부산물 발효사료'],
+  '펫푸드&케어': ['반려동물 기능성 사료', '펫푸드 기호성·소화율', '반려동물 장내 미생물·헬스케어'],
+  '초분광(HSI)': ['신선도·부패 비파괴 판별', '지방산·마블링 예측 모델', '이물질·미생물 실시간 검출'],
+  기타용역: ['산학협력 R&D 용역', '사료·식품 성분분석 용역', '학술 자문·기술이전'],
+}
+
+// 연도 선택 드롭다운 목록
+export const YEAR_OPTIONS = [2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020]
+
 // 실험실 실적 구분 (특허, 학술대회발표, 논문)
 export const ACHIEVEMENT_TYPES = ['특허', '학술대회발표', '논문']
 
@@ -143,7 +164,7 @@ export const ACHIEVEMENT_TYPES = ['특허', '학술대회발표', '논문']
 export const initialProjects = [
   {
     id: 'proj-01',
-    majorCategory: '미래 대체사료·영양공학',
+    majorCategory: '대체단백질',
     middleCategory: '곤충·미생물 단백질원',
     minorCategory: '동애등에 유충 분말 단위동물 사료화',
     year: 2025,
@@ -231,8 +252,8 @@ export const initialProjects = [
   },
   {
     id: 'proj-02',
-    majorCategory: '축산식품·기능성소재',
-    middleCategory: '단백질 가수분해물·펩타이드',
+    majorCategory: '육질분석',
+    middleCategory: '단백질 가수분해물·육가공',
     minorCategory: '저분자 항산화 펩타이드 분획 및 육질 적용',
     year: 2025,
     title: '축산 부산물 유래 단백질 가수분해물의 항산화 펩타이드 규명 및 육질 저장안정성 적용',
@@ -284,9 +305,9 @@ export const initialProjects = [
   },
   {
     id: 'proj-03',
-    majorCategory: '축산식품·기능성소재',
-    middleCategory: '식육 저장안정성·포장공학',
-    minorCategory: '한우 등심 고산소 MAP vs 진공포장 비교',
+    majorCategory: '초분광(HSI)',
+    middleCategory: '신선도·부패 비파괴 판별',
+    minorCategory: '한우 등심 고산소 MAP 저장 중 초분광 지질산화 예측',
     year: 2024,
     title: '한우 등심의 숙성 및 가스치환포장(MAP) 조건에 따른 육질 저장안정성 정밀 추적',
     description:

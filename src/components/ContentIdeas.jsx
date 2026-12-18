@@ -162,7 +162,7 @@ export default function ContentIdeas({
           )}
         </div>
 
-        {/* 검색 및 유형 필터 */}
+        {/* 검색 및 유형 드롭다운 필터 */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -174,22 +174,17 @@ export default function ContentIdeas({
               className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pl-10 pr-4 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
             />
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-800 focus:border-emerald-600 focus:bg-white focus:outline-none"
+          >
             {['전체', ...IDEA_TYPES].map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setSelectedType(t)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                  selectedType === t
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {t}
-              </button>
+              <option key={t} value={t}>
+                유형: {t}
+              </option>
             ))}
-          </div>
+          </select>
         </div>
       </div>
 
