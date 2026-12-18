@@ -35,6 +35,7 @@ import {
   deleteContentIdea,
   addProject,
   updateProject,
+  createExperimentalSubproject,
   deleteProject,
   seedSampleDataToFirestore,
   seedProjectsToFirestore,
@@ -51,10 +52,13 @@ export default function App() {
   const [loggingIn, setLoggingIn] = useState(false)
   const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
   const [directoryConfig,setDirectoryConfig]=useState({uid:null,enabled:false})
-  useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setDirectoryConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setDirectoryConfig({uid,enabled:false}))},[isAdmin,user?.uid])
+  useEffect(()=>{if(!user?.emailVerified)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setDirectoryConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setDirectoryConfig({uid,enabled:false}))},[isAdmin,user?.uid,user?.emailVerified])
   const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
+  const [plAccess,setPlAccess]=useState({uid:null,approved:false})
+  useEffect(()=>{if(!user?.uid||!user.emailVerified||isAdmin)return;const uid=user.uid;return onSnapshot(doc(db,'lab_users',uid),{includeMetadataChanges:true},snap=>{const a=snap.data();setPlAccess({uid,approved:!snap.metadata.fromCache&&a?.status==='active'&&a.role==='PL'&&a.permissions?.projects===true})},()=>setPlAccess({uid,approved:false}))},[user?.uid,user?.emailVerified,isAdmin])
+  const approvedPL=Boolean(user?.emailVerified&&plAccess.uid===user.uid&&plAccess.approved)
   const directoryEnabled=Boolean(isAdmin&&directoryConfig.uid===user?.uid&&directoryConfig.enabled)
 
   // Firestore 데이터 상태
@@ -281,12 +285,15 @@ export default function App() {
             key={activeTab}
             workflowStage={activeTab}
             directoryEnabled={directoryEnabled}
+            approvedPL={approvedPL&&directoryConfig.uid===user?.uid&&directoryConfig.enabled}
+            userUid={user?.uid||''}
             planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
+            onCreateSubproject={(id,sub)=>runAdminAction(()=>createExperimentalSubproject(id,sub))}
             onUpdateProject={(id, fields) =>
               runAdminAction(() => updateProject(id, fields))
             }
