@@ -12,7 +12,8 @@ import {
   runTransaction,
 } from 'firebase/firestore'
 import { db, auth } from '../firebase'
-import { isAdminEmail } from '../config/admin'
+import { isAdminEmail, ADMIN_EMAILS } from '../config/admin'
+import { OUTPUT_TYPES } from './performanceModel'
 import {
   initialResearchArchive,
   initialContentIdeas,
@@ -206,7 +207,11 @@ export async function seedProjectsToFirestore() {
 export async function createExperimentalSubproject(projectId,subproject) {
  const user=auth.currentUser
  if(!user?.emailVerified)throw Error('로그인 확인 필요 (Verified login required)')
- const clean={id:subproject.id,title:subproject.title,englishTitle:subproject.englishTitle||'',status:subproject.status,startDate:subproject.startDate||'',dueDate:subproject.dueDate||'',objective:subproject.objective||'',design:subproject.design||'',results:[],outputs:[]}
+ const participantIds=[...new Set(subproject.participantIds||[])]
+ const goals=subproject.outputs||[]
+ if(!participantIds.length||participantIds.length>100||!goals.length||goals.length>10)throw Error('참여자와 목표성과를 확인하세요. (Check participants and target outputs.)')
+ const outputs=goals.map(g=>{if(!Object.hasOwn(OUTPUT_TYPES,g.type)||typeof g.title!=='string'||!g.title.trim()||g.title.length>500||!/^\\d{4}-\\d{2}-\\d{2}$/.test(g.targetDate)||typeof g.id!=='string'||g.id.length!==36)throw Error('목표성과 정보 확인 필요 (Check target output information)');return {id:g.id,type:g.type,title:g.title.trim(),targetDate:g.targetDate,status:'planned',actualDate:'',identifier:'',evidence:'',contributors:[],notes:''}})
+ const clean={id:subproject.id,title:subproject.title,englishTitle:subproject.englishTitle||'',status:subproject.status,startDate:subproject.startDate||'',dueDate:subproject.dueDate||'',objective:subproject.objective||'',design:subproject.design||'',participantIds,results:[],outputs}
  await runTransaction(db,async tx=>{
   const projectRef=doc(db,PROJECTS_COLLECTION,projectId)
   const configRef=doc(db,'lab_config','access')
@@ -218,6 +223,9 @@ export async function createExperimentalSubproject(projectId,subproject) {
    const a=access.data()
    if(a?.status!=='active'||a.role!=='PL'||a.permissions?.projects!==true||project.pl?.email!==user.email||project.pl?.uid!==user.uid)throw Error('담당 PL 권한 필요 (Assigned PL required)')
   }
+  const permitted=new Set([project.pl,...(project.members||[])].filter(p=>p?.uid).map(p=>p.uid))
+  if(ADMIN_EMAILS[0])permitted.add('pi:'+ADMIN_EMAILS[0])
+  if(participantIds.some(uid=>!permitted.has(uid)))throw Error('상위 과제 참여자만 지정할 수 있습니다. (Select members of this parent project.)')
   const previous=project.subprojects||[]
   if(previous.some(s=>s.id===clean.id))throw Error('이미 등록됨 (Already registered)')
   tx.update(projectRef,{subprojects:[...previous,clean]})
