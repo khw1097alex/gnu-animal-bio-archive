@@ -30,6 +30,10 @@ service cloud.firestore {
    && p.get('performance',false) is bool && p.get('archive',false) is bool
    && p.get('ideas',false) is bool && p.get('image',false) is bool;
   }
+  match /lab_config/researchPlans {
+   allow get: if admin();
+   allow list, write: if false;
+  }
   match /lab_config/access {
    allow get: if verified();
    allow list, write: if false;
