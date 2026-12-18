@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo } from './ProjectInfo'
 import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
@@ -133,6 +134,7 @@ export default function ResearchProjects({
   const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
+  const [newInfo,setNewInfo]=useState(()=>initialProjectInfo())
   const [newLeader,setNewLeader]=useState('')
   const [newMembers,setNewMembers]=useState([])
   const [createError, setCreateError] = useState('')
@@ -170,6 +172,7 @@ export default function ResearchProjects({
     try {
       setSaving(true)
       setCreateError('')
+      const info=validateProjectInfo(newInfo,newProjectYear)
       const team=resolveTeam(directory,newLeader,newMembers)
       await onAddProject({
         workflowStage,
@@ -178,6 +181,7 @@ export default function ResearchProjects({
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
         description: newDesc.trim(),
+        ...info,
         ...team,
         literature: [],
         meetings: [],
@@ -187,6 +191,7 @@ export default function ResearchProjects({
       setNewProjectYear('1')
       setNewTitle('')
       setNewDesc('')
+      setNewInfo(initialProjectInfo())
       setNewLeader('')
       setNewMembers([])
       setShowCreateForm(false)
@@ -261,9 +266,9 @@ export default function ResearchProjects({
         {isAdmin && showCreateForm && (
           <form
             onSubmit={handleCreateSubmit}
-            className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3"
+            className="rounded-xl border border-[#E6DDD0] bg-[#FAF8F3] p-4 space-y-3"
           >
-            <div className="text-sm font-semibold text-emerald-900">
+            <div className="text-sm font-semibold text-[#8B6F3D]">
               새 연구 프로젝트 생성 (연구책임자 전용) (Create Project — PI Only)
             </div>
             {createError && (
@@ -276,7 +281,7 @@ export default function ResearchProjects({
               <label className="text-sm">연도 (Calendar Year)
                 <input required type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
-              <label className="sm:col-span-2 text-sm">과제명 (Project Title)
+              <label className="sm:col-span-2 text-sm">국문 과제명 (Korean Project Title) *
                 <input required type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
               <label className="text-sm">연차 (Project Year)
@@ -289,6 +294,7 @@ export default function ResearchProjects({
                 onChange={(e) => setNewDesc(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
+              <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo}/></div>
               <div className="sm:col-span-4"><TeamPicker directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
             </div>
             <div className="flex justify-end gap-2">
@@ -425,6 +431,7 @@ export default function ResearchProjects({
                 <h3 className="mt-3 text-base font-bold text-slate-900">
                   {proj.title}
                 </h3>
+                {proj.englishTitle&&<p className="mt-1 text-sm text-slate-500 break-words">{proj.englishTitle}</p>}
                 <p className="mt-1.5 text-sm text-slate-600 line-clamp-2">
                   {proj.description}
                 </p>
@@ -757,6 +764,7 @@ function ProjectDetailView({
           {project.year} · {phaseLabel(project)}
         </div>
         <h2 className="text-xl font-bold text-slate-900">{project.title}</h2>
+        {project.englishTitle&&<p className="text-sm text-slate-500">{project.englishTitle}</p>}
         <p className="text-sm text-slate-600">{project.description}</p>
 
         {/* 프로젝트 내부 기능 선택 (드롭다운 + 빠른 탭) */}
@@ -770,6 +778,7 @@ function ProjectDetailView({
               onChange={(e) => onDetailTabChange(e.target.value)}
               className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
             >
+              <option value="info">과제 기본정보 (Project Information)</option>
               <option value="workflow">연구 수행 단계 (Workflow Records)</option>
               <option value="overview">1. 참여자(PL·멤버) · 메일 알림 (Team & Alerts)</option>
               <option value="literature">
@@ -786,6 +795,7 @@ function ProjectDetailView({
 
           <div className="flex flex-wrap gap-1.5">
             {[
+              { id: 'info', label: '과제 기본정보 (Project Information)', icon: FolderTree },
               { id: 'workflow', label: '연구 수행 단계 (Workflow Records)', icon: ClipboardCheck },
               { id: 'overview', label: '참여자 · 알림 (Team & Alerts)', icon: Users },
               {
@@ -856,6 +866,7 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
+      {detailTab === 'info' && <ProjectInfoPanel key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
