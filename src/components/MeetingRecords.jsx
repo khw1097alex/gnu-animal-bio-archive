@@ -1,0 +1,44 @@
+import {useEffect,useState} from 'react'
+import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from 'firebase/firestore'
+import {db,auth} from '../firebase'
+import MeetingTracker from './MeetingTracker'
+export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave}){
+ const [records,setRecords]=useState([]),[ready,setReady]=useState(false),[error,setError]=useState(''),[saving,setSaving]=useState(false)
+ const subIndex=(project.subprojects||[]).findIndex(s=>s.id===sub.id)
+ const legacy=sub.meetings||[]
+ const mayRegister=!preview&&(canManage||(approvedMember&&(sub.participantIds||[]).includes(userUid)&&(project.members||[]).some(p=>p.uid===userUid)))
+ useEffect(()=>{setRecords([]);setReady(false);setError('');if(preview||!userUid)return
+  return onSnapshot(collection(db,'research_projects',project.id,'meeting_records',sub.id,'meetings'),{includeMetadataChanges:true},snap=>{setRecords(snap.docs.map(d=>{const m=d.data();return {...m,id:d.id,tasks:(m.taskIds||[]).map(k=>m.tasks[k]),stored:true}}));setReady(!snap.metadata.fromCache)},e=>setError('회의 기록 조회 실패 (Meeting records unavailable): '+e.message))
+ },[project.id,sub.id,userUid,preview])
+ const all=[...legacy,...records]
+ async function persist(next){
+  setError('');if(!mayRegister||!ready||saving||!auth.currentUser?.emailVerified)return false
+  setSaving(true)
+  try{
+   const changed=next.meetings.find(m=>!all.some(x=>x.id===m.id)||JSON.stringify(m)!==JSON.stringify(all.find(x=>x.id===m.id)))
+   if(!changed)return true
+   const previous=all.find(x=>x.id===changed.id)
+   if(previous&&!previous.stored){if(!canEdit)throw Error('기존 회의 기록은 PI만 수정할 수 있습니다. (Legacy meetings are PI-only.)');return await onSave({...sub,meetings:next.meetings.filter(m=>!m.stored)})}
+   const ref=doc(db,'research_projects',project.id,'meeting_records',sub.id,'meetings',changed.id)
+   const uid=auth.currentUser.uid
+   await runTransaction(db,async tx=>{
+    const snap=await tx.get(ref)
+    if(!previous){
+     if(snap.exists())throw Error('이미 등록된 회의입니다. (Meeting already exists.)')
+     if(changed.tasks.length>10)throw Error('회의당 최대 10개 해결 과제 (Maximum 10 issues per meeting)')
+     const tasks=Object.fromEntries(changed.tasks.map(t=>[t.id,t]))
+     tx.set(ref,{title:changed.title,date:changed.date,notes:changed.notes,decisions:changed.decisions,attendeeIds:changed.attendeeIds,taskIds:changed.tasks.map(t=>t.id),tasks,subIndex,createdBy:uid,createdAt:serverTimestamp(),lastTaskId:''})
+    }else{
+     if(!snap.exists())throw Error('회의 기록이 변경되었습니다. (Meeting changed.)')
+     const current=snap.data()
+     const task=changed.tasks.find(t=>JSON.stringify(t)!==JSON.stringify(previous.tasks.find(x=>x.id===t.id)))
+     if(!task||JSON.stringify(current.tasks[task.id])!==JSON.stringify(previous.tasks.find(t=>t.id===task.id)))throw Error('다른 사용자가 수정했습니다. 새 기록을 확인하세요. (Concurrent update; refresh records.)')
+     const updates=[...(task.updates||[])];updates[updates.length-1]={...updates[updates.length-1],authorUid:uid}
+     tx.update(ref,{tasks:{...current.tasks,[task.id]:{...task,updates}},lastTaskId:task.id,subIndex})
+    }
+   })
+   return true
+  }catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setSaving(false)}
+ }
+ return <><MeetingTracker sub={{...sub,meetings:all}} people={people} canEdit={mayRegister&&ready} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
+}
