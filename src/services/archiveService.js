@@ -224,7 +224,9 @@ export async function createExperimentalSubproject(projectId,subproject) {
    if(a?.status!=='active'||a.role!=='PL'||a.permissions?.projects!==true||project.pl?.email!==user.email||project.pl?.uid!==user.uid)throw Error('담당 PL 권한 필요 (Assigned PL required)')
   }
   const permitted=new Set([project.pl,...(project.members||[])].filter(p=>p?.uid).map(p=>p.uid))
-  if(ADMIN_EMAILS[0])permitted.add('pi:'+ADMIN_EMAILS[0])
+  if(project.pi?.uid)permitted.add(project.pi.uid)
+  else if(ADMIN_EMAILS[0])permitted.add('pi:'+ADMIN_EMAILS[0])
+  if(project.pi?.uid&&ADMIN_EMAILS[0]&&(project.subprojects||[]).some(s=>(s.participantIds||[]).includes('pi:'+ADMIN_EMAILS[0])||(s.outputs||[]).some(o=>(o.contributors||[]).some(c=>c.uid==='pi:'+ADMIN_EMAILS[0]))))permitted.add('pi:'+ADMIN_EMAILS[0])
   if(participantIds.some(uid=>!permitted.has(uid)))throw Error('상위 과제 참여자만 지정할 수 있습니다. (Select members of this parent project.)')
   const previous=project.subprojects||[]
   if(previous.some(s=>s.id===clean.id))throw Error('이미 등록됨 (Already registered)')
