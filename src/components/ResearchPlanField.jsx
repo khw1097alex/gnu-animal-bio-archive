@@ -1,0 +1,19 @@
+import {useState} from 'react'
+import {getStorage,ref,uploadBytes,getBlob,deleteObject} from 'firebase/storage'
+import {auth} from '../firebase'
+import {isAdminEmail} from '../config/admin'
+const limit=20*1024*1024
+const types={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',hwp:'application/x-hwp',hwpx:'application/vnd.hancom.hwpx'}
+const admin=()=>auth.currentUser?.emailVerified&&isAdminEmail(auth.currentUser.email)
+function storageRef(path){if(!admin()||!/^research-plans\/[0-9a-f-]{36}\.(pdf|docx|hwp|hwpx)$/.test(path))throw Error('연구계획서 접근 권한이 없습니다. (Research plan access denied.)');return ref(getStorage(),path)}
+export function validatePlan(file){const ext=file?.name?.split('.').pop()?.toLowerCase();if(!file||!Object.hasOwn(types,ext)||file.size<=0||file.size>limit)throw Error('PDF, DOCX, HWP, HWPX 파일만 가능하며 최대 20MB입니다. (PDF, DOCX, HWP, HWPX only; max 20 MB.)');return ext}
+export async function uploadPlan(file,enabled){if(!enabled||!admin())throw Error('보안 설정 후 업로드할 수 있습니다. (Secure storage must be activated.)');const ext=validatePlan(file);const path='research-plans/'+crypto.randomUUID()+'.'+ext;await uploadBytes(storageRef(path),file,{contentType:types[ext],cacheControl:'private,no-store'});return {path,name:file.name.slice(0,255),size:file.size,contentType:types[ext],uploadedAt:new Date().toISOString()}}
+export async function discardPlan(plan){if(plan?.path)try{await deleteObject(storageRef(plan.path))}catch{}}
+export default function ResearchPlanField({file,onFile,existing,enabled,disabled=false,editable=true}){
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false)
+ async function download(){setBusy(true);setError('');try{if(!enabled)throw Error('보안 설정이 필요합니다. (Secure storage required.)');const blob=await getBlob(storageRef(existing.path),limit);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=existing.name||'research-plan';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e?.message||'다운로드 실패 (Download failed)')}finally{setBusy(false)}}
+ return <section className="rounded-xl border border-[#E6DDD0] bg-white p-4 space-y-3"><h3 className="text-sm font-semibold text-[#8B6F3D]">연구계획서<span className="block text-xs font-normal text-slate-600">Research Plan</span></h3>
+ {existing&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF8F3] p-3 text-sm"><span className="break-all">{existing.name} · {Math.ceil(existing.size/1024)} KB</span>{enabled&&<button type="button" disabled={busy} onClick={download} className="rounded-lg border border-[#D8CBB5] px-3 py-2 text-[#8B6F3D]">다운로드 (Download)</button>}</div>}
+ {editable&&<><label className="block rounded-lg border border-dashed border-[#D8CBB5] bg-[#FAF8F3] p-4 text-sm"><span className="block font-medium">{existing?'연구계획서 교체 (Replace Research Plan)':'연구계획서 업로드 (Upload Research Plan)'}</span><span className="block text-xs text-slate-600">PDF / DOCX / HWP / HWPX · 최대 20 MB · 선택 (Optional)</span><input type="file" accept=".pdf,.docx,.hwp,.hwpx" disabled={!enabled||disabled} className="mt-3 block w-full text-sm" onChange={e=>{setError('');const next=e.target.files?.[0];try{if(next)validatePlan(next);onFile(next||null)}catch(err){e.target.value='';onFile(null);setError(err.message)}}}/></label>{file&&<div className="flex items-center justify-between gap-2 text-sm"><span className="break-all">{file.name} · {Math.ceil(file.size/1024)} KB</span><button type="button" disabled={disabled} onClick={()=>onFile(null)} className="text-[#8B6F3D] underline">선택 취소 (Clear)</button></div>}{!enabled&&<p className="text-xs text-amber-800">Firebase Storage 보안 설정 활성화 후 파일을 첨부할 수 있습니다. 파일 없이 등록 가능합니다. (Attachment requires secure storage activation. Registration without a file is available.)</p>}</>}
+ {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}</section>
+}
