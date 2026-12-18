@@ -185,7 +185,9 @@ export default function ResearchProjects({
       setSaving(true)
       setCreateError('')
       const info=validateProjectInfo(newInfo,newProjectYear)
-      const team=resolveTeam(directory,newLeader,newMembers)
+      if(!userUid||!userEmail)throw Error('연구책임자 로그인 확인 필요 (PI login required)')
+      if(!directory.ready||!newLeader)throw Error('승인된 담당 PL을 지정하세요. (Select an approved project leader.)')
+      const team={...resolveTeam(directory,newLeader,newMembers),pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
       if(newPlan)uploaded=await uploadPlan(newPlan,planEnabled)
       await onAddProject({
         ...(uploaded?{researchPlan:uploaded}:{}),
@@ -320,7 +322,7 @@ export default function ResearchProjects({
               />
               <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo}/></div>
               <div className="sm:col-span-4"><ResearchPlanField file={newPlan} onFile={setNewPlan} enabled={planEnabled} disabled={saving}/></div>
-              <div className="sm:col-span-4"><TeamPicker directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
+              <div className="sm:col-span-4"><TeamPicker pi={{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} requireLeader directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -332,7 +334,7 @@ export default function ResearchProjects({
               </button>
               <button
                 type="submit"
-                disabled={saving||!directory.ready}
+                disabled={saving||!directory.ready||!newLeader}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? '저장 중 (Saving)...' : '프로젝트 생성 (Create Project)'}
@@ -590,7 +592,8 @@ function ProjectDetailView({
     if (!isAdmin||teamSaving) return
     setTeamError('');setTeamSaving(true)
     try {
-      const team=resolveTeam(directory,leader,teamMembers)
+      if(!userUid||!userEmail||!leader)throw Error('연구책임자 로그인 및 담당 PL을 확인하세요. (Verify PI login and assign a PL.)')
+      const team={...resolveTeam(directory,leader,teamMembers),pi:project.pi?.uid?project.pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
       await saveProjectUpdate(team,'연구 참여자 변경 (Research team updated)')
       setEditingTeam(false)
     } catch(error){setTeamError(error?.message||'저장 실패 (Save failed)')}finally{setTeamSaving(false)}
@@ -864,6 +867,7 @@ function ProjectDetailView({
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
       {detailTab==='info'&&<details className="rounded-xl border border-[#E6DDD0] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#8B6F3D]">상위 과제 참여자 및 기존 기록 (Parent Team & Legacy Records)</summary><p className="mt-2 text-xs text-slate-600">상위 과제 참여자 지정 및 이전 기록 열람용입니다. 신규 세부 연구활동은 세부 프로젝트에서 관리하세요. (Manage new research activities within subprojects.)</p><div className="mt-3 flex flex-wrap gap-2">{[['overview','상위 과제 참여자 (Parent Team)'],['workflow','기존 수행 기록 (Legacy Workflow)'],['literature','기존 문헌 (Legacy Literature)'],['meetings','기존 회의 (Legacy Meetings)'],['achievements','기존 성과 (Legacy Outputs)']].map(([key,label])=><button key={key} type="button" onClick={()=>onDetailTabChange(key)} className="rounded-lg border border-[#E6DDD0] px-3 py-2 text-xs text-slate-600">{label}</button>)}</div></details>}
       {['overview','workflow','literature','meetings','achievements'].includes(detailTab)&&<div className="rounded-lg border border-[#E6DDD0] bg-[#FAF8F3] p-3 text-sm"><button type="button" onClick={()=>onDetailTabChange('info')} className="font-medium text-[#8B6F3D]">← 과제 기본정보 (Project Information)</button><p className="mt-1 text-xs text-slate-600">상위 과제의 기존 기록입니다. 신규 세부 활동은 세부 프로젝트를 이용하세요. (Legacy parent records; use subprojects for new activities.)</p></div>}
+      {detailTab==='info'&&<section className="rounded-xl border border-[#E6DDD0] bg-white p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">과제 참여자 (Project Team)</h3><p className="text-xs text-slate-600">세부 프로젝트의 등록 권한과 참여자 선택 기준 (Detailed project permissions and eligible participants)</p></div>{isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingTeam(true);onDetailTabChange('overview')}} className="rounded-lg border border-[#D8CBB5] px-3 py-2 text-sm text-[#8B6F3D]">참여자 지정/수정 (Edit Team)</button>}</div><div className="grid gap-2 sm:grid-cols-3"><div className="rounded-lg bg-[#FAF8F3] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구책임자 (PI)</p><p className="text-sm break-words">{project.pi?.name||'김현욱'}</p></div><div className="rounded-lg bg-[#FAF8F3] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구관리자 (PL)</p><p className="text-sm break-words">{project.pl?.uid?project.pl.name:'미지정 · 재지정 필요 (Unassigned)'}</p></div><div className="rounded-lg bg-[#FAF8F3] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구원 (PM) · {(project.members||[]).length}</p><p className="text-sm break-words">{(project.members||[]).map(m=>m.name).join(', ')||'미지정 (Unassigned)'}</p></div></div></section>}
       {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview&&performanceEnabled} onSave={saveProjectUpdate}/>}
@@ -883,7 +887,7 @@ function ProjectDetailView({
                   onClick={() => setEditingTeam((p) => !p)}
                   className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  {editingTeam ? '닫기' : 'PL · 멤버 지정/수정'}
+                  {editingTeam ? '닫기' : 'PI · PL · PM 지정/수정'}
                 </button>
               ) : (
                 <span className="inline-flex items-center gap-1 text-xs text-slate-400">
@@ -895,10 +899,10 @@ function ProjectDetailView({
 
             {editingTeam && isAdmin ? (
               <form onSubmit={handleSaveTeam} className="space-y-3">
-                <TeamPicker directory={directory} leader={leader} members={teamMembers} onLeader={setLeader} onMembers={setTeamMembers}/>
+                <TeamPicker pi={project.pi||{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} requireLeader directory={directory} leader={leader} members={teamMembers} onLeader={setLeader} onMembers={setTeamMembers}/>
                 {teamError&&<p role="alert" className="text-red-700">{teamError}</p>}
                 <button
-                  type="submit" disabled={!directory.ready||teamSaving}
+                  type="submit" disabled={!directory.ready||teamSaving||!leader}
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-50"
                 >
                   참여자 설정 저장 (Save Team)
@@ -911,7 +915,7 @@ function ProjectDetailView({
                     연구책임자 (PI)
                   </div>
                   <div className="mt-0.5 font-medium text-slate-900">
-                    김현욱 교수 ({ADMIN_EMAILS[0]})
+                    {project.pi?.name||'김현욱 교수'} ({project.pi?.email||ADMIN_EMAILS[0]})
                   </div>
                 </div>
                 <div className="rounded-xl bg-sky-50/70 border border-sky-200 p-3">
