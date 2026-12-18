@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
+import { AnnualPerformance, Subprojects } from './ProjectPerformance'
 import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
 import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
 import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
   FolderTree,
+  FlaskConical,
+  Target,
   Pencil,
   Plus,
   Users,
@@ -185,6 +188,8 @@ export default function ResearchProjects({
         ...(uploaded?{researchPlan:uploaded}:{}),
         workflowStage,
         workflowRecords: [],
+        annualTargets: {},
+        subprojects: [],
         projectYear: newInfo.participationType==='independent'?null:Number(newProjectYear),
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
@@ -786,9 +791,11 @@ function ProjectDetailView({
 
         {/* 프로젝트 상세 기능 탐색 */}
         <nav aria-label="프로젝트 기능 (Project Navigation)" className="border-t border-[#E6DDD0] pt-4">
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
             {[
               {id:'info',ko:'과제 기본정보',en:'Project Information',icon:FolderTree},
+              {id:'annual',ko:'연차별 성과관리',en:'Annual Performance',icon:Target},
+              {id:'subprojects',ko:'하위 프로젝트',en:'Subprojects',icon:FlaskConical,count:(project.subprojects||[]).length},
               {id:'workflow',ko:'연구 수행 단계',en:'Workflow Records',icon:ClipboardCheck},
               {id:'overview',ko:'참여자 · 알림',en:'Team & Alerts',icon:Users},
               {id:'literature',ko:'문헌조사',en:'Literature',icon:BookMarked,count:(project.literature||[]).length},
@@ -839,6 +846,8 @@ function ProjectDetailView({
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
       {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
+      {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id} project={project} directory={directory} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
