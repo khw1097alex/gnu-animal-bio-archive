@@ -12,3 +12,5 @@ Do not merge or activate before reviewing current production rules and testing t
 8. Google Authentication remains available to any eligible Google account; app and database access require approval. Authentication-level blocking is not implemented.
 
 Rollback: remove lab_config/access activation marker via console, review before reverting rules or app. Do not reopen private profile collection access.
+
+Role policy: the existing verified owner is PI; applicants default to PM with no grants. Only PI may assign PL or PM and module checkboxes. A PL preset does not grant administrator access. Project updates require both system PL role and matching project leader email; PM project access is read-only pending finer-grained contributions. Existing role-less records need PI review before PL access. Test escalation and role downgrade, including an assigned project leader whose global role becomes PM.
