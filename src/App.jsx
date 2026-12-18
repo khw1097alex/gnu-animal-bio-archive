@@ -15,7 +15,8 @@ import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
 import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
-import { auth, googleProvider } from './firebase'
+import { auth, googleProvider, db } from './firebase'
+import { doc, onSnapshot } from 'firebase/firestore'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
 import {
@@ -48,7 +49,10 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [loggingIn, setLoggingIn] = useState(false)
-  const isAdmin = isAdminEmail(user?.email)
+  const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
+  const [directoryConfig,setDirectoryConfig]=useState({uid:null,enabled:false})
+  useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setDirectoryConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setDirectoryConfig({uid,enabled:false}))},[isAdmin,user?.uid])
+  const directoryEnabled=Boolean(isAdmin&&directoryConfig.uid===user?.uid&&directoryConfig.enabled)
 
   // Firestore 데이터 상태
   const [firestoreProjects, setFirestoreProjects] = useState([])
@@ -273,6 +277,7 @@ export default function App() {
           <ResearchProjects
             key={activeTab}
             workflowStage={activeTab}
+            directoryEnabled={directoryEnabled}
             projects={displayProjects}
             userEmail={user?.email}
             isAdmin={isAdmin}
