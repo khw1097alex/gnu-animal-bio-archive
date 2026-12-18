@@ -8,6 +8,7 @@ import {
   LogOut,
   ShieldCheck,
   Eye,
+  KeyRound,
 } from 'lucide-react'
 
 // 상단 학술 아카이브 헤더, 탭 전환 및 Google 로그인/관리자 권한 표시 컴포넌트
@@ -21,6 +22,8 @@ export default function Header({
   isAdmin,
   authLoading,
   loggingIn,
+  hasGeminiKey,
+  onOpenKeyModal,
   onLogin,
   onLogout,
 }) {
@@ -126,13 +129,31 @@ export default function Header({
               ) : user ? (
                 <>
                   {isAdmin ? (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
-                      title={user.email}
-                    >
-                      <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                      <span>관리자 ({user.email})</span>
-                    </span>
+                    <>
+                      <button
+                        type="button"
+                        onClick={onOpenKeyModal}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          hasGeminiKey
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        }`}
+                        title="관리자 전용 Gemini API 키 설정"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        <span>
+                          {hasGeminiKey ? 'Gemini 키 설정됨' : 'Gemini 키 설정'}
+                        </span>
+                      </button>
+
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800"
+                        title={user.email}
+                      >
+                        <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                        <span>관리자 ({user.email})</span>
+                      </span>
+                    </>
                   ) : (
                     <span
                       className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"

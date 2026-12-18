@@ -12,8 +12,10 @@ import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
 import ImageStudio from './components/ImageStudio'
+import GeminiKeyModal from './components/GeminiKeyModal'
 import { auth, googleProvider } from './firebase'
 import { isAdminEmail } from './config/admin'
+import { getStoredGeminiApiKey } from './services/geminiService'
 import {
   initialResearchArchive,
   initialContentIdeas,
@@ -55,6 +57,10 @@ export default function App() {
   const [ideasLoaded, setIdeasLoaded] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [errorBanner, setErrorBanner] = useState('')
+  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false)
+  const [hasGeminiKey, setHasGeminiKey] = useState(() =>
+    Boolean(getStoredGeminiApiKey()),
+  )
 
   // 1. Firebase 로그인 상태 감시 및 리다이렉트 로그인 결과 처리
   useEffect(() => {
@@ -203,6 +209,8 @@ export default function App() {
         isAdmin={isAdmin}
         authLoading={authLoading}
         loggingIn={loggingIn}
+        hasGeminiKey={hasGeminiKey}
+        onOpenKeyModal={() => setIsKeyModalOpen(true)}
         onLogin={handleLogin}
         onLogout={handleLogout}
       />
@@ -285,6 +293,8 @@ export default function App() {
             archiveItems={displayArchive}
             isAdmin={isAdmin}
             isSamplePreview={isArchiveSamplePreview}
+            hasGeminiKey={hasGeminiKey}
+            onOpenKeyModal={() => setIsKeyModalOpen(true)}
             onAddIdea={(idea) => runAdminAction(() => addContentIdea(idea))}
             onUpdateIdea={(id, fields) =>
               runAdminAction(() => updateContentIdea(id, fields))
@@ -299,6 +309,14 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
         경상국립대학교 동물생명융합학부 · 연구 아카이브 및 콘텐츠 아이디어 (Firebase Spark + Vercel)
       </footer>
+
+      {isAdmin && (
+        <GeminiKeyModal
+          isOpen={isKeyModalOpen}
+          onClose={() => setIsKeyModalOpen(false)}
+          onKeyChanged={(exists) => setHasGeminiKey(exists)}
+        />
+      )}
     </div>
   )
 }

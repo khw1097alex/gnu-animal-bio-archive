@@ -9,8 +9,32 @@ import {
   Sparkles,
   AlertCircle,
   X,
+  KeyRound,
+  Wand2,
 } from 'lucide-react'
 import { IDEA_TYPES, IDEA_STATUSES } from '../data/sampleData'
+import {
+  generateContentDraftWithGemini,
+  GEMINI_TEXT_MODEL,
+} from '../services/geminiService'
+
+const AI_PRESETS = [
+  {
+    id: 'abstract',
+    label: '학술 초록 요약',
+    defaultTopic: '선택한 연구의 배경, 방법, 핵심 결과 및 학술적 시사점을 구조화해 요약해 주세요.',
+  },
+  {
+    id: 'rnd',
+    label: 'R&D 과제 아이디어',
+    defaultTopic: '국가 R&D 또는 산학협력 신규 과제 제안용 연구 목표, 차별성, 기대효과 아이디어를 작성해 주세요.',
+  },
+  {
+    id: 'lecture',
+    label: '강의 도입부 초고',
+    defaultTopic: '학부생이 흥미를 느낄 수 있는 5분 분량의 강의 오프닝 스토리와 핵심 질문을 작성해 주세요.',
+  },
+]
 
 const STATUS_BADGE_STYLE = {
   초고: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -24,6 +48,8 @@ export default function ContentIdeas({
   archiveItems,
   isAdmin,
   isSamplePreview,
+  hasGeminiKey,
+  onOpenKeyModal,
   onAddIdea,
   onUpdateIdea,
   onDeleteIdea,
@@ -43,6 +69,13 @@ export default function ContentIdeas({
   const [relatedArchiveTitle, setRelatedArchiveTitle] = useState('')
   const [draft, setDraft] = useState('')
   const [formError, setFormError] = useState('')
+
+  // 관리자 전용 Gemini AI 초고 생성 상태
+  const [aiPreset, setAiPreset] = useState(AI_PRESETS[0].label)
+  const [aiArchiveId, setAiArchiveId] = useState('')
+  const [aiTopic, setAiTopic] = useState('')
+  const [aiGenerating, setAiGenerating] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   const filteredIdeas = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -135,6 +168,44 @@ export default function ContentIdeas({
     }
   }
 
+  // 관리자 전용: gemini-3.5-flash-lite 로 초고 생성 후 편집 폼에 자동 채우기
+  const handleGenerateWithAI = async (e) => {
+    e.preventDefault()
+    if (!isAdmin || aiGenerating) return
+
+    const selectedArchive =
+      archiveItems.find((a) => a.id === aiArchiveId) || null
+
+    if (!selectedArchive && !aiTopic.trim()) {
+      setAiError('기존 연구 자료를 선택하거나 연구 주제를 직접 입력해 주세요.')
+      return
+    }
+
+    try {
+      setAiGenerating(true)
+      setAiError('')
+      const generated = await generateContentDraftWithGemini({
+        presetType: aiPreset,
+        topic: aiTopic,
+        archiveItem: selectedArchive,
+      })
+
+      setEditingId(null)
+      setTitle(generated.title)
+      setType(IDEA_TYPES.includes(generated.type) ? generated.type : '콘텐츠 아이디어')
+      setStatus('초고')
+      setTargetAudience(generated.targetAudience)
+      setRelatedArchiveTitle(selectedArchive ? selectedArchive.title : '')
+      setDraft(generated.draft)
+      setFormError('')
+      setIsFormOpen(true)
+    } catch (err) {
+      setAiError(err?.message || 'AI 초고 생성 중 오류가 발생했습니다.')
+    } finally {
+      setAiGenerating(false)
+    }
+  }
+
   return (
     <section className="space-y-6">
       {/* 상단 컨트롤 영역 */}
@@ -187,6 +258,122 @@ export default function ContentIdeas({
           </select>
         </div>
       </div>
+
+      {/* 관리자 전용 Gemini AI 초고 생성기 (비관리자에게는 미노출) */}
+      {isAdmin && (
+        <form
+          onSubmit={handleGenerateWithAI}
+          className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-xs space-y-4"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <Wand2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-bold text-emerald-950">
+                  AI 초고 자동 생성 ({GEMINI_TEXT_MODEL}) · 관리자 전용
+                </h3>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  연구 자료나 주제를 고르면 AI가 초고를 작성해 아래 편집창에 띄워줍니다. 검토 후 버튼 한 번으로 Firestore에 저장하세요.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenKeyModal}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shrink-0 cursor-pointer ${
+                hasGeminiKey
+                  ? 'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
+                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span>
+                {hasGeminiKey ? 'Gemini 키 등록됨 (변경)' : 'Gemini API 키 설정 필요'}
+              </span>
+            </button>
+          </div>
+
+          {aiError && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{aiError}</span>
+            </div>
+          )}
+
+          {/* 프리셋 버튼 3종 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-emerald-900">
+              빠른 프리셋:
+            </span>
+            {AI_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setAiPreset(preset.label)
+                  if (!aiTopic.trim()) setAiTopic(preset.defaultTopic)
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                  aiPreset === preset.label
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-white text-emerald-900 border border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                기존 연구 아카이브 자료 선택 (선택)
+              </label>
+              <select
+                value={aiArchiveId}
+                onChange={(e) => setAiArchiveId(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+              >
+                <option value="">선택 안 함 (주제 직접 입력)</option>
+                {archiveItems.map((res) => (
+                  <option key={res.id} value={res.id}>
+                    [{res.category}] {res.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                연구 주제 또는 작성 요청사항
+              </label>
+              <input
+                type="text"
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+                placeholder="예: 동애등에 대체사료의 장내 미생물 개선 효과 강의 도입부"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={aiGenerating}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>
+                {aiGenerating
+                  ? 'Gemini가 초고를 작성 중입니다...'
+                  : `${aiPreset} 초고 생성`}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* 작성 / 수정 폼 (관리자 전용) */}
       {isAdmin && isFormOpen && (
