@@ -23,9 +23,9 @@ export function buildLiteratureRagMarkdown(project, lit) {
     `# ${lit.title}`,
     ``,
     `## 연구 분류 및 과제 정보`,
-    `- **대분류**: ${project.majorCategory || '-'}`,
-    `- **중분류**: ${project.middleCategory || '-'}`,
-    `- **소분류**: ${project.minorCategory || '-'} (${project.year || '-'})`,
+    `- **연도 (Calendar Year)**: ${project.year || '-'}`,
+    `- **과제명 (Project Title)**: ${project.title || '-'}`,
+    `- **연차 (Project Year)**: ${project.projectYear || 'Unspecified'}`,
     `- **연구 과제명**: ${project.title || '-'}`,
     `- **Project Leader (PL)**: ${project.pl?.name || '-'}`,
     ``,
@@ -46,7 +46,7 @@ export function buildLiteratureRagMarkdown(project, lit) {
 export function buildProjectAllLiteratureMarkdown(project) {
   const header = [
     `# [문헌조사 종합] ${project.title}`,
-    `- 분류: ${project.majorCategory} > ${project.middleCategory} > ${project.minorCategory} (${project.year})`,
+    `- 분류: ${project.year} > ${project.title} > ${project.projectYear || 'Unspecified'}`,
     `- 생성일: ${new Date().toISOString().slice(0, 10)}`,
     ``,
     `---`,
