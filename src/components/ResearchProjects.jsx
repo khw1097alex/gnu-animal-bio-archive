@@ -42,7 +42,7 @@ import {
   uploadMarkdownToGoogleDrive,
 } from '../services/driveService'
 
-const phaseLabel=p=>Number.isInteger(p.projectYear)&&p.projectYear>0?`${p.projectYear}차년도 (Year ${p.projectYear})`:'연차 미지정 (Unspecified)'
+const phaseLabel=p=>p.participationType==='independent'?'연차 해당없음 (Not applicable)':Number.isInteger(p.projectYear)&&p.projectYear>0?`${p.projectYear}차년도 (Year ${p.projectYear})`:'연차 미지정 (Unspecified)'
 const ROLE_LABEL = {
   PI: { text: '연구책임자 (Principal Investigator · PI)', style: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   PL: { text: '연구관리자 (Project Leader · PL)', style: 'bg-sky-100 text-sky-800 border-sky-200' },
@@ -166,7 +166,7 @@ export default function ResearchProjects({
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!isAdmin) return
-    if (!newTitle.trim() || !Number.isInteger(Number(newYear)) || Number(newYear)<1900 || Number(newYear)>2100 || !Number.isInteger(Number(newProjectYear)) || Number(newProjectYear)<1 || Number(newProjectYear)>100) {
+    if (!newTitle.trim() || !Number.isInteger(Number(newYear)) || Number(newYear)<1900 || Number(newYear)>2100 || (newInfo.participationType!=='independent'&&(!Number.isInteger(Number(newProjectYear)) || Number(newProjectYear)<1 || Number(newProjectYear)>100))) {
       setCreateError('연도, 과제명, 연차를 확인하세요. (Check calendar year, project title and project year.)')
       return
     }
@@ -178,7 +178,7 @@ export default function ResearchProjects({
       await onAddProject({
         workflowStage,
         workflowRecords: [],
-        projectYear: Number(newProjectYear),
+        projectYear: newInfo.participationType==='independent'?null:Number(newProjectYear),
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
         description: newDesc.trim(),
@@ -286,9 +286,9 @@ export default function ResearchProjects({
               <label className="sm:col-span-2 text-sm">국문 과제명 (Korean Project Title) *
                 <input required type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
-              <label className="text-sm">연차 (Project Year)
+              {newInfo.participationType!=='independent'&&<label className="text-sm">연차 (Project Year)
                 <input required type="number" min="1" max="100" value={newProjectYear} onChange={e=>setNewProjectYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
-              </label>
+              </label>}
               <textarea
                 rows={2}
                 placeholder="과제 개요 및 목표 (Overview and Objectives)"
