@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
   FolderTree,
   Plus,
@@ -48,6 +49,7 @@ const ROLE_LABEL = {
 }
 
 const ACHIEVEMENT_BADGE = {
+  기술이전: 'bg-[#F3EBDD] text-[#8B6F3D] border-[#E6DDD0]',
   특허: 'bg-purple-50 text-purple-800 border-purple-200',
   학술대회발표: 'bg-sky-50 text-sky-800 border-sky-200',
   논문: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -103,6 +105,7 @@ function isValidUrl(url) {
 // 연구 분류 체계(대분류-중분류-소분류+연도) 및 프로젝트 상세 관리 컴포넌트
 export default function ResearchProjects({
   projects,
+  workflowStage='projects',
   userEmail,
   isAdmin,
   isSamplePreview,
@@ -111,13 +114,15 @@ export default function ResearchProjects({
   onDeleteProject,
 }) {
   // 3단 분류 필터 상태
+  const stageConfig=WORKFLOW.find(x=>x[0]===workflowStage)||WORKFLOW[1]
+  const stageProjects=useMemo(()=>projects.filter(p=>stageOf(p)===workflowStage || (workflowStage==='outputs' && (p.achievements||[]).length>0)),[projects,workflowStage])
   const [selectedMajor, setSelectedMajor] = useState('전체')
   const [selectedMiddle, setSelectedMiddle] = useState('전체')
   const [selectedMinor, setSelectedMinor] = useState('전체')
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [selectedProjectId, setSelectedProjectId] = useState(null)
-  const [detailTab, setDetailTab] = useState('overview') // 'overview' | 'literature' | 'meetings' | 'achievements'
+  const [detailTab, setDetailTab] = useState('workflow') // 'overview' | 'literature' | 'meetings' | 'achievements'
 
   // 새 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -132,10 +137,10 @@ export default function ResearchProjects({
   const [saving, setSaving] = useState(false)
 
   // 대분류(고정 5종) -> 중분류 -> 소분류(연도) 목록 동적 추출
-  const majorOptions = useMemo(() => ['전체',...Array.from(new Set(projects.map(p=>String(p.year||'미지정')))).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))], [projects])
-  const middleOptions = useMemo(() => ['전체',...Array.from(new Set(projects.filter(p=>selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor).map(p=>p.title).filter(Boolean))).sort()], [projects,selectedMajor])
-  const minorOptions = useMemo(() => ['전체',...Array.from(new Set(projects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)).map(phaseLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))], [projects,selectedMajor,selectedMiddle])
-  const filteredProjects = useMemo(() => projects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[projects,selectedMajor,selectedMiddle,selectedMinor])
+  const majorOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.map(p=>String(p.year||'미지정')))).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))], [stageProjects])
+  const middleOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor).map(p=>p.title).filter(Boolean))).sort()], [stageProjects,selectedMajor])
+  const minorOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)).map(phaseLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))], [stageProjects,selectedMajor,selectedMiddle])
+  const filteredProjects = useMemo(() => stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[stageProjects,selectedMajor,selectedMiddle,selectedMinor])
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
@@ -180,6 +185,8 @@ export default function ResearchProjects({
       setSaving(true)
       setCreateError('')
       await onAddProject({
+        workflowStage,
+        workflowRecords: [],
         projectYear: Number(newProjectYear),
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
@@ -213,6 +220,7 @@ export default function ResearchProjects({
     return (
       <ProjectDetailView
         project={selectedProject}
+        workflowStage={workflowStage}
         userEmail={userEmail}
         isAdmin={isAdmin}
         isSamplePreview={isSamplePreview}
@@ -237,7 +245,7 @@ export default function ResearchProjects({
             <div className="flex items-center gap-2">
               <FolderTree className="h-5 w-5 text-emerald-700" />
               <h2 className="text-base font-bold text-slate-900">
-                연구 분류 체계 및 프로젝트 관리 (Research Classification & Project Management)
+                {stageConfig[1]} ({stageConfig[2]})
               </h2>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
@@ -398,7 +406,7 @@ export default function ResearchProjects({
               onChange={(e) => {
                 if (e.target.value) {
                   setSelectedProjectId(e.target.value)
-                  setDetailTab('overview')
+                  setDetailTab('workflow')
                 }
               }}
               className="w-full rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
@@ -434,7 +442,7 @@ export default function ResearchProjects({
               key={proj.id}
               onClick={() => {
                 setSelectedProjectId(proj.id)
-                setDetailTab('overview')
+                setDetailTab('workflow')
               }}
               className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-400 hover:shadow-sm cursor-pointer"
             >
@@ -494,6 +502,7 @@ export default function ResearchProjects({
 // 개별 연구 프로젝트 상세 화면 (참여자·메일알림 / 문헌조사 / 회의·체크리스트 / 실험실 실적)
 function ProjectDetailView({
   project,
+  workflowStage='projects',
   userEmail,
   isAdmin,
   isSamplePreview,
@@ -810,6 +819,7 @@ function ProjectDetailView({
               onChange={(e) => onDetailTabChange(e.target.value)}
               className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
             >
+              <option value="workflow">연구 수행 단계 (Workflow Records)</option>
               <option value="overview">1. 참여자(PL·멤버) · 메일 알림 (Team & Alerts)</option>
               <option value="literature">
                 2. 문헌조사 보관함 (Literature) ({(project.literature || []).length}건)
@@ -818,13 +828,14 @@ function ProjectDetailView({
                 3. 회의 결과 · 체크리스트 (Meetings & Tasks) ({(project.meetings || []).length}건)
               </option>
               <option value="achievements">
-                4. 실험실 실적 (Outputs) ({(project.achievements || []).length}건)
+                4. 결과 활용 (Research Outputs) ({(project.achievements || []).length}건)
               </option>
             </select>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
             {[
+              { id: 'workflow', label: '연구 수행 단계 (Workflow Records)', icon: ClipboardCheck },
               { id: 'overview', label: '참여자 · 알림 (Team & Alerts)', icon: Users },
               {
                 id: 'literature',
@@ -838,7 +849,7 @@ function ProjectDetailView({
               },
               {
                 id: 'achievements',
-                label: `실험실 실적 (Outputs) (${(project.achievements || []).length})`,
+                label: `결과 활용 (Research Outputs) (${(project.achievements || []).length})`,
                 icon: Award,
               },
             ].map((tab) => {
@@ -894,6 +905,8 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
+      {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
+      {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
@@ -1489,7 +1502,7 @@ function ProjectDetailView({
               className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-3"
             >
               <h3 className="text-sm font-bold text-slate-900">
-                실험실 실적 등록 (특허 · 학술대회발표 · 논문) (Register Research Output)
+                결과 활용 등록 (Register Research Output)
               </h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <select
