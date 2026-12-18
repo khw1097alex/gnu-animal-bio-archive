@@ -55,6 +55,30 @@ service cloud.firestore {
     && request.resource.data.reviewedAt == request.time;
    allow delete: if false;
   }
+  function validPlannedOutput(o) {
+   return o is map
+    && o.keys().hasAll(['id','type','title','targetDate','status','actualDate','identifier','evidence','contributors','notes'])
+    && o.keys().hasOnly(['id','type','title','targetDate','status','actualDate','identifier','evidence','contributors','notes'])
+    && o.id is string && o.id.size() == 36
+    && o.type in ['sci','paper','international','domestic','patentApplication','patentGrant','transfer','report','prototype','training','other']
+    && o.title is string && o.title.size() > 0 && o.title.size() <= 500
+    && o.targetDate is string && o.targetDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    && o.status == 'planned' && o.actualDate == '' && o.identifier == '' && o.evidence == ''
+    && o.contributors == [] && o.notes == '';
+  }
+  function validInitialOutputs(items) {
+   return items is list && items.size() >= 1 && items.size() <= 10
+    && (items.size() <= 0 || validPlannedOutput(items[0]))
+    && (items.size() <= 1 || validPlannedOutput(items[1]))
+    && (items.size() <= 2 || validPlannedOutput(items[2]))
+    && (items.size() <= 3 || validPlannedOutput(items[3]))
+    && (items.size() <= 4 || validPlannedOutput(items[4]))
+    && (items.size() <= 5 || validPlannedOutput(items[5]))
+    && (items.size() <= 6 || validPlannedOutput(items[6]))
+    && (items.size() <= 7 || validPlannedOutput(items[7]))
+    && (items.size() <= 8 || validPlannedOutput(items[8]))
+    && (items.size() <= 9 || validPlannedOutput(items[9]));
+  }
   function canAppendSubproject() {
    let old = resource.data.get('subprojects', []);
    let next = request.resource.data.subprojects;
@@ -63,8 +87,8 @@ service cloud.firestore {
     && next is list && next.size() == old.size() + 1
     && next == old.concat([added])
     && added is map
-    && added.keys().hasAll(['id','title','englishTitle','status','startDate','dueDate','objective','design','results','outputs'])
-    && added.keys().hasOnly(['id','title','englishTitle','status','startDate','dueDate','objective','design','results','outputs'])
+    && added.keys().hasAll(['id','title','englishTitle','status','startDate','dueDate','objective','design','participantIds','results','outputs'])
+    && added.keys().hasOnly(['id','title','englishTitle','status','startDate','dueDate','objective','design','participantIds','results','outputs'])
     && added.id is string && added.id.size() == 36
     && added.title is string && added.title.size() > 0 && added.title.size() <= 500
     && added.englishTitle is string && added.englishTitle.size() <= 500
@@ -73,7 +97,8 @@ service cloud.firestore {
     && added.dueDate is string && added.dueDate.size() <= 10
     && added.objective is string && added.objective.size() <= 20000
     && added.design is string && added.design.size() <= 50000
-    && added.results == [] && added.outputs == [];
+    && added.participantIds is list && added.participantIds.size() >= 1 && added.participantIds.size() <= 100
+    && added.results == [] && validInitialOutputs(added.outputs);
   }
   match /research_projects/{id} {
    allow read: if admin() || granted('projects');
