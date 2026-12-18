@@ -11,6 +11,7 @@ import Header from './components/Header'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
+import ImageStudio from './components/ImageStudio'
 import { auth, googleProvider } from './firebase'
 import { isAdminEmail } from './config/admin'
 import {
@@ -278,7 +279,7 @@ export default function App() {
               runAdminAction(() => deleteResearchItem(id))
             }
           />
-        ) : (
+        ) : activeTab === 'ideas' ? (
           <ContentIdeas
             ideas={displayIdeas}
             archiveItems={displayArchive}
@@ -290,6 +291,8 @@ export default function App() {
             }
             onDeleteIdea={(id) => runAdminAction(() => deleteContentIdea(id))}
           />
+        ) : (
+          <ImageStudio />
         )}
       </main>
 

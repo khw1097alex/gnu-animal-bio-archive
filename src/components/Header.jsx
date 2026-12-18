@@ -3,6 +3,7 @@ import {
   Lightbulb,
   GraduationCap,
   FolderTree,
+  Image as ImageIcon,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -100,6 +101,19 @@ export default function Header({
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
                   {ideasCount}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onTabChange('image')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
+                  activeTab === 'image'
+                    ? 'bg-white text-emerald-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ImageIcon className="h-4 w-4" />
+                <span>AI 이미지</span>
               </button>
             </nav>
 
