@@ -274,7 +274,7 @@ export default function App() {
 
         {activeTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={setActiveTab} />}
         <div hidden={!['dashboard','members','individual','performance'].includes(activeTab)}>
-          <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} />
+          <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={directoryEnabled} />
         </div>
         {['dashboard','members','individual','performance'].includes(activeTab) ? null : ['planning','projects','outputs'].includes(activeTab) ? (
           <ResearchProjects
