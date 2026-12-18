@@ -57,7 +57,7 @@ service cloud.firestore {
    allow update: if admin() || (granted('projects')
     && get(accessPath()).data.role == 'PL'
     && resource.data.pl.email == request.auth.token.email
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications']));
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords']));
   }
   match /research_archive/{id} {
    allow read: if admin() || granted('archive');
