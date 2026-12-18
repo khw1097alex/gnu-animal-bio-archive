@@ -54,6 +54,9 @@ export default function App() {
   const access = useAccess(user, isAdmin)
   const [config, setConfig] = useState({uid:null,enabled:false})
   useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),snap=>setConfig({uid,enabled:snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
+  const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
+  useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
+  const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const enabled=Boolean(user && config.uid===user.uid && config.enabled)
   const approved=enabled && access.loaded && !access.error && access.data?.status==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
@@ -294,6 +297,7 @@ export default function App() {
             key={effectiveTab}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
+            planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
             researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
