@@ -16,7 +16,7 @@ import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
 import { auth, googleProvider, db } from './firebase'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { useAccess, Onboarding, UserManagement, FEATURES } from './components/UserAccess'
+import { useAccess, Onboarding, UserManagement, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
 import {
@@ -280,7 +280,7 @@ export default function App() {
           </div>
         )}
 
-        {!user ? <div className="rounded-xl bg-white p-6">Google 계정으로 로그인하세요. (Sign in with Google.)</div> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !access.data ? <Onboarding user={user}/> : !isAdmin && !approved ? <p>관리자 승인 필요 또는 접근 정지 (Approval required or access suspended).</p> : null}
+        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && enabled && <UserManagement/>}
         {allowed.length>0 && <div hidden={!['dashboard','members','individual','performance'].includes(effectiveTab)}>
