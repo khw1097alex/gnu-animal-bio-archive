@@ -199,7 +199,7 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col lg:pl-60 bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF9F6] text-slate-900">
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -310,8 +310,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        경상국립대학교 동물생명융합학부 · LabOS · 연구실 통합 연구관리
+      <footer className="border-t border-[#E7D9B9] bg-white py-4 text-center text-xs text-slate-500">
+        식육과학가공기술연구실 (Meat Science &amp; Processing Technology Lab.)
       </footer>
 
       {isAdmin && (
