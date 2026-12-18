@@ -805,12 +805,6 @@ function ProjectDetailView({
         {project.englishTitle&&<p className="text-sm text-slate-500">{project.englishTitle}</p>}
         <p className="text-sm text-slate-600">{project.description}</p>
 
-        <section className="rounded-xl border border-[#E6DDD0] bg-[#FAF8F3] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">Detailed Projects</p></div>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{(project.subprojects||[]).map((sub,index)=><button key={sub.id} type="button" onClick={()=>openDetail(sub.id)} className={'min-w-0 rounded-lg border p-3 text-left transition '+(detailTab==='subprojects'&&detailSelection.id===sub.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E6DDD0] bg-white hover:border-[#A6864A]')}><span className="block text-xs text-[#8B6F3D]">SP-{String(index+1).padStart(2,'0')}</span><span className="block break-words text-sm font-semibold">{sub.title}</span>{sub.englishTitle&&<span className="block break-words text-xs text-slate-600">{sub.englishTitle}</span>}<span className="mt-2 block text-xs text-slate-600">성과 (Outputs): {(sub.outputs||[]).length} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</span></button>)}</div>
-          {!(project.subprojects||[]).length&&<p className="text-sm text-slate-600">등록된 세부 프로젝트가 없습니다. (No detailed projects yet.)</p>}
-          {!canCreateDetail&&isAdmin&&!performanceEnabled&&<p className="text-xs text-slate-600">보안 설정 활성화 후 등록할 수 있습니다. (Registration requires access activation.)</p>}
-        </section>
         {/* 프로젝트 상세 기능 탐색 */}
         <nav aria-label="프로젝트 기능 (Project Navigation)" className="border-t border-[#E6DDD0] pt-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -829,6 +823,14 @@ function ProjectDetailView({
             })}
           </div>
         </nav>
+        {detailTab==='subprojects'&&(
+        <section className="rounded-xl border border-[#E6DDD0] bg-[#FAF8F3] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">Detailed Projects</p></div>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{(project.subprojects||[]).map((sub,index)=><button key={sub.id} type="button" onClick={()=>openDetail(sub.id)} className={'min-w-0 rounded-lg border p-3 text-left transition '+(detailTab==='subprojects'&&detailSelection.id===sub.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E6DDD0] bg-white hover:border-[#A6864A]')}><span className="block text-xs text-[#8B6F3D]">SP-{String(index+1).padStart(2,'0')}</span><span className="block break-words text-sm font-semibold">{sub.title}</span>{sub.englishTitle&&<span className="block break-words text-xs text-slate-600">{sub.englishTitle}</span>}<span className="mt-2 block text-xs text-slate-600">성과 (Outputs): {(sub.outputs||[]).length} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</span></button>)}</div>
+          {!(project.subprojects||[]).length&&<p className="text-sm text-slate-600">등록된 세부 프로젝트가 없습니다. (No detailed projects yet.)</p>}
+          {!canCreateDetail&&isAdmin&&!performanceEnabled&&<p className="text-xs text-slate-600">보안 설정 활성화 후 등록할 수 있습니다. (Registration requires access activation.)</p>}
+        </section>
+        )}
       </div>
 
       {/* 업데이트 발생 시 즉시 메일 알림 발송 배너 */}
