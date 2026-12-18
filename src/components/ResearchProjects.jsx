@@ -4,6 +4,7 @@ import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
   FolderTree,
+  Pencil,
   Plus,
   Users,
   BookMarked,
@@ -495,6 +496,7 @@ function ProjectDetailView({
   const [copiedEmails, setCopiedEmails] = useState(false)
 
   // PL·멤버 수정 상태 (연구책임자 전용)
+  const [editingProjectInfo,setEditingProjectInfo]=useState(false)
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
   const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
@@ -750,6 +752,7 @@ function ProjectDetailView({
             >
               내 역할: {roleMeta.text}
             </span>
+            {isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingProjectInfo(true);onDetailTabChange('info')}} className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white hover:bg-[#71582E]"><Pencil className="h-4 w-4"/><span>프로젝트 정보 수정 (Edit Project Information)</span></button>}
             {isAdmin && !isSamplePreview && (
               <button
                 type="button"
@@ -778,7 +781,7 @@ function ProjectDetailView({
             </label>
             <select
               value={detailTab}
-              onChange={(e) => onDetailTabChange(e.target.value)}
+              onChange={(e) => {setEditingProjectInfo(false);onDetailTabChange(e.target.value)}}
               className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
             >
               <option value="info">과제 기본정보 (Project Information)</option>
@@ -822,7 +825,7 @@ function ProjectDetailView({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => onDetailTabChange(tab.id)}
+                  onClick={() => {setEditingProjectInfo(false);onDetailTabChange(tab.id)}}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     detailTab === tab.id
                       ? 'bg-emerald-700 text-white'
@@ -869,7 +872,7 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
-      {detailTab === 'info' && <ProjectInfoPanel key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
+      {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
