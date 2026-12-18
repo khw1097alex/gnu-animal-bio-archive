@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
 import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
 import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
@@ -110,6 +111,7 @@ export default function ResearchProjects({
   projects,
   workflowStage='projects',
   directoryEnabled=false,
+  planEnabled=false,
   userEmail,
   researchRole,
   isAdmin,
@@ -136,6 +138,7 @@ export default function ResearchProjects({
   const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
+  const [newPlan,setNewPlan]=useState(null)
   const [newInfo,setNewInfo]=useState(()=>initialProjectInfo())
   const [newLeader,setNewLeader]=useState('')
   const [newMembers,setNewMembers]=useState([])
@@ -171,12 +174,15 @@ export default function ResearchProjects({
       setCreateError('개시연도, 과제명, 연차를 확인하세요. (Check start year, project title and project year.)')
       return
     }
+    let uploaded=null
     try {
       setSaving(true)
       setCreateError('')
       const info=validateProjectInfo(newInfo,newProjectYear)
       const team=resolveTeam(directory,newLeader,newMembers)
+      if(newPlan)uploaded=await uploadPlan(newPlan,planEnabled)
       await onAddProject({
+        ...(uploaded?{researchPlan:uploaded}:{}),
         workflowStage,
         workflowRecords: [],
         projectYear: newInfo.participationType==='independent'?null:Number(newProjectYear),
@@ -193,11 +199,13 @@ export default function ResearchProjects({
       setNewProjectYear('1')
       setNewTitle('')
       setNewDesc('')
+      setNewPlan(null)
       setNewInfo(initialProjectInfo())
       setNewLeader('')
       setNewMembers([])
       setShowCreateForm(false)
     } catch(error) {
+      if(uploaded)await discardPlan(uploaded)
       setCreateError(error?.message||'저장 실패 (Save failed)')
     } finally {
       setSaving(false)
@@ -211,6 +219,7 @@ export default function ResearchProjects({
         project={selectedProject}
         workflowStage={workflowStage}
         directory={directory}
+        planEnabled={planEnabled}
         userEmail={userEmail}
         researchRole={researchRole}
         isAdmin={isAdmin}
@@ -298,6 +307,7 @@ export default function ResearchProjects({
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
               <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo}/></div>
+              <div className="sm:col-span-4"><ResearchPlanField file={newPlan} onFile={setNewPlan} enabled={planEnabled} disabled={saving}/></div>
               <div className="sm:col-span-4"><TeamPicker directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
             </div>
             <div className="flex justify-end gap-2">
@@ -477,6 +487,7 @@ function ProjectDetailView({
   project,
   workflowStage='projects',
   directory,
+  planEnabled=false,
   userEmail,
   researchRole,
   isAdmin,
@@ -872,7 +883,7 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
-      {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
+      {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
