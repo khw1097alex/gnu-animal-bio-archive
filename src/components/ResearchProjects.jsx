@@ -28,8 +28,6 @@ import {
 } from '../config/admin'
 import {
   ACHIEVEMENT_TYPES,
-  MAJOR_CATEGORIES,
-  MIDDLE_PRESETS_BY_MAJOR,
   YEAR_OPTIONS,
 } from '../data/sampleData'
 import {
@@ -41,6 +39,7 @@ import {
   uploadMarkdownToGoogleDrive,
 } from '../services/driveService'
 
+const phaseLabel=p=>Number.isInteger(p.projectYear)&&p.projectYear>0?`${p.projectYear}차년도 (Year ${p.projectYear})`:'연차 미지정 (Unspecified)'
 const ROLE_LABEL = {
   PI: { text: '연구책임자 (PI)', style: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   PL: { text: 'Project Leader (PL)', style: 'bg-sky-100 text-sky-800 border-sky-200' },
@@ -76,11 +75,11 @@ function getRecipientEmails(project) {
 // 메일 앱(mailto)으로 알림 발송 링크 생성
 function buildMailtoHref(project, updateSummary) {
   const recipients = getRecipientEmails(project).join(',')
-  const subject = `[연구실 알림] ${project.title} (${project.minorCategory} · ${project.year}) 업데이트`
+  const subject = `[연구실 알림] ${project.title} (${project.year} · ${phaseLabel(project)}) 업데이트`
   const body = [
     `경상국립대학교 동물생명융합학부 연구 프로젝트 업데이트 안내입니다.`,
     ``,
-    `- 분류 체계: ${project.majorCategory} > ${project.middleCategory} > ${project.minorCategory} (${project.year})`,
+    `- 분류 체계: ${project.year} > ${project.title} > ${phaseLabel(project)}`,
     `- 과제명: ${project.title}`,
     `- Project Leader(PL): ${project.pl?.name || '-'} (${project.pl?.email || '-'})`,
     `- 업데이트 내용: ${updateSummary}`,
@@ -122,12 +121,7 @@ export default function ResearchProjects({
 
   // 새 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [newMajor, setNewMajor] = useState(MAJOR_CATEGORIES[0])
-  const [newMiddleSelect, setNewMiddleSelect] = useState(
-    MIDDLE_PRESETS_BY_MAJOR[MAJOR_CATEGORIES[0]][0],
-  )
-  const [newMiddleCustom, setNewMiddleCustom] = useState('')
-  const [newMinor, setNewMinor] = useState('')
+  const [newProjectYear, setNewProjectYear] = useState('1')
   const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -138,46 +132,10 @@ export default function ResearchProjects({
   const [saving, setSaving] = useState(false)
 
   // 대분류(고정 5종) -> 중분류 -> 소분류(연도) 목록 동적 추출
-  const majorOptions = useMemo(() => {
-    const set = new Set([
-      ...MAJOR_CATEGORIES,
-      ...projects.map((p) => p.majorCategory).filter(Boolean),
-    ])
-    return ['전체', ...Array.from(set)]
-  }, [projects])
-
-  const middleOptions = useMemo(() => {
-    const filtered =
-      selectedMajor === '전체'
-        ? projects
-        : projects.filter((p) => p.majorCategory === selectedMajor)
-    const set = new Set(filtered.map((p) => p.middleCategory).filter(Boolean))
-    return ['전체', ...Array.from(set)]
-  }, [projects, selectedMajor])
-
-  const minorOptions = useMemo(() => {
-    const filtered = projects.filter((p) => {
-      const okMajor = selectedMajor === '전체' || p.majorCategory === selectedMajor
-      const okMiddle =
-        selectedMiddle === '전체' || p.middleCategory === selectedMiddle
-      return okMajor && okMiddle
-    })
-    const set = new Set(
-      filtered.map((p) => `${p.minorCategory} (${p.year})`).filter(Boolean),
-    )
-    return ['전체', ...Array.from(set)]
-  }, [projects, selectedMajor, selectedMiddle])
-
-  const filteredProjects = useMemo(() => {
-    return projects.filter((p) => {
-      const okMajor = selectedMajor === '전체' || p.majorCategory === selectedMajor
-      const okMiddle =
-        selectedMiddle === '전체' || p.middleCategory === selectedMiddle
-      const minorLabel = `${p.minorCategory} (${p.year})`
-      const okMinor = selectedMinor === '전체' || minorLabel === selectedMinor
-      return okMajor && okMiddle && okMinor
-    })
-  }, [projects, selectedMajor, selectedMiddle, selectedMinor])
+  const majorOptions = useMemo(() => ['전체',...Array.from(new Set(projects.map(p=>String(p.year||'미지정')))).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))], [projects])
+  const middleOptions = useMemo(() => ['전체',...Array.from(new Set(projects.filter(p=>selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor).map(p=>p.title).filter(Boolean))).sort()], [projects,selectedMajor])
+  const minorOptions = useMemo(() => ['전체',...Array.from(new Set(projects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)).map(phaseLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))], [projects,selectedMajor,selectedMiddle])
+  const filteredProjects = useMemo(() => projects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[projects,selectedMajor,selectedMiddle,selectedMinor])
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
@@ -214,26 +172,15 @@ export default function ResearchProjects({
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!isAdmin) return
-    const resolvedMiddle =
-      newMiddleSelect === '__custom__'
-        ? newMiddleCustom.trim()
-        : newMiddleSelect
-    if (
-      !newMajor.trim() ||
-      !resolvedMiddle ||
-      !newMinor.trim() ||
-      !newTitle.trim()
-    ) {
-      setCreateError('대분류, 중분류, 소분류, 과제명은 필수 입력 항목입니다.')
+    if (!newTitle.trim() || !Number.isInteger(Number(newYear)) || Number(newYear)<1900 || Number(newYear)>2100 || !Number.isInteger(Number(newProjectYear)) || Number(newProjectYear)<1 || Number(newProjectYear)>100) {
+      setCreateError('연도, 과제명, 연차를 확인하세요. (Check calendar year, project title and project year.)')
       return
     }
     try {
       setSaving(true)
       setCreateError('')
       await onAddProject({
-        majorCategory: newMajor.trim(),
-        middleCategory: resolvedMiddle,
-        minorCategory: newMinor.trim(),
+        projectYear: Number(newProjectYear),
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
         description: newDesc.trim(),
@@ -247,10 +194,7 @@ export default function ResearchProjects({
         achievements: [],
         notifications: [],
       })
-      setNewMajor(MAJOR_CATEGORIES[0])
-      setNewMiddleSelect(MIDDLE_PRESETS_BY_MAJOR[MAJOR_CATEGORIES[0]][0])
-      setNewMiddleCustom('')
-      setNewMinor('')
+      setNewProjectYear('1')
       setNewTitle('')
       setNewDesc('')
       setNewPlName('')
@@ -297,7 +241,7 @@ export default function ResearchProjects({
               </h2>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              대분류 → 중분류 → 소분류(연도) 체계로 과제를 탐색하고, 문헌조사·회의 체크리스트·실험실 실적을 관리합니다. (Browse project categories, literature, meeting checklists and research outputs.)
+              연도 → 과제명 → 연차 순으로 과제를 탐색하고 연구자료 및 성과를 관리합니다. (Browse by calendar year, project title and project year.)
             </p>
           </div>
 
@@ -338,71 +282,15 @@ export default function ResearchProjects({
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-4">
-              <select
-                value={newMajor}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setNewMajor(val)
-                  const presets = MIDDLE_PRESETS_BY_MAJOR[val] || []
-                  setNewMiddleSelect(presets[0] || '__custom__')
-                }}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              >
-                {MAJOR_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    대분류: {cat}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={newMiddleSelect}
-                onChange={(e) => setNewMiddleSelect(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              >
-                {(MIDDLE_PRESETS_BY_MAJOR[newMajor] || []).map((mid) => (
-                  <option key={mid} value={mid}>
-                    중분류: {mid}
-                  </option>
-                ))}
-                <option value="__custom__">중분류 직접 입력... (Custom Subcategory)</option>
-              </select>
-
-              {newMiddleSelect === '__custom__' && (
-                <input
-                  type="text"
-                  placeholder="중분류 직접 입력 * (Custom Subcategory)"
-                  value={newMiddleCustom}
-                  onChange={(e) => setNewMiddleCustom(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                />
-              )}
-
-              <input
-                type="text"
-                placeholder="소분류 * (예: 동애등에 사료화) (Specific Topic)"
-                value={newMinor}
-                onChange={(e) => setNewMinor(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              />
-              <select
-                value={newYear}
-                onChange={(e) => setNewYear(Number(e.target.value))}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-              >
-                {YEAR_OPTIONS.map((y) => (
-                  <option key={y} value={y}>
-                    {y}년
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="연구 과제명 * (Project Title)"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
-              />
+              <label className="text-sm">연도 (Calendar Year)
+                <input required type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+              </label>
+              <label className="sm:col-span-2 text-sm">과제명 (Project Title)
+                <input required type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+              </label>
+              <label className="text-sm">연차 (Project Year)
+                <input required type="number" min="1" max="100" value={newProjectYear} onChange={e=>setNewProjectYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+              </label>
               <textarea
                 rows={2}
                 placeholder="과제 개요 및 목표 (Overview and Objectives)"
@@ -455,7 +343,7 @@ export default function ResearchProjects({
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              1단계 · 대분류 (Step 1: Major Category)
+              1단계 · 연도 (Calendar Year)
             </label>
             <select
               value={selectedMajor}
@@ -464,14 +352,14 @@ export default function ResearchProjects({
             >
               {majorOptions.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {m==='전체'?'전체 (All)':m}
                 </option>
               ))}
             </select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              2단계 · 중분류 (Step 2: Subcategory)
+              2단계 · 과제명 (Project Title)
             </label>
             <select
               value={selectedMiddle}
@@ -480,14 +368,14 @@ export default function ResearchProjects({
             >
               {middleOptions.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {m==='전체'?'전체 (All)':m}
                 </option>
               ))}
             </select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
-              3단계 · 소분류 (연도) (Step 3: Topic / Year)
+              3단계 · 연차 (Project Year)
             </label>
             <select
               value={selectedMinor}
@@ -496,7 +384,7 @@ export default function ResearchProjects({
             >
               {minorOptions.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {m==='전체'?'전체 (All)':m}
                 </option>
               ))}
             </select>
@@ -518,7 +406,7 @@ export default function ResearchProjects({
               <option value="">과제를 선택해 바로 이동... (Select Project)</option>
               {filteredProjects.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.majorCategory}] {p.title} ({p.year})
+                  [{p.year}] {p.title} · {phaseLabel(p)}
                 </option>
               ))}
             </select>
@@ -554,8 +442,7 @@ export default function ResearchProjects({
                 {/* 대분류 > 중분류 > 소분류 (연도) 경로 배지 */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
-                    {proj.majorCategory} &gt; {proj.middleCategory} &gt;{' '}
-                    {proj.minorCategory} ({proj.year})
+                    {proj.year} · {phaseLabel(proj)}
                   </span>
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${roleMeta.style}`}
@@ -907,8 +794,7 @@ function ProjectDetailView({
         </div>
 
         <div className="text-xs font-semibold text-emerald-700">
-          {project.majorCategory} &gt; {project.middleCategory} &gt;{' '}
-          {project.minorCategory} ({project.year})
+          {project.year} · {phaseLabel(project)}
         </div>
         <h2 className="text-xl font-bold text-slate-900">{project.title}</h2>
         <p className="text-sm text-slate-600">{project.description}</p>
@@ -1208,7 +1094,7 @@ function ProjectDetailView({
                     type="button"
                     onClick={() =>
                       downloadMarkdownFile(
-                        `${project.year}_${project.minorCategory}_문헌조사_RAG종합.md`,
+                        `${project.year}_${project.title}_${project.projectYear||'unspecified'}_문헌조사_RAG종합.md`,
                         buildProjectAllLiteratureMarkdown(project),
                       )
                     }
