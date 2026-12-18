@@ -784,72 +784,27 @@ function ProjectDetailView({
         {project.englishTitle&&<p className="text-sm text-slate-500">{project.englishTitle}</p>}
         <p className="text-sm text-slate-600">{project.description}</p>
 
-        {/* 프로젝트 내부 기능 선택 (드롭다운 + 빠른 탭) */}
-        <div className="flex flex-col gap-3 pt-2 border-t border-slate-100 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-500 shrink-0">
-              기능 선택:
-            </label>
-            <select
-              value={detailTab}
-              onChange={(e) => {setEditingProjectInfo(false);onDetailTabChange(e.target.value)}}
-              className="rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-xs font-semibold text-emerald-950 focus:border-emerald-600 focus:outline-none"
-            >
-              <option value="info">과제 기본정보 (Project Information)</option>
-              <option value="workflow">연구 수행 단계 (Workflow Records)</option>
-              <option value="overview">1. 참여자(PL·멤버) · 메일 알림 (Team & Alerts)</option>
-              <option value="literature">
-                2. 문헌조사 보관함 (Literature) ({(project.literature || []).length}건)
-              </option>
-              <option value="meetings">
-                3. 회의 결과 · 체크리스트 (Meetings & Tasks) ({(project.meetings || []).length}건)
-              </option>
-              <option value="achievements">
-                4. 결과 활용 (Research Outputs) ({(project.achievements || []).length}건)
-              </option>
-            </select>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
+        {/* 프로젝트 상세 기능 탐색 */}
+        <nav aria-label="프로젝트 기능 (Project Navigation)" className="border-t border-[#E6DDD0] pt-4">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-6">
             {[
-              { id: 'info', label: '과제 기본정보 (Project Information)', icon: FolderTree },
-              { id: 'workflow', label: '연구 수행 단계 (Workflow Records)', icon: ClipboardCheck },
-              { id: 'overview', label: '참여자 · 알림 (Team & Alerts)', icon: Users },
-              {
-                id: 'literature',
-                label: `문헌조사 (Literature) (${(project.literature || []).length})`,
-                icon: BookMarked,
-              },
-              {
-                id: 'meetings',
-                label: `회의 · 체크리스트 (Meetings & Tasks) (${(project.meetings || []).length})`,
-                icon: ClipboardCheck,
-              },
-              {
-                id: 'achievements',
-                label: `결과 활용 (Research Outputs) (${(project.achievements || []).length})`,
-                icon: Award,
-              },
-            ].map((tab) => {
-              const Icon = tab.icon
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {setEditingProjectInfo(false);onDetailTabChange(tab.id)}}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    detailTab === tab.id
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              )
+              {id:'info',ko:'과제 기본정보',en:'Project Information',icon:FolderTree},
+              {id:'workflow',ko:'연구 수행 단계',en:'Workflow Records',icon:ClipboardCheck},
+              {id:'overview',ko:'참여자 · 알림',en:'Team & Alerts',icon:Users},
+              {id:'literature',ko:'문헌조사',en:'Literature',icon:BookMarked,count:(project.literature||[]).length},
+              {id:'meetings',ko:'회의 · 체크리스트',en:'Meetings & Tasks',icon:ClipboardCheck,count:(project.meetings||[]).length},
+              {id:'achievements',ko:'결과 활용',en:'Research Outputs',icon:Award,count:(project.achievements||[]).length},
+            ].map(tab=>{
+              const Icon=tab.icon
+              const active=detailTab===tab.id
+              return <button key={tab.id} type="button" aria-current={active?'page':undefined} onClick={()=>{if(!active){setEditingProjectInfo(false);onDetailTabChange(tab.id)}}} className={'relative min-w-0 flex flex-col items-center justify-center gap-1 rounded-lg border-b-2 px-2 py-3 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(active?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-transparent text-[#6F675E] hover:bg-[#FAF8F3] hover:text-[#2E2A26]')}>
+                <span className="flex items-center justify-center gap-1.5"><Icon aria-hidden="true" className="h-4 w-4 shrink-0"/>{tab.count>0&&<span className="text-[10px] font-medium tabular-nums text-[#8B6F3D]">{tab.count}</span>}</span>
+                <span lang="ko" className={'text-xs leading-snug break-keep [overflow-wrap:anywhere] '+(active?'font-semibold':'font-medium')}>{tab.ko}</span>
+                <span lang="en" className="text-[11px] font-normal leading-snug [overflow-wrap:anywhere]">{tab.en}</span>
+              </button>
             })}
           </div>
-        </div>
+        </nav>
       </div>
 
       {/* 업데이트 발생 시 즉시 메일 알림 발송 배너 */}
