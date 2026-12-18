@@ -35,13 +35,14 @@ service cloud.firestore {
    allow get: if owner(uid) || admin();
    allow list: if admin();
    allow create: if owner(uid)
-    && request.resource.data.keys().hasOnly(['uid','email','profile','status','permissions','createdAt'])
+    && request.resource.data.keys().hasOnly(['uid','email','profile','status','role','permissions','createdAt'])
     && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email
-    && request.resource.data.status == 'pending' && request.resource.data.permissions == {}
+    && request.resource.data.status == 'pending' && request.resource.data.role == 'PM' && request.resource.data.permissions == {}
     && request.resource.data.createdAt == request.time && profileValid(request.resource.data.profile);
    allow update: if admin()
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','permissions','reviewedAt'])
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt'])
     && request.resource.data.status in ['pending','active','suspended','rejected']
+    && request.resource.data.role in ['PL','PM']
     && validPermissions(request.resource.data.permissions)
     && request.resource.data.reviewedAt == request.time;
    allow delete: if false;
@@ -50,6 +51,7 @@ service cloud.firestore {
    allow read: if admin() || granted('projects');
    allow create, delete: if admin();
    allow update: if admin() || (granted('projects')
+    && get(accessPath()).data.role == 'PL'
     && resource.data.pl.email == request.auth.token.email
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications']));
   }
