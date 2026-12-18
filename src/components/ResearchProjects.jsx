@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
   FolderTree,
@@ -106,6 +107,7 @@ function isValidUrl(url) {
 export default function ResearchProjects({
   projects,
   workflowStage='projects',
+  directoryEnabled=false,
   userEmail,
   researchRole,
   isAdmin,
@@ -115,6 +117,7 @@ export default function ResearchProjects({
   onDeleteProject,
 }) {
   // 3단 분류 필터 상태
+  const directory=useTeamDirectory(isAdmin && directoryEnabled)
   const stageConfig=WORKFLOW.find(x=>x[0]===workflowStage)||WORKFLOW[1]
   const stageProjects=useMemo(()=>projects.filter(p=>stageOf(p)===workflowStage || (workflowStage==='outputs' && (p.achievements||[]).length>0)),[projects,workflowStage])
   const [selectedMajor, setSelectedMajor] = useState('전체')
@@ -131,9 +134,8 @@ export default function ResearchProjects({
   const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
-  const [newPlName, setNewPlName] = useState('')
-  const [newPlEmail, setNewPlEmail] = useState('')
-  const [newMembersText, setNewMembersText] = useState('')
+  const [newLeader,setNewLeader]=useState('')
+  const [newMembers,setNewMembers]=useState([])
   const [createError, setCreateError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -159,22 +161,6 @@ export default function ResearchProjects({
     setSelectedMinor('전체')
   }
 
-  // 줄바꿈 텍스트("이름, 이메일")를 멤버 배열로 파싱
-  const parseMembersText = (text) => {
-    return text
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [namePart, emailPart] = line.split(',').map((s) => s.trim())
-        return {
-          name: namePart || emailPart || '연구원',
-          email: emailPart || namePart || '',
-        }
-      })
-      .filter((m) => m.email)
-  }
-
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!isAdmin) return
@@ -185,6 +171,7 @@ export default function ResearchProjects({
     try {
       setSaving(true)
       setCreateError('')
+      const team=resolveTeam(directory,newLeader,newMembers)
       await onAddProject({
         workflowStage,
         workflowRecords: [],
@@ -192,11 +179,7 @@ export default function ResearchProjects({
         year: Number(newYear) || new Date().getFullYear(),
         title: newTitle.trim(),
         description: newDesc.trim(),
-        pl: {
-          name: newPlName.trim() || '미지정',
-          email: newPlEmail.trim(),
-        },
-        members: parseMembersText(newMembersText),
+        ...team,
         literature: [],
         meetings: [],
         achievements: [],
@@ -205,12 +188,11 @@ export default function ResearchProjects({
       setNewProjectYear('1')
       setNewTitle('')
       setNewDesc('')
-      setNewPlName('')
-      setNewPlEmail('')
-      setNewMembersText('')
+      setNewLeader('')
+      setNewMembers([])
       setShowCreateForm(false)
-    } catch {
-      // 상위 App.jsx에서 오류 배너 표시
+    } catch(error) {
+      setCreateError(error?.message||'저장 실패 (Save failed)')
     } finally {
       setSaving(false)
     }
@@ -222,6 +204,7 @@ export default function ResearchProjects({
       <ProjectDetailView
         project={selectedProject}
         workflowStage={workflowStage}
+        directory={directory}
         userEmail={userEmail}
         researchRole={researchRole}
         isAdmin={isAdmin}
@@ -308,27 +291,7 @@ export default function ResearchProjects({
                 onChange={(e) => setNewDesc(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
-              <input
-                type="text"
-                placeholder="PL 이름 (예: 박지훈) (Project Leader Name)"
-                value={newPlName}
-                onChange={(e) => setNewPlName(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
-              />
-              <input
-                type="email"
-                placeholder="PL Google 이메일 (체크리스트 권한 부여) (PL Google Email)"
-                value={newPlEmail}
-                onChange={(e) => setNewPlEmail(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-2"
-              />
-              <textarea
-                rows={2}
-                placeholder="Project Member (한 줄에 한 명씩: 이름, 이메일) (One member per line: name, email)"
-                value={newMembersText}
-                onChange={(e) => setNewMembersText(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
-              />
+              <div className="sm:col-span-4"><TeamPicker directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -340,7 +303,7 @@ export default function ResearchProjects({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving||!directory.ready}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? '저장 중 (Saving)...' : '프로젝트 생성 (Create Project)'}
@@ -525,11 +488,10 @@ function ProjectDetailView({
 
   // PL·멤버 수정 상태 (연구책임자 전용)
   const [editingTeam, setEditingTeam] = useState(false)
-  const [plName, setPlName] = useState(project.pl?.name || '')
-  const [plEmail, setPlEmail] = useState(project.pl?.email || '')
-  const [membersText, setMembersText] = useState(
-    (project.members || []).map((m) => `${m.name}, ${m.email}`).join('\n'),
-  )
+  const [leader,setLeader]=useState(personId(project.pl))
+  const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
+  const [teamError,setTeamError]=useState('')
+  const [teamSaving,setTeamSaving]=useState(false)
 
   // 문헌조사 추가 및 Google Drive RAG 연동 상태
   const [litTitle, setLitTitle] = useState('')
@@ -583,25 +545,13 @@ function ProjectDetailView({
 
   const handleSaveTeam = async (e) => {
     e.preventDefault()
-    if (!isAdmin) return
-    const parsedMembers = membersText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [n, em] = line.split(',').map((s) => s.trim())
-        return { name: n || em || '연구원', email: em || n || '' }
-      })
-      .filter((m) => m.email)
-
-    await saveProjectUpdate(
-      {
-        pl: { name: plName.trim() || '미지정', email: plEmail.trim() },
-        members: parsedMembers,
-      },
-      `PL(${plName.trim() || '미지정'}) 및 Project Member(${parsedMembers.length}명)가 변경되었습니다.`,
-    )
-    setEditingTeam(false)
+    if (!isAdmin||teamSaving) return
+    setTeamError('');setTeamSaving(true)
+    try {
+      const team=resolveTeam(directory,leader,teamMembers)
+      await saveProjectUpdate(team,'연구 참여자 변경 (Research team updated)')
+      setEditingTeam(false)
+    } catch(error){setTeamError(error?.message||'저장 실패 (Save failed)')}finally{setTeamSaving(false)}
   }
 
   const handleAddLiterature = async (e) => {
@@ -935,43 +885,11 @@ function ProjectDetailView({
 
             {editingTeam && isAdmin ? (
               <form onSubmit={handleSaveTeam} className="space-y-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Project Leader (PL) 이름
-                  </label>
-                  <input
-                    type="text"
-                    value={plName}
-                    onChange={(e) => setPlName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Project Leader (PL) Google 이메일
-                  </label>
-                  <input
-                    type="email"
-                    value={plEmail}
-                    onChange={(e) => setPlEmail(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Project Members (한 줄에 한 명: 이름, 이메일)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={membersText}
-                    onChange={(e) => setMembersText(e.target.value)}
-                    placeholder="홍길동, member@gnu.ac.kr"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
+                <TeamPicker directory={directory} leader={leader} members={teamMembers} onLeader={setLeader} onMembers={setTeamMembers}/>
+                {teamError&&<p role="alert" className="text-red-700">{teamError}</p>}
                 <button
-                  type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                  type="submit" disabled={!directory.ready||teamSaving}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-50"
                 >
                   참여자 설정 저장 (Save Team)
                 </button>
