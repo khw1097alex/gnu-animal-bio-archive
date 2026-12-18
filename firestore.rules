@@ -55,13 +55,36 @@ service cloud.firestore {
     && request.resource.data.reviewedAt == request.time;
    allow delete: if false;
   }
+  function canAppendSubproject() {
+   let old = resource.data.get('subprojects', []);
+   let next = request.resource.data.subprojects;
+   let added = next[old.size()];
+   return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subprojects'])
+    && next is list && next.size() == old.size() + 1
+    && next == old.concat([added])
+    && added is map
+    && added.keys().hasAll(['id','title','englishTitle','status','startDate','dueDate','objective','design','results','outputs'])
+    && added.keys().hasOnly(['id','title','englishTitle','status','startDate','dueDate','objective','design','results','outputs'])
+    && added.id is string && added.id.size() == 36
+    && added.title is string && added.title.size() > 0 && added.title.size() <= 500
+    && added.englishTitle is string && added.englishTitle.size() <= 500
+    && added.status in ['planned','active','analysis','done']
+    && added.startDate is string && added.startDate.size() <= 10
+    && added.dueDate is string && added.dueDate.size() <= 10
+    && added.objective is string && added.objective.size() <= 20000
+    && added.design is string && added.design.size() <= 50000
+    && added.results == [] && added.outputs == [];
+  }
   match /research_projects/{id} {
    allow read: if admin() || granted('projects');
    allow create, delete: if admin();
    allow update: if admin() || (granted('projects')
     && get(accessPath()).data.role == 'PL'
     && resource.data.pl.email == request.auth.token.email
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords']));
+    && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords'])
+     || (resource.data.pl.get('uid','') == request.auth.uid
+      && get(/databases/$(database)/documents/lab_config/access).data.version == 1
+      && canAppendSubproject())));
   }
   match /research_archive/{id} {
    allow read: if admin() || granted('archive');
