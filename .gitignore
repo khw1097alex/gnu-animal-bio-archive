@@ -1,0 +1,11 @@
+# 패키지 및 빌드 결과물 제외
+node_modules
+dist
+dist-ssr
+*.local
+
+# 운영체제 및 에디터 임시 파일
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
