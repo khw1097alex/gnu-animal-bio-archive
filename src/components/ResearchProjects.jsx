@@ -224,6 +224,7 @@ export default function ResearchProjects({
         project={selectedProject}
         workflowStage={workflowStage}
         directory={directory}
+        performanceEnabled={directoryEnabled}
         planEnabled={planEnabled}
         userEmail={userEmail}
         researchRole={researchRole}
@@ -492,6 +493,7 @@ function ProjectDetailView({
   project,
   workflowStage='projects',
   directory,
+  performanceEnabled=false,
   planEnabled=false,
   userEmail,
   researchRole,
@@ -846,8 +848,9 @@ function ProjectDetailView({
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
       {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
-      {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id} project={project} directory={directory} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
+      {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
+      {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview&&performanceEnabled} onSave={saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id} project={project} directory={directory} canEdit={isAdmin&&!isSamplePreview&&performanceEnabled} canConfirm={isAdmin&&!isSamplePreview&&performanceEnabled} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {isAdmin&&!isSamplePreview&&<section className="rounded-lg border border-[#E6DDD0] bg-white p-4"><label className="text-sm font-medium">과제 진행 단계 (Project Lifecycle) <select className="ml-2 rounded border border-[#D8CBB5] p-2" value={stageOf(project)} onChange={async e=>{try{await saveProjectUpdate({workflowStage:e.target.value},'과제 진행 단계 변경 (Lifecycle updated)');onBack()}catch{}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600 mt-1">과제 선정 후 프로젝트 운영으로 변경하세요. (Move to execution after selection.)</p></section>}
       {detailTab === 'overview' && (
