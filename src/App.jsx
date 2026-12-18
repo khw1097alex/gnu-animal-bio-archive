@@ -52,6 +52,9 @@ export default function App() {
   const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
   const [directoryConfig,setDirectoryConfig]=useState({uid:null,enabled:false})
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setDirectoryConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setDirectoryConfig({uid,enabled:false}))},[isAdmin,user?.uid])
+  const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
+  useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
+  const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const directoryEnabled=Boolean(isAdmin&&directoryConfig.uid===user?.uid&&directoryConfig.enabled)
 
   // Firestore 데이터 상태
@@ -278,6 +281,7 @@ export default function App() {
             key={activeTab}
             workflowStage={activeTab}
             directoryEnabled={directoryEnabled}
+            planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
             isAdmin={isAdmin}
