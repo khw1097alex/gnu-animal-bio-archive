@@ -9,8 +9,10 @@ import {
   orderBy,
   serverTimestamp,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore'
-import { db } from '../firebase'
+import { db, auth } from '../firebase'
+import { isAdminEmail } from '../config/admin'
 import {
   initialResearchArchive,
   initialContentIdeas,
@@ -199,4 +201,25 @@ export async function seedProjectsToFirestore() {
     })
   })
   await batch.commit()
+}
+
+export async function createExperimentalSubproject(projectId,subproject) {
+ const user=auth.currentUser
+ if(!user?.emailVerified)throw Error('로그인 확인 필요 (Verified login required)')
+ const clean={id:subproject.id,title:subproject.title,englishTitle:subproject.englishTitle||'',status:subproject.status,startDate:subproject.startDate||'',dueDate:subproject.dueDate||'',objective:subproject.objective||'',design:subproject.design||'',results:[],outputs:[]}
+ await runTransaction(db,async tx=>{
+  const projectRef=doc(db,PROJECTS_COLLECTION,projectId)
+  const configRef=doc(db,'lab_config','access')
+  const projectSnap=await tx.get(projectRef),config=await tx.get(configRef)
+  if(!projectSnap.exists()||config.data()?.version!==1)throw Error('보안 설정 확인 필요 (Access activation required)')
+  const project=projectSnap.data()
+  if(!isAdminEmail(user.email)){
+   const access=await tx.get(doc(db,'lab_users',user.uid))
+   const a=access.data()
+   if(a?.status!=='active'||a.role!=='PL'||a.permissions?.projects!==true||project.pl?.email!==user.email||project.pl?.uid!==user.uid)throw Error('담당 PL 권한 필요 (Assigned PL required)')
+  }
+  const previous=project.subprojects||[]
+  if(previous.some(s=>s.id===clean.id))throw Error('이미 등록됨 (Already registered)')
+  tx.update(projectRef,{subprojects:[...previous,clean]})
+ })
 }
