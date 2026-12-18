@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
+import LabManagement from './components/LabManagement'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
@@ -40,7 +41,7 @@ import {
 
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App() {
-  const [activeTab, setActiveTab] = useState('projects')
+  const [activeTab, setActiveTab] = useState('dashboard')
 
   // 인증 상태 및 관리자 권한 분기
   const [user, setUser] = useState(null)
@@ -198,7 +199,7 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-60 bg-slate-50 text-slate-900">
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -215,7 +216,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 space-y-5">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 space-y-5">
         {/* 인증/권한 오류 안내 배너 */}
         {errorBanner && (
           <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -235,7 +236,7 @@ export default function App() {
         )}
 
         {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {showSampleBanner && (
+        {showSampleBanner && ['projects','archive','ideas'].includes(activeTab) && (
           <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
@@ -263,7 +264,10 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'projects' ? (
+        <div hidden={!['dashboard','members','individual','performance'].includes(activeTab)}>
+          <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} />
+        </div>
+        {['dashboard','members','individual','performance'].includes(activeTab) ? null : activeTab === 'projects' ? (
           <ResearchProjects
             projects={displayProjects}
             userEmail={user?.email}
@@ -307,7 +311,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        경상국립대학교 동물생명융합학부 · 연구 아카이브 및 콘텐츠 아이디어 (Firebase Spark + Vercel)
+        경상국립대학교 동물생명융합학부 · LabOS · 연구실 통합 연구관리
       </footer>
 
       {isAdmin && (
