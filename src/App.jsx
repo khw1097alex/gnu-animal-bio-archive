@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
+import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
 import { auth, googleProvider } from './firebase'
@@ -15,22 +16,28 @@ import { isAdminEmail } from './config/admin'
 import {
   initialResearchArchive,
   initialContentIdeas,
+  initialProjects,
 } from './data/sampleData'
 import {
   subscribeResearchArchive,
   subscribeContentIdeas,
+  subscribeProjects,
   addResearchItem,
   deleteResearchItem,
   addContentIdea,
   updateContentIdea,
   deleteContentIdea,
+  addProject,
+  updateProject,
+  deleteProject,
   seedSampleDataToFirestore,
+  seedProjectsToFirestore,
   translateFirebaseError,
 } from './services/archiveService'
 
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App() {
-  const [activeTab, setActiveTab] = useState('archive')
+  const [activeTab, setActiveTab] = useState('projects')
 
   // 인증 상태 및 관리자 권한 분기
   const [user, setUser] = useState(null)
@@ -39,8 +46,10 @@ export default function App() {
   const isAdmin = isAdminEmail(user?.email)
 
   // Firestore 데이터 상태
+  const [firestoreProjects, setFirestoreProjects] = useState([])
   const [firestoreArchive, setFirestoreArchive] = useState([])
   const [firestoreIdeas, setFirestoreIdeas] = useState([])
+  const [projectsLoaded, setProjectsLoaded] = useState(false)
   const [archiveLoaded, setArchiveLoaded] = useState(false)
   const [ideasLoaded, setIdeasLoaded] = useState(false)
   const [seeding, setSeeding] = useState(false)
@@ -61,6 +70,17 @@ export default function App() {
 
   // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
   useEffect(() => {
+    const unsubProjects = subscribeProjects(
+      (list) => {
+        setFirestoreProjects(list)
+        setProjectsLoaded(true)
+      },
+      (msg) => {
+        setErrorBanner(msg)
+        setProjectsLoaded(true)
+      },
+    )
+
     const unsubArchive = subscribeResearchArchive(
       (list) => {
         setFirestoreArchive(list)
@@ -84,22 +104,29 @@ export default function App() {
     )
 
     return () => {
+      unsubProjects()
       unsubArchive()
       unsubIdeas()
     }
   }, [])
 
-  // Firestore가 아직 비어 있을 때는 1~2교시 샘플 데이터를 미리보기로 표시
-  const isSamplePreview =
+  // Firestore가 아직 비어 있을 때는 샘플 데이터를 미리보기로 표시
+  const isProjectsSamplePreview = projectsLoaded && firestoreProjects.length === 0
+  const isArchiveSamplePreview =
     archiveLoaded &&
     ideasLoaded &&
     firestoreArchive.length === 0 &&
     firestoreIdeas.length === 0
 
-  const displayArchive = isSamplePreview
+  const displayProjects = isProjectsSamplePreview
+    ? initialProjects
+    : firestoreProjects
+  const displayArchive = isArchiveSamplePreview
     ? initialResearchArchive
     : firestoreArchive
-  const displayIdeas = isSamplePreview ? initialContentIdeas : firestoreIdeas
+  const displayIdeas = isArchiveSamplePreview
+    ? initialContentIdeas
+    : firestoreIdeas
 
   // Google 로그인 실행 (팝업 차단 시 리다이렉트 방식으로 자동 전환)
   const handleLogin = async () => {
@@ -150,7 +177,10 @@ export default function App() {
   const handleSeedSamples = async () => {
     setSeeding(true)
     try {
-      await runAdminAction(() => seedSampleDataToFirestore())
+      await runAdminAction(async () => {
+        if (isArchiveSamplePreview) await seedSampleDataToFirestore()
+        if (isProjectsSamplePreview) await seedProjectsToFirestore()
+      })
     } catch {
       // runAdminAction에서 오류 배너 표시
     } finally {
@@ -158,11 +188,14 @@ export default function App() {
     }
   }
 
+  const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
         user={user}
@@ -193,7 +226,7 @@ export default function App() {
         )}
 
         {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {isSamplePreview && (
+        {showSampleBanner && (
           <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
@@ -202,7 +235,7 @@ export default function App() {
                   현재 기본 샘플 데이터를 미리보기로 표시하고 있습니다.
                 </p>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 글을 직접 등록할 수 있습니다.
+                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 과제를 직접 등록할 수 있습니다.
                 </p>
               </div>
             </div>
@@ -221,11 +254,25 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'archive' ? (
+        {activeTab === 'projects' ? (
+          <ResearchProjects
+            projects={displayProjects}
+            userEmail={user?.email}
+            isAdmin={isAdmin}
+            isSamplePreview={isProjectsSamplePreview}
+            onAddProject={(proj) => runAdminAction(() => addProject(proj))}
+            onUpdateProject={(id, fields) =>
+              runAdminAction(() => updateProject(id, fields))
+            }
+            onDeleteProject={(id) =>
+              runAdminAction(() => deleteProject(id))
+            }
+          />
+        ) : activeTab === 'archive' ? (
           <ResearchArchive
             items={displayArchive}
             isAdmin={isAdmin}
-            isSamplePreview={isSamplePreview}
+            isSamplePreview={isArchiveSamplePreview}
             onAddItem={(item) => runAdminAction(() => addResearchItem(item))}
             onDeleteItem={(id) =>
               runAdminAction(() => deleteResearchItem(id))
@@ -236,7 +283,7 @@ export default function App() {
             ideas={displayIdeas}
             archiveItems={displayArchive}
             isAdmin={isAdmin}
-            isSamplePreview={isSamplePreview}
+            isSamplePreview={isArchiveSamplePreview}
             onAddIdea={(idea) => runAdminAction(() => addContentIdea(idea))}
             onUpdateIdea={(id, fields) =>
               runAdminAction(() => updateContentIdea(id, fields))

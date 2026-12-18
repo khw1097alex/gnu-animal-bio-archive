@@ -2,6 +2,7 @@ import {
   BookOpen,
   Lightbulb,
   GraduationCap,
+  FolderTree,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
 export default function Header({
   activeTab,
   onTabChange,
+  projectsCount,
   archiveCount,
   ideasCount,
   user,
@@ -50,8 +52,24 @@ export default function Header({
             {/* 화면 전환 탭 버튼 */}
             <nav
               aria-label="주요 메뉴"
-              className="flex rounded-xl bg-slate-100 p-1"
+              className="flex flex-wrap rounded-xl bg-slate-100 p-1"
             >
+              <button
+                type="button"
+                onClick={() => onTabChange('projects')}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition cursor-pointer ${
+                  activeTab === 'projects'
+                    ? 'bg-white text-emerald-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FolderTree className="h-4 w-4" />
+                <span>연구 프로젝트</span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                  {projectsCount}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => onTabChange('archive')}

@@ -135,3 +135,182 @@ export const initialContentIdeas = [
     updatedAt: '2026-12-18',
   },
 ]
+
+// 실험실 실적 구분 (특허, 학술대회발표, 논문)
+export const ACHIEVEMENT_TYPES = ['특허', '학술대회발표', '논문']
+
+// 대분류 - 중분류 - 소분류(연도 포함) 기반 연구 프로젝트 샘플 데이터
+export const initialProjects = [
+  {
+    id: 'proj-01',
+    majorCategory: '미래 대체사료·영양공학',
+    middleCategory: '곤충·미생물 단백질원',
+    minorCategory: '동애등에 유충 분말 단위동물 사료화',
+    year: 2025,
+    title: '동애등에(Hermetia illucens) 유충 분말 기반 친환경 대체사료 개발',
+    description:
+      '수입 어분 및 대두박을 대체하기 위해 동애등에 유충 분말의 아미노산 소화율, 장내 미생물 변화 및 경제성을 종합 평가하는 과제입니다.',
+    pl: {
+      name: '박지훈 (박사과정)',
+      email: 'pl.insect@gnu.ac.kr',
+    },
+    members: [
+      { name: '이수진 (석사과정)', email: 'member1@gnu.ac.kr' },
+      { name: '정민수 (학부연구생)', email: 'member2@gnu.ac.kr' },
+    ],
+    literature: [
+      {
+        id: 'lit-01',
+        title: 'Black soldier fly larvae meal as a sustainable protein source in monogastric diets',
+        authors: 'Gasco et al.',
+        year: 2024,
+        summary: '단위동물 사료 내 동애등에 10% 대체 시 성장 저하 없이 장내 유익균 비율이 증가함을 보고한 종설 논문.',
+        link: 'https://scholar.google.com/scholar?q=Black+soldier+fly+larvae+meal+monogastric',
+      },
+      {
+        id: 'lit-02',
+        title: 'Chitinase supplementation improves amino acid digestibility of insect meal',
+        authors: 'Kim et al.',
+        year: 2025,
+        summary: '키틴 분해 효소 병용 급여 시 고함량(15%) 곤충 사료의 회장 소화율 개선 효과를 검증한 실험 논문.',
+        link: 'https://pubmed.ncbi.nlm.nih.gov/?term=chitinase+insect+meal+digestibility',
+      },
+    ],
+    meetings: [
+      {
+        id: 'meet-01',
+        date: '2026-12-12',
+        title: '1차 사양시험 배합비 확정 및 소화율 샘플링 프로토콜 점검',
+        author: '김현욱 (연구책임자)',
+        summary:
+          '대조구 및 동애등에 5%, 10%, 15% 처리구 배합비를 확정함. 4주차 회장 내용물 채취 시 산화크롬(Cr2O3) 지시제 분석 일정을 조율함.',
+        checklist: [
+          { id: 'chk-01', text: '처리구별 사료 원료 발주 및 일반성분(조단백·조지방) 분석 완료', done: true },
+          { id: 'chk-02', text: '동물실험윤리위원회(IACUC) 변경 승인서 제출', done: true },
+          { id: 'chk-03', text: '4주차 분변·회장 내용물 아미노산 전처리 시약 준비', done: false },
+        ],
+      },
+    ],
+    achievements: [
+      {
+        id: 'ach-01',
+        type: '논문',
+        title: '동애등에 유충 분말의 단위동물 대체사료 이용 가능성 및 소화율 평가',
+        authors: '김현욱, 박지훈, 이수진',
+        venue: 'Journal of Animal Science and Biotechnology',
+        year: 2025,
+        link: 'https://scholar.google.com/scholar?q=Hermetia+illucens+alternative+feed+digestibility',
+      },
+      {
+        id: 'ach-02',
+        type: '학술대회발표',
+        title: '키틴 분해 효소 첨가가 동애등에 급여 육계의 장내 미생물 균총에 미치는 영향',
+        authors: '박지훈, 정민수, 김현욱',
+        venue: '2025 한국축산학회 종합심포지엄 (구두발표)',
+        year: 2025,
+        link: '',
+      },
+      {
+        id: 'ach-03',
+        type: '특허',
+        title: '곤충 단백질 가수분해물을 포함하는 친환경 단위동물 사료첨가제 조성물',
+        authors: '김현욱, 박지훈 (경상국립대학교 산학협력단)',
+        venue: '특허출원 10-2025-0041289',
+        year: 2025,
+        link: '',
+      },
+    ],
+    notifications: [
+      {
+        id: 'noti-01',
+        date: '2026-12-12',
+        message: '회의 결과(1차 사양시험 배합비 확정) 및 체크리스트 3건이 등록되었습니다.',
+        recipients: ['khw1097@gmail.com', 'pl.insect@gnu.ac.kr', 'member1@gnu.ac.kr', 'member2@gnu.ac.kr'],
+      },
+    ],
+  },
+  {
+    id: 'proj-02',
+    majorCategory: '축산식품·기능성소재',
+    middleCategory: '단백질 가수분해물·펩타이드',
+    minorCategory: '저분자 항산화 펩타이드 분획 및 육질 적용',
+    year: 2025,
+    title: '축산 부산물 유래 단백질 가수분해물의 항산화 펩타이드 규명 및 육질 저장안정성 적용',
+    description:
+      '효소적 가수분해를 통해 얻은 3 kDa 이하 저분자 펩타이드의 항산화 기전을 밝히고, 한우·돈육 냉장 저장 중 지질 산화 억제 소재로 활용하는 연구입니다.',
+    pl: {
+      name: '최영준 (박사후연구원)',
+      email: 'pl.peptide@gnu.ac.kr',
+    },
+    members: [
+      { name: '한서연 (석사과정)', email: 'member3@gnu.ac.kr' },
+    ],
+    literature: [
+      {
+        id: 'lit-03',
+        title: 'Enzymatic hydrolysis of meat by-products for bioactive antioxidant peptides',
+        authors: 'Lafarga & Hayes',
+        year: 2024,
+        summary: 'Alcalase와 Flavourzyme 복합 처리 시 소수성 아미노산 노출 증가로 DPPH 소거능이 극대화됨을 정리.',
+        link: 'https://pubmed.ncbi.nlm.nih.gov/?term=protein+hydrolysate+antioxidant+peptide',
+      },
+    ],
+    meetings: [
+      {
+        id: 'meet-02',
+        date: '2026-12-16',
+        title: '한외여과(3 kDa) 분획 수율 개선 및 TBARS 저장실험 계획',
+        author: '최영준 (PL)',
+        summary:
+          '3 kDa 멤브레인 막힘 현상을 줄이기 위해 10 kDa 1차 여과 후 원심분리 단계를 추가하기로 결정함.',
+        checklist: [
+          { id: 'chk-04', text: 'Alcalase 가수분해 시간별(2h, 4h, 6h) 가수분해도(DH%) 측정', done: true },
+          { id: 'chk-05', text: '한우 등심 패티 TBARS 및 육색(CIE a*) 0·7·14일차 측정', done: false },
+        ],
+      },
+    ],
+    achievements: [
+      {
+        id: 'ach-04',
+        type: '논문',
+        title: '효소적 단백질 가수분해물의 분자량 분포에 따른 항산화 활성 및 면역 조절 기능 규명',
+        authors: '김현욱, 최영준, 한서연',
+        venue: 'Food Chemistry & Animal Resources',
+        year: 2025,
+        link: 'https://pubmed.ncbi.nlm.nih.gov/?term=protein+hydrolysate+antioxidant+peptide',
+      },
+    ],
+    notifications: [],
+  },
+  {
+    id: 'proj-03',
+    majorCategory: '축산식품·기능성소재',
+    middleCategory: '식육 저장안정성·포장공학',
+    minorCategory: '한우 등심 고산소 MAP vs 진공포장 비교',
+    year: 2024,
+    title: '한우 등심의 숙성 및 가스치환포장(MAP) 조건에 따른 육질 저장안정성 정밀 추적',
+    description:
+      '냉장 유통 중 미오글로빈 산화, 지질 산화(TBARS), 보수력 및 전단력 변화를 비교하여 최적 포장 조건을 도출한 과제입니다.',
+    pl: {
+      name: '정민수 (석사과정)',
+      email: 'pl.meat@gnu.ac.kr',
+    },
+    members: [
+      { name: '김현욱 (연구책임자)', email: 'khw1097@gmail.com' },
+    ],
+    literature: [],
+    meetings: [],
+    achievements: [
+      {
+        id: 'ach-05',
+        type: '논문',
+        title: '한우 등심의 냉장 숙성 기간 및 포장 조건에 따른 지질 산화와 육질 저장안정성 비교',
+        authors: '김현욱, 정민수',
+        venue: 'Meat Science',
+        year: 2024,
+        link: 'https://scholar.google.com/scholar?q=Hanwoo+beef+lipid+oxidation+storage+stability+MAP',
+      },
+    ],
+    notifications: [],
+  },
+]

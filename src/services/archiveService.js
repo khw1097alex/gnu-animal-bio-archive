@@ -14,10 +14,12 @@ import { db } from '../firebase'
 import {
   initialResearchArchive,
   initialContentIdeas,
+  initialProjects,
 } from '../data/sampleData'
 
 const ARCHIVE_COLLECTION = 'research_archive'
 const IDEAS_COLLECTION = 'content_ideas'
+const PROJECTS_COLLECTION = 'research_projects'
 
 // Firebase 인증 및 Firestore 오류 코드를 입문자용 한국어 안내 메시지로 변환
 export function translateFirebaseError(error) {
@@ -140,5 +142,61 @@ export async function seedSampleDataToFirestore() {
     })
   })
 
+  await batch.commit()
+}
+
+// 연구 프로젝트(대분류-중분류-소분류·연도) 실시간 구독
+export function subscribeProjects(onData, onError) {
+  const q = query(
+    collection(db, PROJECTS_COLLECTION),
+    orderBy('createdAt', 'desc'),
+  )
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+      }))
+      onData(list)
+    },
+    (error) => {
+      if (onError) onError(translateFirebaseError(error))
+    },
+  )
+}
+
+// 연구 프로젝트 추가 (연구책임자 전용)
+export async function addProject(project) {
+  const { id: _unused, ...data } = project
+  await addDoc(collection(db, PROJECTS_COLLECTION), {
+    ...data,
+    createdAt: serverTimestamp(),
+  })
+}
+
+// 연구 프로젝트 수정 (PL·멤버 지정, 문헌조사, 회의록·체크리스트, 실적, 알림 이력 반영)
+export async function updateProject(id, updatedFields) {
+  await updateDoc(doc(db, PROJECTS_COLLECTION, id), {
+    ...updatedFields,
+  })
+}
+
+// 연구 프로젝트 삭제 (연구책임자 전용)
+export async function deleteProject(id) {
+  await deleteDoc(doc(db, PROJECTS_COLLECTION, id))
+}
+
+// 기본 연구 프로젝트 샘플 데이터를 Firestore에 일괄 저장 (연구책임자 전용)
+export async function seedProjectsToFirestore() {
+  const batch = writeBatch(db)
+  initialProjects.forEach((proj) => {
+    const { id: _unused, ...data } = proj
+    const ref = doc(collection(db, PROJECTS_COLLECTION))
+    batch.set(ref, {
+      ...data,
+      createdAt: serverTimestamp(),
+    })
+  })
   await batch.commit()
 }
