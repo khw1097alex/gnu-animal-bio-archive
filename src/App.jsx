@@ -36,6 +36,7 @@ import {
   deleteContentIdea,
   addProject,
   updateProject,
+  createExperimentalSubproject,
   deleteProject,
   seedSampleDataToFirestore,
   seedProjectsToFirestore,
@@ -297,6 +298,8 @@ export default function App() {
             key={effectiveTab}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
+            approvedPL={Boolean(approved&&access.data?.role==='PL'&&canProjects)}
+            userUid={user?.uid||''}
             planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
@@ -304,6 +307,7 @@ export default function App() {
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
+            onCreateSubproject={(id,sub)=>runAdminAction(()=>createExperimentalSubproject(id,sub))}
             onUpdateProject={(id, fields) =>
               runAdminAction(() => updateProject(id, fields))
             }
