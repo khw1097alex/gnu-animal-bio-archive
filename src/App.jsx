@@ -228,7 +228,7 @@ export default function App() {
               type="button"
               onClick={() => setErrorBanner('')}
               className="rounded-lg p-1 text-rose-500 hover:bg-rose-100 cursor-pointer"
-              aria-label="오류 안내 닫기"
+              aria-label="오류 안내 닫기 (Dismiss error)"
             >
               <X className="h-4 w-4" />
             </button>
@@ -242,10 +242,10 @@ export default function App() {
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
               <div>
                 <p className="font-semibold">
-                  현재 기본 샘플 데이터를 미리보기로 표시하고 있습니다.
+                  현재 기본 샘플 데이터를 미리보기로 표시하고 있습니다. (Sample data preview.)
                 </p>
                 <p className="text-xs text-emerald-800 mt-0.5">
-                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 과제를 직접 등록할 수 있습니다.
+                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 과제를 직접 등록할 수 있습니다. (Administrators can sign in to save sample data or register new projects.)
                 </p>
               </div>
             </div>
@@ -257,8 +257,8 @@ export default function App() {
                 className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 shrink-0 cursor-pointer"
               >
                 {seeding
-                  ? 'Firestore에 저장 중...'
-                  : '샘플 데이터 Firestore에 초기 저장'}
+                  ? 'Firestore에 저장 중 (Saving)...'
+                  : '샘플 데이터 Firestore에 초기 저장 (Import sample data)'}
               </button>
             )}
           </div>
@@ -311,7 +311,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#E7D9B9] bg-white py-4 text-center text-xs text-slate-500">
-        식육과학가공기술연구실 (Meat Science &amp; Processing Technology Lab.)
+        식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 
       {isAdmin && (
