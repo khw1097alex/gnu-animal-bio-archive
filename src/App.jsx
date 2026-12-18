@@ -290,7 +290,7 @@ export default function App() {
         {effectiveTab==='users' && isAdmin && enabled && <UserManagement/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
         {allowed.length>0 && <div hidden={!['dashboard','members','individual','performance'].includes(effectiveTab)}>
-          <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} />
+          <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
         </div>}
         {['planning','projects','outputs'].includes(effectiveTab) ? (
           <ResearchProjects
