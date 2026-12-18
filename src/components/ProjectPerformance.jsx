@@ -57,7 +57,10 @@ export function Subprojects({project,directory,canEdit,canCreate=canEdit,canConf
  const peopleMap=new Map()
  for(const p of [project.pl,...(project.members||[])])if(p?.uid)peopleMap.set(p.uid,{uid:p.uid,name:p.name||'Researcher'})
  // Only registered project members can be linked, except the PI whose account identity is the administrator email.
- if(ADMIN_EMAILS[0])peopleMap.set('pi:'+ADMIN_EMAILS[0],{uid:'pi:'+ADMIN_EMAILS[0],name:'김현욱 (Hyun-Wook Kim)'})
+ if(project.pi?.uid)peopleMap.set(project.pi.uid,{uid:project.pi.uid,name:(project.pi.name||'김현욱')+' (PI)'})
+ else if(ADMIN_EMAILS[0])peopleMap.set('pi:'+ADMIN_EMAILS[0],{uid:'pi:'+ADMIN_EMAILS[0],name:'김현욱 (Hyun-Wook Kim) · PI'})
+ // Preserve references to legacy PI identifiers in existing records.
+ if(project.pi?.uid&&ADMIN_EMAILS[0]&&(project.subprojects||[]).some(s=>(s.participantIds||[]).includes('pi:'+ADMIN_EMAILS[0])||(s.outputs||[]).some(o=>(o.contributors||[]).some(c=>c.uid==='pi:'+ADMIN_EMAILS[0]))))peopleMap.set('pi:'+ADMIN_EMAILS[0],{uid:'pi:'+ADMIN_EMAILS[0],name:'김현욱 (기존 기록 / Legacy PI)'})
  const people=[...peopleMap.values()]
  async function persist(next,message){setBusy(true);setError('');try{await onSave({subprojects:next},message);return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
  const patchSub=async next=>persist(subs.map(s=>s.id===next.id?next:s),'세부 프로젝트 변경 (Subproject updated)')
