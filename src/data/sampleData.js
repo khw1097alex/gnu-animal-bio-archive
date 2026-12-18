@@ -158,7 +158,7 @@ export const MIDDLE_PRESETS_BY_MAJOR = {
 export const YEAR_OPTIONS = [2027, 2026, 2025, 2024, 2023, 2022, 2021, 2020]
 
 // 실험실 실적 구분 (특허, 학술대회발표, 논문)
-export const ACHIEVEMENT_TYPES = ['특허', '학술대회발표', '논문']
+export const ACHIEVEMENT_TYPES = ['특허', '학술대회발표', '논문', '기술이전']
 
 // 대분류 - 중분류 - 소분류(연도 포함) 기반 연구 프로젝트 샘플 데이터
 export const initialProjects = [
