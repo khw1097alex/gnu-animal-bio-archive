@@ -10,21 +10,21 @@ export function isAdminEmail(email) {
 }
 
 // 특정 연구 프로젝트 내에서 현재 로그인 사용자의 역할을 판별하는 함수
-// 반환값: 'PI' (연구책임자) | 'PL' (Project Leader) | 'MEMBER' (Project Member) | 'VISITOR'
-export function getProjectRole(userEmail, project) {
+// 반환값: 'PI' (연구책임자) | 'PL' (Project Leader) | 'PM' (Project Member) | 'VISITOR'
+export function getProjectRole(userEmail, project, researchRole) {
   if (!userEmail || typeof userEmail !== 'string') return 'VISITOR'
   const normalized = userEmail.trim().toLowerCase()
 
   if (isAdminEmail(normalized)) return 'PI'
 
-  if (project?.pl?.email && project.pl.email.trim().toLowerCase() === normalized) {
+  if (researchRole === 'PL' && project?.pl?.email && project.pl.email.trim().toLowerCase() === normalized) {
     return 'PL'
   }
 
   const isMember = (project?.members || []).some(
     (m) => m?.email && m.email.trim().toLowerCase() === normalized,
   )
-  if (isMember) return 'MEMBER'
+  if (isMember || project?.pl?.email?.trim().toLowerCase() === normalized) return 'PM'
 
   return 'VISITOR'
 }
