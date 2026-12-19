@@ -2,24 +2,15 @@ import {useState,useRef,useEffect} from 'react'
 import { LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock } from 'lucide-react'
 const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['members','연구실원 명부 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','근무관리 (Attendance Management)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['performance','전체성과관리 (Laboratory Performance)',ChartColumn]]
 const legacy=[['archive','연구 아카이브 (Research Archive)',BookOpen],['ideas','콘텐츠 아이디어 (Content Ideas)',Lightbulb],['image','AI 이미지 (AI Images)',Image]]
-const staffKeys=['attendance','individual','performance']
-function StaffMenu({activeTab,allowed,isAdmin,menu}){
- const available=menus.filter(([key])=>staffKeys.includes(key)&&allowed.includes(key)&&(key!=='performance'||isAdmin))
+const staffKeys=['attendance','individual']
+function StaffMenu({activeTab,allowed,menu}){
+ const available=menus.filter(([key])=>staffKeys.includes(key)&&allowed.includes(key))
  const active=available.some(([key])=>key===activeTab)
  const [pinned,pin]=useState(active)
  const [hover,setHover]=useState(false)
- const [results,setResults]=useState(active&&activeTab!=='attendance')
- const [peek,setPeek]=useState(false)
  const open=pinned||hover
- const showing=results||peek
- useEffect(()=>{
-  setPeek(false)
-  pin(active)
-  setResults(active&&activeTab!=='attendance')
- },[active,activeTab])
+ useEffect(()=>{pin(active)},[active,activeTab])
  if(!available.length)return null
- const work=available.find(([key])=>key==='attendance')
- const performance=available.filter(([key])=>key!=='attendance')
  const toggle=(label,en,Icon,expanded,selected,click)=><button type="button" aria-expanded={expanded} onClick={click}
   className={'workspace-nav-item flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left '+(selected?'bg-[#38465A]':'hover:bg-[#2D3A4C]')}>
   <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true"/>
@@ -33,11 +24,7 @@ function StaffMenu({activeTab,allowed,isAdmin,menu}){
   onKeyDown={e=>{if(e.key==='Escape'){pin(false);setHover(false);e.currentTarget.querySelector('button').focus()}}}>
   {toggle('연구원관리','Researcher Management',Users,open,active,()=>{pin(!pinned);setHover(false)})}
   {open&&<div className="ml-3 space-y-1 border-l border-slate-600 pl-1">
-   {work&&menu(work)}
-   {performance.length>0&&<div onPointerEnter={e=>{if(e.pointerType==='mouse')setPeek(true)}} onPointerLeave={e=>{if(!e.currentTarget.contains(document.activeElement))setPeek(false)}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setPeek(false)}}>
-    {toggle('성과관리','Performance',ChartColumn,showing,active&&activeTab!=='attendance',()=>{setPeek(false);setResults(v=>!v)})}
-    {showing&&<div className="ml-3 space-y-1 border-l border-slate-600 pl-1">{performance.map(menu)}</div>}
-   </div>}
+   {available.map(menu)}
   </div>}
  </div>
 }
@@ -93,7 +80,7 @@ export default function Header({runningProjects=[],projectHint='',onOpenProject,
  <span lang="ko" className="block text-[15px] font-bold leading-relaxed tracking-tight text-white"><span className="block">식육과학가공기술</span><span className="block">연구실 관리시스템</span></span>
  <span lang="en" className="mt-2 block text-[11px] leading-relaxed text-[#B4C0D0]"><span className="block">Meat Science &amp; Processing</span><span className="block">Technology Lab.</span><span className="block">Management System</span></span>
  </button></div>
- <div className="px-2 text-[10px] font-semibold tracking-[.16em] text-[#9BA9BC]">WORKSPACE</div><nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>!staffKeys.includes(key)&&allowed.includes(key)).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={runningProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}<StaffMenu {...{activeTab,allowed,isAdmin,menu}}/>{allowed.includes('users')&&menu(['users','연구실원 승인관리 (Membership Approval)',ShieldCheck])}</nav>
+ <div className="px-2 text-[10px] font-semibold tracking-[.16em] text-[#9BA9BC]">WORKSPACE</div><nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>!staffKeys.includes(key)&&key!=='performance'&&allowed.includes(key)).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={runningProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}<StaffMenu {...{activeTab,allowed,menu}}/>{isAdmin&&allowed.includes('performance')&&menu(menus.find(([key])=>key==='performance'))}{allowed.includes('users')&&menu(['users','연구실원 승인관리 (Membership Approval)',ShieldCheck])}</nav>
  <details className="border-t border-[#3A4759] pt-3" open={legacy.some(([key])=>key===activeTab)||undefined}><summary className="cursor-pointer text-xs font-semibold text-[#B4C0D0]"><span className="inline-block align-top whitespace-normal"><span lang="ko" className="block font-bold text-[#E5C681]">기존 연구 도구</span><span lang="en" className="mt-0.5 block text-xs font-normal leading-snug text-[#B4C0D0]">Research Tools</span></span></summary><nav className="mt-2 space-y-1">{legacy.filter(([key])=>allowed.includes(key)).map(menu)}</nav></details>
  </div></header>
  <div className="sticky top-0 z-20 flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white/95 backdrop-blur px-4 py-3 sm:px-7">
