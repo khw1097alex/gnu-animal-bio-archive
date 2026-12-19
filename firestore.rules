@@ -688,6 +688,13 @@ service cloud.firestore {
     allow delete: if false;
   }
   
-  match /{document=**} { allow read, write: if false; }
+  // PI superadministrator: verified, explicitly allowlisted account only.
+  // Firestore combines overlapping allow statements using OR.
+  // This grants PI recovery and administrative access even before access activation,
+  // independent of project membership, ownership, status or workflow locks.
+  // All non-PI requests remain subject to the specific rules above.
+  match /{document=**} {
+   allow read, write: if admin();
+  }
  }
 }
