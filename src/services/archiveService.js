@@ -227,7 +227,7 @@ export async function createExperimentalSubproject(projectId,subproject) {
   if(project.pi?.uid)permitted.add(project.pi.uid)
   else if(ADMIN_EMAILS[0])permitted.add('pi:'+ADMIN_EMAILS[0])
   if(project.pi?.uid&&ADMIN_EMAILS[0]&&(project.subprojects||[]).some(s=>(s.participantIds||[]).includes('pi:'+ADMIN_EMAILS[0])||(s.outputs||[]).some(o=>(o.contributors||[]).some(c=>c.uid==='pi:'+ADMIN_EMAILS[0]))))permitted.add('pi:'+ADMIN_EMAILS[0])
-  if(participantIds.some(uid=>!permitted.has(uid)))throw Error('상위 과제 참여자만 지정할 수 있습니다. (Select members of this parent project.)')
+  if(participantIds.some(uid=>!permitted.has(uid)))throw Error('핵심 프로젝트 참여자만 지정할 수 있습니다. (Select members of this core project.)')
   const previous=project.subprojects||[]
   if(previous.some(s=>s.id===clean.id))throw Error('이미 등록됨 (Already registered)')
   tx.update(projectRef,{subprojects:[...previous,clean]})

@@ -4,9 +4,9 @@ const inputClass='mt-1 w-full rounded-lg border border-[#D8CBB5] bg-white px-3 p
 export const PARTICIPATION_TYPES={lead:'주관 (Lead)',joint:'공동 (Joint)',commissioned:'위탁 (Commissioned)',independent:'해당없음(미과제구성) (Independent Project)'}
 export const DESIGNATED_INSTITUTES={agriculture:'농업생명과학연구원 (Institute of Agriculture and Life Science)',agrifood:'농식품바이오융복합연구원 (Agri-Food Bio Convergence Research Institute)'}
 const groups=[
- ['과제 기본정보','Project Identification',[
+ ['핵심 프로젝트 기본정보','Core Project Identification',[
  ['participationType','과제 참여 구분','Institutional Participation Role','select',true],
- ['englishTitle','영문 과제명','English Project Title','text',true],
+ ['englishTitle','영문 핵심 프로젝트명','English Core Project Title','text',true],
  ['projectNumber','연구과제번호','Project Number','text'],
  ['fundingAgency','지원기관','Funding Agency','text'],
  ['designatedInstitute','교내지정연구소','Designated University Research Institute','institute'],
@@ -58,17 +58,17 @@ export function ProjectInfoPanel({project,canEdit,onSave,initialEditing=false,on
    if(!title||!Number.isInteger(year)||year<1900||year>2100||(!independent&&(!Number.isInteger(phase)||phase<1||phase>100)))throw Error('개시연도, 과제명, 연차를 확인하세요. (Check start year, title and project year.)')
    const metadata=validateProjectInfo(value,phase)
    if(planFile)uploaded=await uploadPlan(planFile,planEnabled)
-   await onSave({...metadata,title,year,projectYear:independent?null:phase,description:basic.description.trim(),...(uploaded?{researchPlan:uploaded}:{})},'프로젝트 정보 변경 (Project information updated)')
+   await onSave({...metadata,title,year,projectYear:independent?null:phase,description:basic.description.trim(),...(uploaded?{researchPlan:uploaded}:{})},'핵심 프로젝트 정보 변경 (Project information updated)')
    setEditing(false);onCancelEdit?.()
   }catch(err){if(uploaded)await discardPlan(uploaded);setError(err?.message||'저장 실패 (Save failed)')}finally{setBusy(false)}
  }
  return <section className="rounded-xl border border-[#E6DDD0] bg-white p-4 space-y-3">
- <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">프로젝트 기본정보</h3><p className="text-xs text-slate-600">Project Information</p></div>{canEdit&&<button type="button" disabled={busy} onClick={()=>{if(editing)cancel();else{reset();setEditing(true)}}} className="rounded-lg border border-[#D8CBB5] px-3 py-2 text-sm text-[#8B6F3D]">{editing?'취소 (Cancel)':'프로젝트 정보 수정 (Edit Project Information)'}</button>}</div>
+ <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">핵심 프로젝트 기본정보</h3><p className="text-xs text-slate-600">Core Project Information</p></div>{canEdit&&<button type="button" disabled={busy} onClick={()=>{if(editing)cancel();else{reset();setEditing(true)}}} className="rounded-lg border border-[#D8CBB5] px-3 py-2 text-sm text-[#8B6F3D]">{editing?'취소 (Cancel)':'핵심 프로젝트 정보 수정 (Edit Core Project Information)'}</button>}</div>
  {editing&&canEdit?<form onSubmit={submit} className="space-y-4">
- <fieldset className="rounded-xl border border-[#E6DDD0] bg-white p-4"><legend className="px-2 text-sm font-semibold text-[#8B6F3D]">프로젝트 식별정보 (Project Identity)</legend><div className="grid gap-3 sm:grid-cols-2">
+ <fieldset className="rounded-xl border border-[#E6DDD0] bg-white p-4"><legend className="px-2 text-sm font-semibold text-[#8B6F3D]">핵심 프로젝트 식별정보 (Core Project Identity)</legend><div className="grid gap-3 sm:grid-cols-2">
  <label className="block text-sm">개시연도 (Start Year) *<input type="number" required min="1900" max="2100" step="1" value={basic.year} onChange={e=>setBasic({...basic,year:e.target.value})} className={inputClass}/></label>
  {value.participationType!=='independent'&&<label className="block text-sm">해당 연차 (Project Year) *<input type="number" required min="1" max="100" step="1" value={basic.projectYear} onChange={e=>setBasic({...basic,projectYear:e.target.value})} className={inputClass}/></label>}
- <label className="block text-sm sm:col-span-2">국문 과제명 (Korean Project Title) *<input required value={basic.title} onChange={e=>setBasic({...basic,title:e.target.value})} className={inputClass}/></label>
+ <label className="block text-sm sm:col-span-2">국문 핵심 프로젝트명 (Korean Core Project Title) *<input required value={basic.title} onChange={e=>setBasic({...basic,title:e.target.value})} className={inputClass}/></label>
  <label className="block text-sm sm:col-span-2">과제 개요 (Project Overview)<textarea rows={3} value={basic.description} onChange={e=>setBasic({...basic,description:e.target.value})} className={inputClass}/></label>
  </div></fieldset>
  <ProjectInfoFields value={value} onChange={setValue}/>

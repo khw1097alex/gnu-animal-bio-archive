@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase'
-export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 (Members)'],['projects','프로젝트 (Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
+export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 (Members)'],['projects','핵심 프로젝트 (Core Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
 export const ROLE_LABELS={PI:'연구책임자 (Principal Investigator)',PL:'연구관리자 (Project Leader)',PM:'연구원 (Project Member)'}
 const defaults=role=>Object.fromEntries(FEATURES.map(([k])=>[k,(role==='PL'?['dashboard','members','projects','individual','performance','archive']:['dashboard','projects','individual','archive']).includes(k)]))
 const field='w-full rounded-lg border border-[#D8CBB5] bg-white p-2'
@@ -97,7 +97,7 @@ export function UserManagement({enabled}){
  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(statusNames).map(([k,v])=><button key={k} type="button" onClick={()=>setFilter(k)} className={'rounded-lg border p-3 text-left '+(filter===k?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E6DDD0] bg-white')}><p className="text-xs">{v}</p><p className="text-2xl font-semibold text-[#72582D]">{records.filter(r=>r.status===k).length}</p></button>)}</div>
  <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} className={field+' flex-1'} placeholder="이름, 이메일, 소속 검색 (Search name, email, affiliation)"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-[#D8CBB5] p-2"><option value="all">전체 신청자 (All Applicants)</option>{Object.entries(statusNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
  {loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:matches.length?[...matches].sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||((b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))).map(r=><UserCard key={r.id} record={r} enabled={enabled}/>):<div className={panel}><p>{records.length?'검색 조건에 해당하는 신청자가 없습니다. (No matching applications.)':'저장된 가입 신청이 없습니다. (No saved applications.)'}</p><p className="text-sm text-slate-600">Google 로그인만으로는 가입 신청이 완료되지 않습니다. 학생이 프로필 및 사진을 입력하고 승인 요청을 제출해야 합니다. (Students must submit their profile and request approval after Google sign-in.)</p>{records.length>0&&<button type="button" className={button} onClick={()=>{setFilter('all');setSearch('')}}>전체 신청자 보기 (Show All)</button>}</div>}
- <p className="text-xs text-slate-600">승인하면 동일한 Google UID의 계정이 연구실원 및 프로젝트 참여자 선택 목록에 연결됩니다. (Approval links the Google UID to membership and eligible project assignments.)</p></section>
+ <p className="text-xs text-slate-600">승인하면 동일한 Google UID의 계정이 연구실원 및 핵심 프로젝트 참여자 선택 목록에 연결됩니다. (Approval links the Google UID to membership and eligible project assignments.)</p></section>
 }
 export function ApprovedMembers({isAdmin,user,ownRecord,enabled,onManage}){
  const {records,loading,error}=useMemberRecords(Boolean(isAdmin))

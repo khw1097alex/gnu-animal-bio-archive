@@ -34,7 +34,7 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
     if(!previous){
      if(snap.exists())throw Error('이미 등록된 회의입니다. (Meeting already exists.)')
      if(changed.tasks.length>10)throw Error('회의당 최대 10개 해결 과제 (Maximum 10 issues per meeting)')
-     if(changed.attendeeIds.some(id=>!parentPeople.has(id)))throw Error('프로젝트 참여자가 아닌 참석자가 포함되어 있습니다. (Attendees must belong to the project.)')
+     if(changed.attendeeIds.some(id=>!parentPeople.has(id)))throw Error('핵심 프로젝트 참여자가 아닌 참석자가 포함되어 있습니다. (Attendees must belong to the project.)')
      const tasks=Object.fromEntries(changed.tasks.map(t=>[t.id,t]))
      tx.set(ref,{title:changed.title,date:changed.date,notes:changed.notes,decisions:changed.decisions,attendeeIds:changed.attendeeIds,taskIds:changed.tasks.map(t=>t.id),tasks,subIndex,createdBy:uid,createdAt:serverTimestamp(),lastTaskId:''})
     }else{

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Lightbulb, FlaskConical, Award, ArrowRight } from 'lucide-react'
 export const WORKFLOW=[
  ['planning','연구기획','Research Planning',Lightbulb,[['proposal','과제제안서 기획','Proposal Planning'],['resources','관련 자료 수집','Resource Collection']]],
- ['projects','프로젝트 운영','Project Execution',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
+ ['projects','핵심 프로젝트 운영','Core Project Execution',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
  ['outputs','결과 활용','Research Dissemination & Utilization',Award,[['conference','학술대회 발표','Conference Presentation'],['patent','특허','Patent'],['paper','논문','Publication'],['transfer','기술이전','Technology Transfer']]]
 ]
 export const stageOf=p=>['planning','projects','outputs'].includes(p.workflowStage)?p.workflowStage:'projects'
