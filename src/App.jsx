@@ -70,7 +70,7 @@ export default function App() {
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const enabled=Boolean(user && config.uid===user.uid && config.enabled)
   const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
-  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
+  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (key!=='performance' && approved && access.data.permissions?.[key]===true))
   if(isAdmin||approved)allowed.push('attendance')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
   if(isAdmin) allowed.push('users')
@@ -335,7 +335,7 @@ export default function App() {
         </section>}
         {effectiveTab==='attendance' && <><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/><Attendance key={'attendance-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/></>}
         {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>}
-        {effectiveTab==='performance' && <div>
+        {isAdmin && effectiveTab==='performance' && <div>
           <OverallPerformance enabled={enabled} isAdmin={isAdmin} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>
         </div>}
         {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
