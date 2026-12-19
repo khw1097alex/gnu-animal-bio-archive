@@ -54,7 +54,7 @@ service cloud.firestore {
       && resource.data.get('consentedAt',null) is timestamp))
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt'])
     && request.resource.data.status in ['pending','active','suspended','rejected']
-    && request.resource.data.role in ['PL','PM']
+    && request.resource.data.role == 'PM'
     && validPermissions(request.resource.data.permissions)
     && request.resource.data.reviewedAt == request.time;
    allow delete: if admin() && accessActivated() && uid != request.auth.uid
@@ -109,7 +109,7 @@ service cloud.firestore {
    allow read: if admin() || granted('projects');
    allow create, delete: if admin();
    allow update: if admin() || (granted('projects')
-    && get(accessPath()).data.role == 'PL'
+    && resource.data.pl.get('uid','') == request.auth.uid
     && resource.data.pl.email == request.auth.token.email
     && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords'])
      || (resource.data.pl.get('uid','') == request.auth.uid
@@ -126,7 +126,6 @@ service cloud.firestore {
   }
   function isMeetingManager(p) {
    return admin() || (accessActivated() && granted('projects')
-    && get(accessPath()).data.role == 'PL'
     && p.get('pl',{}).get('uid','') == request.auth.uid
     && p.get('pl',{}).get('email','') == request.auth.token.email);
   }
@@ -193,7 +192,6 @@ service cloud.firestore {
     && meetingSub(p,index).id == subId
     && accessActivated()
     && (isMeetingManager(p) || (granted('projects')
-      && get(accessPath()).data.role in ['PL','PM']
       && isParentMember(p)
       && request.auth.uid in meetingSub(p,index).get('participantIds',[])));
   }
