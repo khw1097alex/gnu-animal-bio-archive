@@ -23,18 +23,56 @@ function useLive(path,enabled){
  },[key,enabled])
  return state.key===key?state:{rows:[],ready:false,error:''}
 }
+function PIEditGoal({g,base,linked,perform,onCancel}){
+ const [category,setCategory]=useState(g.category)
+ async function save(e){
+  e.preventDefault();const f=new FormData(e.currentTarget),target=Number(f.get('target')),actual=Number(f.get('actual'))
+  const next={category,title:val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
+  const editReason=val(f,'editReason')
+  const status=g.status==='approved'?'submitted':g.status
+  if(!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
+  const ok=await perform(()=>runTransaction(db,async tx=>{
+   const ref=doc(db,...base,'goals',g.id),snap=await tx.get(ref)
+   if(!snap.exists())throw Error('성과 기록이 없습니다. (Goal not found.)')
+   const current=snap.data()
+   const keys=Object.keys(next).concat('status')
+   if(keys.some(k=>current[k]!==g[k])||(current.piEditCount||0)!==(g.piEditCount||0))throw Error('다른 사용자가 수정했습니다. 최신 기록을 확인하세요. (Record changed; reopen edit.)')
+   const count=(current.piEditCount||0)+1
+   const before=Object.fromEntries(keys.map(k=>[k,current[k]]))
+   tx.set(doc(ref,'pi_edits',String(count)),{before,reason:editReason,editedAt:serverTimestamp()})
+   tx.update(ref,{...next,status,piEditCount:count,piEditedAt:serverTimestamp(),piEditReason:editReason})
+  }))
+  if(ok)onCancel()
+ }
+ return <form className="rounded-lg bg-[#FAF8F3] border border-[#D8CBB5] p-3 space-y-3" onSubmit={save}>
+ <div className="flex justify-between items-center gap-2"><h4 className="font-semibold text-[#72582D]">PI 성과 수정 (Edit Performance)</h4><button type="button" className={outline} onClick={onCancel}>취소 (Cancel)</button></div>
+ {g.status==='approved'&&<p className="text-xs text-red-700">승인된 성과를 수정하면 검토 대기 상태로 전환됩니다. 저장 후 다시 승인하세요. (Approved results require reapproval after editing.)</p>}
+ <label className="text-sm">성과 영역 (Category)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+ <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title} className={field}/></label>
+ <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">목표 수량 (Target)<input name="target" type="number" min="1" max="100000" step="1" required defaultValue={g.target} className={field}/></label><label className="text-sm">실제 수량 (Actual)<input name="actual" type="number" min="0" max="100000" step="1" required defaultValue={g.actual||0} className={field}/></label><label className="text-sm">단위 (Unit)<input name="unit" required maxLength={50} defaultValue={g.unit} className={field}/></label></div>
+ { [['summary','실제 성과 및 결과물 (Results)',20000],['evidence','증빙자료 / 링크 (Evidence)',4000],['reason','미달성 원인 / 개선계획 (Reason & Improvement)',10000],['feedback','PI 의견 (PI Feedback)',10000]].map(([k,l,max])=><label key={k} className="block text-sm">{l}<textarea name={k} className={field} rows={2} maxLength={max} defaultValue={g[k]||''}/></label>)}
+ <label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} name="linkedKey" defaultValue={g.linkedKey||''}><option value="">없음 (None)</option>{g.linkedKey&&!linked.some(o=>outputKey(o)===g.linkedKey)&&<option value={g.linkedKey}>기존 연계 성과 (Existing link)</option>}{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label>
+ <label className="text-sm">수정 사유 (Reason for Edit) *<textarea name="editReason" required maxLength={1000} rows={2} className={field}/></label>
+ <button className={btn}>수정 저장 (Save Changes)</button></form>
+}
+function PIEditHistory({base,g}){
+ const history=useLive([...base,'goals',g.id,'pi_edits'],Boolean(g.piEditCount))
+ return <details className="rounded border border-[#E6DDD0] p-2 text-xs"><summary className="cursor-pointer text-[#72582D]">PI 수정 이력 (Edit History) · {g.piEditCount}건</summary>{history.error&&<p className="text-red-700">{history.error}</p>}{!history.ready&&!history.error&&<p>조회 중 (Loading)</p>}{[...history.rows].sort((a,b)=>Number(b.id)-Number(a.id)).map(h=><div key={h.id} className="border-t border-[#E6DDD0] py-2 space-y-1"><p className="font-medium">수정 {h.id} · {h.editedAt?.toDate?.().toLocaleString('ko-KR')||''}</p><p className="whitespace-pre-wrap break-words">수정 사유: {h.reason}</p><p>수정 전: {h.before?.title} · {h.before?.actual}/{h.before?.target} {h.before?.unit} · {statuses[h.before?.status]}</p>{[['summary','성과'],['evidence','증빙'],['reason','미달 사유'],['feedback','PI 의견'],['linkedKey','연계 성과']].map(([k,l])=>h.before?.[k]?<p key={k} className="whitespace-pre-wrap break-words">{l}: {h.before[k]}</p>:null)}</div>)}</details>
+}
 function GoalCard({g,base,canStudent,isAdmin,locked,linked,perform}){
  const [actual,setActual]=useState(String(g.actual??0)),[summary,setSummary]=useState(g.summary||''),[evidence,setEvidence]=useState(g.evidence||''),[reason,setReason]=useState(g.reason||''),[linkedKey,setLinkedKey]=useState(g.linkedKey||''),[feedback,setFeedback]=useState(g.feedback||'')
  useEffect(()=>{setActual(String(g.actual??0));setSummary(g.summary||'');setEvidence(g.evidence||'');setReason(g.reason||'');setLinkedKey(g.linkedKey||'');setFeedback(g.feedback||'')},[g.status,g.actual,g.summary,g.evidence,g.reason,g.linkedKey,g.feedback])
+ const [piEditing,setPIEditing]=useState(false)
  const editable=canStudent&&!locked&&['planned','revision'].includes(g.status)
- const review=isAdmin&&!locked&&g.status==='submitted'
+ const review=isAdmin&&!locked&&!piEditing&&g.status==='submitted'
  const ref=doc(db,...base,'goals',g.id)
  function submit(e){e.preventDefault();const n=Number(actual);if(!Number.isInteger(n)||n<0||n>100000||!summary.trim()||(n>0&&!evidence.trim()&&!linkedKey)||(n<g.target&&!reason.trim()))return perform(async()=>{throw Error('실적, 증빙 및 미달 사유를 확인하세요. (Check results, evidence and reason.)')});return perform(()=>updateDoc(ref,{actual:n,summary:summary.trim(),evidence:evidence.trim(),reason:reason.trim(),linkedKey,status:'submitted',submittedAt:serverTimestamp()}))}
  function approve(status){if(status==='revision'&&!feedback.trim())return perform(async()=>{throw Error('수정 요청 사유를 입력하세요. (Enter revision feedback.)')});return perform(()=>updateDoc(ref,{status,feedback:feedback.trim(),reviewedAt:serverTimestamp()}))}
- return <article className="rounded-lg border border-[#E6DDD0] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{g.title}</b><p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 '+g.month+' · ':''}반기 목표 {g.target} {g.unit}</p></div><span className="text-sm font-semibold text-[#72582D]">{statuses[g.status]||g.status}</span></div>
+ return <article className="rounded-lg border border-[#E6DDD0] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{g.title}</b><p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 '+g.month+' · ':''}반기 목표 {g.target} {g.unit}</p></div><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-[#72582D]">{statuses[g.status]||g.status}</span>{isAdmin&&!locked&&<button type="button" className={outline} onClick={()=>setPIEditing(v=>!v)}>{piEditing?'닫기 (Close)':'성과 수정 (Edit)'}</button>}</div></div>{piEditing&&isAdmin&&!locked&&<PIEditGoal g={g} base={base} linked={linked} perform={perform} onCancel={()=>setPIEditing(false)}/>}
  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:Math.min(100,rate(g))+'%'}}/></div><b className="text-red-700">{rate(g)}%</b></div>
  {editable?<form onSubmit={submit} className="space-y-2"><label className="text-sm">실제 수량 (Actual)<input className={field} type="number" min="0" max="100000" step="1" required value={actual} onChange={e=>setActual(e.target.value)}/></label><label className="text-sm">실제 성과 및 결과물 (Results)<textarea className={field} required maxLength={20000} value={summary} onChange={e=>setSummary(e.target.value)}/></label><label className="text-sm">증빙자료 / 링크 (Evidence)<textarea className={field} maxLength={4000} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} value={linkedKey} onChange={e=>setLinkedKey(e.target.value)}><option value="">없음 (None)</option>{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label><label className="text-sm">미달성 원인 / 개선계획 (Reason & Improvement)<textarea className={field} maxLength={10000} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className={btn}>반기 실적 제출 (Submit Half-year Results)</button></form>:<div className="text-sm space-y-1"><p>실적 (Actual): {g.actual||0} / {g.target} {g.unit}</p>{g.summary&&<p className="whitespace-pre-wrap break-words">{g.summary}</p>}{g.evidence&&(safeUrl(g.evidence)?<a href={g.evidence} target="_blank" rel="noreferrer" className="underline text-[#8B6F3D]">증빙자료 (Evidence)</a>:<p className="whitespace-pre-wrap break-words">증빙: {g.evidence}</p>)}{g.linkedKey&&<p className="break-words">연계 성과: {linked.find(o=>outputKey(o)===g.linkedKey)?.title||g.linkedKey}</p>}{g.reason&&<p className="whitespace-pre-wrap break-words">미달 원인: {g.reason}</p>}</div>}
  {g.feedback&&<p className="rounded bg-[#FAF8F3] p-2 text-sm whitespace-pre-wrap break-words">PI 의견: {g.feedback}</p>}
+ {Boolean(g.piEditCount)&&<PIEditHistory base={base} g={g}/>}
  {review&&<div className="space-y-2"><label className="text-sm">PI 평가 의견 (Review Feedback)<textarea className={field} maxLength={10000} value={feedback} onChange={e=>setFeedback(e.target.value)}/></label><div className="flex gap-2"><button className={btn} onClick={()=>approve('approved')}>성과 승인 (Approve)</button><button className={outline} onClick={()=>approve('revision')}>수정 요청 (Request Revision)</button></div></div>}</article>
 }
 function ReviewForm({record,month,goals,base,perform,isAdmin,canStudent,locked}){
