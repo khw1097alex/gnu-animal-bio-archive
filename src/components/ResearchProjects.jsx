@@ -1,3 +1,4 @@
+import {ProjectVisual} from './WorkspaceVisuals'
 import { useMemo, useState } from 'react'
 import { AnnualAchievementChart, AnnualPerformance, Subprojects } from './ProjectPerformance'
 import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
@@ -465,6 +466,7 @@ export default function ResearchProjects({
                 </p>
               </div>
 
+              {!isSamplePreview&&<ProjectVisual project={proj} stage={stageOf(proj)}/>}
               <div className="mt-4 pt-3 border-t border-slate-100 space-y-2">
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
                   <span>

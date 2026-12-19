@@ -1,3 +1,4 @@
+import {ProjectOverview} from './components/WorkspaceVisuals'
 import { useEffect, useState } from 'react'
 import {
   onAuthStateChanged,
@@ -309,6 +310,7 @@ export default function App() {
             {label:'수행 중인 핵심 프로젝트',en:'Projects in Execution',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.filter(p=>stageOf(p)==='projects').length:'…'):'—',Icon:CalendarDays,to:'projects'}
           ].filter(k=>allowed.includes(k.to)).map(({label,en,value,Icon,to})=><button type="button" key={label} className="workspace-kpi" onClick={()=>navigate(to)}><div className="flex justify-between items-center"><span className="workspace-kpi-icon"><Icon className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-400"/></div><p className="mt-3 text-sm font-medium text-slate-600">{label}</p><p className="text-xs text-slate-500">{en}</p><p className="mt-2 text-3xl font-bold tabular-nums text-slate-900">{value}</p></button>)}</div>
           <LabCalendar key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('attendance')}}/>
+          {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
           <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
