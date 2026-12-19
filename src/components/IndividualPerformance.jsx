@@ -58,8 +58,9 @@ function GoalFields({area}){
    </select>
   </label>}
   {area==='publication'?<PaperFields/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
-   <input name="title" className={field} required pattern=".*\S.*" maxLength={name?497-name.length:500} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요':'지표명과 목표를 입력하세요'}/>
+   <input name="title" className={field} required pattern=".*\S.*" maxLength={name?481-name.length:484} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요':'지표명과 목표를 입력하세요'}/>
   </label>}
+  {area!=='publication'&&<DeadlineField/>}
   <label key={'target'+name} className="text-sm">반기 목표 (Target)
    <input name="target" defaultValue={area==="publication"?1:undefined} className={field} required type="number" min="1" max="100000" step="1"/>
   </label>
@@ -86,14 +87,80 @@ function useLive(path,enabled){
  },[key,enabled])
  return state.key===key?state:{rows:[],ready:false,error:''}
 }
+const deadlinePattern=/\n(?:투고)?예정일: (\d{4}-\d{2}-\d{2})$/
+function datedTitle(f){
+ const date=val(f,'dueDate')
+ return val(f,'title')+(date?'\n예정일: '+date:'')
+}
+function DeadlineField({initial=''}){
+ return <label className="block text-sm">예정일 (Due date)
+  <input type="date" name="dueDate" max="9999-12-31" className={field} defaultValue={initial.match(deadlinePattern)?.[1]||''}/>
+  <span className="text-xs text-slate-500">예정일을 지정하면 한 달 전부터 알림이 표시됩니다.</span>
+ </label>
+}
+function warningFor(g,today){
+ if(g.category==='project'||!['planned','revision'].includes(g.status))return null
+ const due=g.title?.match(deadlinePattern)?.[1]
+ if(!due)return null
+ const [y,m,d]=due.split('-').map(Number)
+ const end=Date.UTC(y,m-1,d),day=Date.parse(today)
+ if(!Number.isFinite(end)||new Date(end).toISOString().slice(0,10)!==due)return null
+ const lastDay=new Date(Date.UTC(y,m-1,0)).getUTCDate()
+ const start=Date.UTC(y,m-2,Math.min(d,lastDay))
+ if(day<start||day>end)return null
+ const left=(end-day)/86400000
+ const tier=left<=3?0:left<=7?1:left<=14?2:3
+ return {due,left,tier,label:['3일 이내','1주 이내','2주 이내','1개월 이내'][tier]}
+}
+function usePeriodAlerts(uid,period,today){
+ const base=['lab_performance',uid,'periods',period]
+ const goals=useLive([...base,'goals'],!!uid)
+ const summary=useLive([...base,'summary'],!!uid)
+ if(goals.error||summary.error)return {error:true,items:[]}
+ if(!goals.ready||!summary.ready||summary.rows.some(r=>r.id==='evaluation'))return {items:[]}
+ return {items:goals.rows.flatMap(g=>{
+  const warning=warningFor(g,today)
+  return warning?[{...warning,g,period}]:[]
+ })}
+}
+const alertColors=['border-red-500 bg-red-50 text-red-900','border-orange-500 bg-orange-50 text-orange-900','border-amber-500 bg-amber-50 text-amber-900','border-blue-500 bg-blue-50 text-blue-900']
+export function PerformanceAlerts({uid,onOpen}){
+ const [today,setToday]=useState(now)
+ useEffect(()=>{
+  const refresh=()=>setToday(now())
+  const timer=setInterval(refresh,60000)
+  window.addEventListener('focus',refresh)
+  return ()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}
+ },[])
+ const half=Number(today.slice(0,4))*2+(Number(today.slice(5,7))>6?1:0)
+ const key=n=>Math.floor(n/2)+'-H'+(n%2+1)
+ const previous=usePeriodAlerts(uid,key(half-1),today)
+ const current=usePeriodAlerts(uid,key(half),today)
+ const next=usePeriodAlerts(uid,key(half+1),today)
+ const batches=[previous,current,next]
+ const items=batches.flatMap(b=>b.items).sort((a,b)=>a.left-b.left)
+ const failed=batches.some(b=>b.error)
+ if(!items.length&&!failed)return null
+ return <section aria-live="polite" className={panel}>
+  <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">개인 성과 예정일 알림 · {items.length}건</h2>
+   {onOpen&&<button type="button" className={outline} onClick={onOpen}>개인 성과 관리</button>}
+  </div>
+  {failed&&<p className="text-sm text-red-700">일부 반기의 예정일을 불러오지 못했습니다.</p>}
+  {items.map(({g,period,due,left,tier,label})=><div key={period+'/'+g.id} className={'rounded-lg border-l-4 p-3 text-sm '+alertColors[tier]}>
+   <div className="flex flex-wrap items-center gap-2"><b>{left?'D-'+left:'오늘 마감'}</b><span>{label} · {due}</span></div>
+   <p className="mt-1 break-words font-semibold">{g.title.split('\n')[0]}</p>
+   <p className="text-xs">{period.replace('-H1','년 상반기').replace('-H2','년 하반기')} · {categories[g.category]?.split(' (')[0]} · {statuses[g.status]}</p>
+  </div>)}
+ </section>
+}
 function PIEditGoal({g,base,linked,perform,onCancel}){
  const [category,setCategory]=useState(g.category)
  async function save(e){
   e.preventDefault();const f=new FormData(e.currentTarget),target=Number(f.get('target')),actual=Number(f.get('actual'))
-  const next={category,title:category==='publication'?'['+val(f,'indicator')+'] '+paperTitle(f):val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
+  const next={category,title:category==='publication'?'['+val(f,'indicator')+'] '+paperTitle(f):datedTitle(f),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
   const editReason=val(f,'editReason')
   const status=g.status==='approved'?'submitted':g.status
-  if(!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
+  if(next.title.length>500||!val(f,"title")||!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
   const ok=await perform(()=>runTransaction(db,async tx=>{
    const ref=doc(db,...base,'goals',g.id),snap=await tx.get(ref)
    if(!snap.exists())throw Error('성과 기록이 없습니다. (Goal not found.)')
@@ -111,7 +178,8 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  <div className="flex justify-between items-center gap-2"><h4 className="font-semibold text-[#72582D]">PI 성과 수정 (Edit Performance)</h4><button type="button" className={outline} onClick={onCancel}>취소 (Cancel)</button></div>
  {g.status==='approved'&&<p className="text-xs text-red-700">승인된 성과를 수정하면 검토 대기 상태로 전환됩니다. 저장 후 다시 승인하세요. (Approved results require reapproval after editing.)</p>}
  <label className="text-sm">성과 영역 (Category)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
- {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title} className={field}/></label>}
+ {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title.replace(deadlinePattern,'')} className={field}/></label>}
+ {category!=='publication'&&<DeadlineField initial={g.title}/>}
  <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">목표 수량 (Target)<input name="target" type="number" min="1" max="100000" step="1" required defaultValue={g.target} className={field}/></label><label className="text-sm">실제 수량 (Actual)<input name="actual" type="number" min="0" max="100000" step="1" required defaultValue={g.actual||0} className={field}/></label><label className="text-sm">단위 (Unit)<input name="unit" required maxLength={50} defaultValue={g.unit} className={field}/></label></div>
  { [['summary','실제 성과 및 결과물 (Results)',20000],['evidence','증빙자료 / 링크 (Evidence)',4000],['reason','미달성 원인 / 개선계획 (Reason & Improvement)',10000],['feedback','PI 의견 (PI Feedback)',10000]].map(([k,l,max])=><label key={k} className="block text-sm">{l}<textarea name={k} className={field} rows={2} maxLength={max} defaultValue={g[k]||''}/></label>)}
  <label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} name="linkedKey" defaultValue={g.linkedKey||''}><option value="">없음 (None)</option>{g.linkedKey&&!linked.some(o=>outputKey(o)===g.linkedKey)&&<option value={g.linkedKey}>기존 연계 성과 (Existing link)</option>}{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label>
@@ -236,8 +304,9 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,projects=
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'title')),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
+ async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
  return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">개인성과관리</h1><p className="text-sm text-slate-600">Individual Performance Management</p></div>
+ {enabled&&!isAdmin&&userUid&&<PerformanceAlerts uid={userUid}/>}
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
  <div className={panel+' grid gap-3 sm:grid-cols-3'}>{isAdmin&&<label className="text-sm">연구실원 (Researcher)<select className={field} value={selected} onChange={e=>{setSelected(e.target.value);setError('')}}><option value="">선택 (Select)</option>{members.map(r=><option key={r.id} value={r.id}>{r.profile?.name} / {r.profile?.englishName} · {r.role}</option>)}</select></label>}<label className="text-sm">연도 (Year)<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label><label className="text-sm">반기 (Half-year)<select className={field} value={half} onChange={e=>setHalf(Number(e.target.value))}><option value={1}>상반기 (Jan–Jun)</option><option value={2}>하반기 (Jul–Dec)</option></select></label></div>
  {dir.error&&<p className="text-sm text-red-700">{dir.error}</p>}{[gs.error,rs.error,ss.error].some(Boolean)&&<p className="text-sm text-red-700">성과 데이터 조회 실패 (Check Firestore rules): {[gs.error,rs.error,ss.error].filter(Boolean).join(', ')}</p>}
