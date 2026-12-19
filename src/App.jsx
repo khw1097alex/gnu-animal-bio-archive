@@ -93,6 +93,7 @@ export default function App() {
   const [firestoreProjects, setFirestoreProjects] = useState([])
   const [firestoreArchive, setFirestoreArchive] = useState([])
   const [firestoreIdeas, setFirestoreIdeas] = useState([])
+  const [projectsFailed,setProjectsFailed]=useState(false)
   const [projectsLoaded, setProjectsLoaded] = useState(false)
   const [archiveLoaded, setArchiveLoaded] = useState(false)
   const [ideasLoaded, setIdeasLoaded] = useState(false)
@@ -118,13 +119,15 @@ export default function App() {
 
   // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
   useEffect(() => {
-    setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
+    setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsFailed(false);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
     const unsubProjects = canProjects ? subscribeProjects(
       (list) => {
+        setProjectsFailed(false)
         setFirestoreProjects(list)
         setProjectsLoaded(true)
       },
       (msg) => {
+        setProjectsFailed(true)
         setErrorBanner(msg)
         setProjectsLoaded(true)
       },
@@ -327,7 +330,7 @@ export default function App() {
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
         {effectiveTab==='attendance' && <><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/><Attendance key={'attendance-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/></>}
-        {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
+        {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>}
         {effectiveTab==='performance' && <div>
           <LabManagement key={'performance-'+user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
         </div>}
