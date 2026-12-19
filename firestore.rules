@@ -6,7 +6,7 @@ service cloud.firestore {
   function owner(uid) { return verified() && request.auth.uid == uid; }
   function accessPath() { return /databases/$(database)/documents/lab_users/$(request.auth.uid); }
   function granted(feature) {
-   return verified() && exists(accessPath()) && get(accessPath()).data.status == 'active' && get(accessPath()).data.permissions.get(feature, false) == true;
+   return verified() && accessActivated() && exists(accessPath()) && get(accessPath()).data.status == 'active' && get(accessPath()).data.permissions.get(feature, false) == true;
   }
   function profileValid(p) {
    return p.keys().hasAll(['name','englishName','affiliation','englishAffiliation','degree','researchArea','englishResearchArea','researcherNumber','orcid','photo'])
@@ -41,13 +41,17 @@ service cloud.firestore {
   match /lab_users/{uid} {
    allow get: if owner(uid) || admin();
    allow list: if admin();
-   allow create: if owner(uid)
+   allow create: if owner(uid) && accessActivated()
+    && request.auth.token.firebase.sign_in_provider == 'google.com'
     && request.resource.data.keys().hasOnly(['uid','email','profile','status','role','permissions','consentVersion','consentedAt','createdAt'])
     && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email
     && request.resource.data.status == 'pending' && request.resource.data.role == 'PM' && request.resource.data.permissions == {}
     && request.resource.data.consentVersion == 1 && request.resource.data.consentedAt == request.time
     && request.resource.data.createdAt == request.time && profileValid(request.resource.data.profile);
    allow update: if admin()
+    && (request.resource.data.status != 'active' || (accessActivated()
+      && resource.data.get('consentVersion',0) == 1
+      && resource.data.get('consentedAt',null) is timestamp))
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt'])
     && request.resource.data.status in ['pending','active','suspended','rejected']
     && request.resource.data.role in ['PL','PM']
