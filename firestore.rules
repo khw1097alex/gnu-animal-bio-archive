@@ -499,7 +499,7 @@ service cloud.firestore {
   }
   function attendanceCanClock(uid,month,day) {
    let p=attendanceRequestPath(uid,month,day);
-   return !exists(p) || get(p).data.status!='approved';
+   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved');
   }
   match /lab_attendance/{uid}/months/{month}/days/{day} {
    allow read: if attendanceRead(uid);
@@ -522,7 +522,7 @@ service cloud.firestore {
    return d.keys().hasAll(['date','kind','reason','status','leaveType','workType','correctedIn','correctedOut','createdAt','reviewNote'])
     && d.keys().hasOnly(['date','kind','reason','status','leaveType','workType','correctedIn','correctedOut','createdAt','reviewNote'])
     && d.date==day && validText(d.reason,1000) && d.status=='pending' && d.createdAt==request.time && d.reviewNote==''
-    && ((d.kind=='leave' && d.leaveType in ['vacation','sick','other'] && d.workType=='' && d.correctedIn==null && d.correctedOut==null)
+    && ((d.kind=='leave' && d.leaveType in ['vacation','sick','travel','other'] && d.workType=='' && d.correctedIn==null && d.correctedOut==null)
       || (d.kind=='correction' && d.leaveType=='' && attendanceWorkType(d.workType)
        && d.correctedIn is timestamp && d.correctedOut is timestamp
        && attendanceSameDay(d.correctedIn,day) && attendanceSameDay(d.correctedOut,day)
@@ -530,13 +530,56 @@ service cloud.firestore {
   }
   match /lab_attendance/{uid}/months/{month}/requests/{day} {
    allow read: if attendanceRead(uid);
-   allow create: if attendanceMember(uid) && attendanceDay(month,day) && validAttendanceRequest(request.resource.data,day);
+   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && validAttendanceRequest(request.resource.data,day);
    allow update: if admin() && accessActivated() && resource.data.status=='pending'
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt'])
     && request.resource.data.status in ['approved','rejected']
     && validText(request.resource.data.reviewNote,1000) && request.resource.data.reviewedAt==request.time
     && (request.resource.data.status!='approved' || resource.data.kind!='leave' || !exists(attendanceDayPath(uid,month,day)));
    allow delete: if false;
+  }
+  function attendancePolicyPath() { return /databases/$(database)/documents/lab_config/attendancePolicy; }
+  function attendanceValidTime(v) { return v is string && v.matches('([01][0-9]|2[0-3]):[0-5][0-9]'); }
+  function attendanceMinutes(v) { let a=v.split(':'); return int(a[0])*60+int(a[1]); }
+  function validAttendancePolicy(d) {
+   return d.keys().hasAll(['start','end','weekdays','holidays','updatedAt'])
+    && d.keys().hasOnly(['start','end','weekdays','holidays','updatedAt'])
+    && attendanceValidTime(d.start) && attendanceValidTime(d.end)
+    && attendanceMinutes(d.start)<attendanceMinutes(d.end)
+    && d.weekdays is list && d.weekdays.size()>0 && d.weekdays.size()<=7
+    && d.weekdays.hasOnly([0,1,2,3,4,5,6]) && d.weekdays.toSet().size()==d.weekdays.size()
+    && d.holidays is list && d.holidays.size()<=366 && d.holidays.toSet().size()==d.holidays.size()
+    && d.updatedAt==request.time;
+  }
+  match /lab_config/attendancePolicy {
+   allow get: if admin() || (verified() && attendanceMember(request.auth.uid));
+   allow create, update: if admin() && accessActivated() && validAttendancePolicy(request.resource.data);
+   allow list, delete: if false;
+  }
+  function attendanceDecisionPath(uid,month,day) {
+   return /databases/$(database)/documents/lab_attendance/$(uid)/months/$(month)/decisions/$(day);
+  }
+  function attendanceAbsenceEligible(day) {
+   let p=get(attendancePolicyPath()).data;
+   let dayStart=timestamp.date(int(day.split('-')[0]),int(day.split('-')[1]),int(day.split('-')[2]));
+   let k=attendanceKST(request.time);
+   return exists(attendancePolicyPath())
+    && (dayStart.dayOfWeek()%7) in p.weekdays
+    && !(day in p.holidays)
+    && (dayStart < timestamp.date(k.year(),k.month(),k.day())
+      || (attendanceSameDay(request.time,day) && k.hours()*60+k.minutes()>=attendanceMinutes(p.end)));
+  }
+  match /lab_attendance/{uid}/months/{month}/decisions/{day} {
+   allow read: if attendanceRead(uid);
+   allow create: if admin() && accessActivated() && attendanceDay(month,day)
+    && attendanceAbsenceEligible(day)
+    && !exists(attendanceDayPath(uid,month,day))
+    && (!exists(attendanceRequestPath(uid,month,day)) || get(attendanceRequestPath(uid,month,day)).data.status=='rejected')
+    && request.resource.data.keys().hasAll(['date','status','reason','confirmedAt'])
+    && request.resource.data.keys().hasOnly(['date','status','reason','confirmedAt'])
+    && request.resource.data.date==day && request.resource.data.status=='unauthorized'
+    && validText(request.resource.data.reason,1000) && request.resource.data.confirmedAt==request.time;
+   allow update, delete: if false;
   }
   match /{document=**} { allow read, write: if false; }
  }
