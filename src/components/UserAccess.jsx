@@ -21,7 +21,7 @@ export function useAccess(user,isAdmin){
  useEffect(()=>{
  if(!user||isAdmin)return
  const uid=user.uid
- return onSnapshot(doc(db,'lab_users',uid),s=>setRecord({uid,loaded:true,data:s.exists()?s.data():null,error:false}),()=>setRecord({uid,loaded:true,data:null,error:true}))
+ return onSnapshot(doc(db,'lab_users',uid),{includeMetadataChanges:true},s=>setRecord({uid,loaded:!s.metadata.fromCache,data:!s.metadata.fromCache&&s.exists()?s.data():null,error:false}),()=>setRecord({uid,loaded:true,data:null,error:true}))
  },[user?.uid,isAdmin])
  return record.uid===user?.uid?record:{loaded:false,data:null,error:false}
 }
@@ -67,21 +67,45 @@ export function Onboarding({user}){
  <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required/>접근 승인 및 연구실원 관리를 위해 위 개인정보를 수집·이용하는 데 동의합니다. 본인과 연구책임자만 조회할 수 있습니다. 필수 항목의 동의를 거부하면 가입 신청을 완료할 수 없습니다. (I consent to the collection and use of the above profile information for access approval and laboratory administration. Only I and the PI may view it. Refusing required consent prevents registration.)</label>
  {error&&<p role="alert" className="text-red-700">{error}</p>}<button className={button} disabled={busy||reading}>연구책임자 승인 요청 (Request PI Approval)</button></form></>
 }
-function UserCard({record}){
+function UserCard({record,enabled}){
  const [role,setRole]=useState(record.role==='PL'?'PL':'PM')
- const [grants,setGrants]=useState(record.permissions||{})
+ const [grants,setGrants]=useState(record.status==='pending'&&!Object.keys(record.permissions||{}).length?defaults(record.role):record.permissions||{})
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
- useEffect(()=>{setRole(record.role==='PL'?'PL':'PM');setGrants(record.permissions||{})},[record.role,record.permissions])
- async function save(status){setBusy(true);setError('');try{await updateDoc(doc(db,'lab_users',record.id),{status,role,permissions:Object.fromEntries(FEATURES.map(([k])=>[k,Boolean(grants[k])])),reviewedAt:serverTimestamp()})}catch{setError('저장 실패 (Save failed)')}finally{setBusy(false)}}
+ useEffect(()=>{setRole(record.role==='PL'?'PL':'PM');setGrants(record.status==='pending'&&!Object.keys(record.permissions||{}).length?defaults(record.role):record.permissions||{})},[record.role,record.permissions,record.status])
+ async function save(status){if(!enabled)return;if(status!=='active'&&!window.confirm(status==='rejected'?'가입 신청을 거절하시겠습니까? (Reject this application?)':'접근을 정지하시겠습니까? (Suspend access?)'))return;setBusy(true);setError('');try{await updateDoc(doc(db,'lab_users',record.id),{status,role,permissions:Object.fromEntries(FEATURES.map(([k])=>[k,Boolean(grants[k])])),reviewedAt:serverTimestamp()})}catch{setError('저장 실패 (Save failed)')}finally{setBusy(false)}}
  const p=record.profile||{}
- return <article className={panel}><div className="flex gap-3 items-start">{typeof p.photo==='string'&&p.photo.startsWith('data:image/jpeg;base64,')&&<img src={p.photo} alt="프로필 (Profile)" className="h-16 w-16 rounded-lg object-cover"/>}<div><h2 className="font-bold">{p.name} / {p.englishName}</h2><p>{record.email}</p><p className="text-sm">{p.affiliation} / {p.englishAffiliation||p.affiliation} · {p.degree}</p><p className="text-sm">{p.researchArea} {p.englishResearchArea&&' / '+p.englishResearchArea}</p><p className="text-xs text-slate-600">개인정보 동의 (Privacy consent): {record.consentedAt?'완료 (Recorded)':'미기록 (Not recorded)'}</p><p className="text-sm">연구자번호 (Researcher ID): {p.researcherNumber||'—'} · ORCID: {p.orcid||'—'}</p><p className="font-medium">상태 (Status): {({pending:'승인 대기 (Pending)',active:'승인 (Approved)',suspended:'정지 (Suspended)',rejected:'거절 (Rejected)'})[record.status]||record.status}</p></div></div>
+ return <article className={panel}><div className="flex gap-3 items-start">{typeof p.photo==='string'&&p.photo.startsWith('data:image/jpeg;base64,')&&<img src={p.photo} alt="프로필 (Profile)" className="h-16 w-16 rounded-lg object-cover"/>}<div><h2 className="font-bold">{p.name} / {p.englishName}</h2><p>{record.email}</p><p className="text-sm">{p.affiliation} / {p.englishAffiliation||p.affiliation} · {p.degree}</p><p className="text-sm">{p.researchArea} {p.englishResearchArea&&' / '+p.englishResearchArea}</p><p className="text-xs text-slate-600">개인정보 동의 (Privacy consent): {record.consentedAt?'완료 (Recorded)':'미기록 (Not recorded)'}</p><p className="text-sm">연구자번호 (Researcher ID): {p.researcherNumber||'—'} · ORCID: {p.orcid||'—'}</p><p className="font-medium">신청일 (Applied): {record.createdAt?.toDate?.().toLocaleString('ko-KR')||'—'}</p><p className="font-medium">상태 (Status): {({pending:'승인 대기 (Pending)',active:'승인 (Approved)',suspended:'정지 (Suspended)',rejected:'거절 (Rejected)'})[record.status]||record.status}</p></div></div>
  <fieldset className="border-t border-[#E6DDD0] pt-4"><legend className="font-semibold">연구관리 역할 (Research Role)</legend><div className="grid gap-2 sm:grid-cols-2 mt-2">{['PL','PM'].map(r=><label key={r} className={'flex items-center gap-3 rounded-lg border p-3 '+(role===r?'bg-[#F3EBDD] border-[#A6864A]':'border-[#E6DDD0]')}><input type="radio" name={'role-'+record.id} value={r} checked={role===r} onChange={()=>{setRole(r);setGrants(defaults(r))}}/><span><b>{r}</b> · {ROLE_LABELS[r]}</span></label>)}</div><p className="text-xs text-slate-600 mt-2">PI는 기존 최고관리자 계정에만 부여됩니다. (PI is reserved for the existing owner account.)</p></fieldset>
  <fieldset><legend className="font-semibold">기능별 접근 권한 (Feature Access)</legend><div className="grid gap-2 sm:grid-cols-2 mt-2">{FEATURES.map(([k,label])=><label key={k} className={'flex gap-2 items-center rounded-lg border p-3 '+(grants[k]?'bg-[#F3EBDD] border-[#D8CBB5]':'border-[#E6DDD0]')}><input type="checkbox" checked={Boolean(grants[k])} onChange={e=>setGrants(g=>({...g,[k]:e.target.checked}))}/>{label}</label>)}</div></fieldset>
- <div className="flex flex-wrap gap-2"><button disabled={busy||!Object.values(grants).some(Boolean)} className={button} onClick={()=>save('active')}>승인 / 저장 (Approve / Save)</button><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>save('suspended')}>접속 정지 (Suspend)</button><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>save('rejected')}>거절 (Reject)</button></div>{error&&<p role="alert">{error}</p>}</article>
+ <div className="flex flex-wrap gap-2"><button disabled={!enabled||busy||!record.consentedAt||!Object.values(grants).some(Boolean)} className={button} onClick={()=>save('active')}>{record.status==='active'?'권한 변경 저장 (Save Access)':'승인 및 연구실원 등록 (Approve & Register)'}</button><button disabled={!enabled||busy} className="rounded-lg border px-3 py-2" onClick={()=>save('suspended')}>접속 정지 (Suspend)</button><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>save('rejected')}>거절 (Reject)</button></div>{error&&<p role="alert">{error}</p>}</article>
 }
-export function UserManagement(){
- const [records,setRecords]=useState([]);const [error,setError]=useState('');const [loading,setLoading]=useState(true)
- useEffect(()=>onSnapshot(collection(db,'lab_users'),s=>{setRecords(s.docs.map(d=>({...d.data(),id:d.id})));setLoading(false)},()=>{setError('권한 목록을 불러올 수 없습니다. (Cannot load access records.)');setLoading(false)}),[])
- return <section className="space-y-4"><h1 className="text-2xl font-bold text-[#8B6F3D]">사용자 권한관리 (User Management)</h1>{loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:records.length?records.map(r=><UserCard key={r.id} record={r}/>):<p>등록 요청 없음 (No registration requests)</p>}<div className={panel}><b>PI · {ROLE_LABELS.PI}</b><p className="text-sm text-slate-600">최고관리자 · 모든 기능 (Owner · All features)</p></div></section>
+const statusNames={pending:'승인 대기 (Pending)',active:'승인 완료 (Approved)',suspended:'접근 정지 (Suspended)',rejected:'거절 (Rejected)'}
+function useMemberRecords(enabled){
+ const [state,setState]=useState({records:[],loading:true,error:''})
+ useEffect(()=>{setState({records:[],loading:true,error:''});if(!enabled)return
+ return onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache)setState({records:s.docs.map(d=>({...d.data(),id:d.id})),loading:false,error:''})},e=>setState({records:[],loading:false,error:'연구실원 목록 조회 실패 (Member directory unavailable): '+e.message}))
+ },[enabled])
+ return state
+}
+export function UserManagement({enabled}){
+ const {records,loading,error}=useMemberRecords(true)
+ const [filter,setFilter]=useState('pending'),[search,setSearch]=useState('')
+ const matches=records.filter(r=>(filter==='all'||r.status===filter)&&[r.profile?.name,r.profile?.englishName,r.email,r.profile?.affiliation].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+ return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원 승인관리</h1><p className="text-sm text-slate-600">Membership Approval · PI Only</p></div>
+ {!enabled&&<p role="status" className="rounded-lg border border-[#D8CBB5] bg-[#FAF8F3] p-3 text-sm">승인 저장 및 학생 가입에는 Firebase 접근 설정 활성화가 필요합니다. (Activate Firebase access before registration.)</p>}
+ <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(statusNames).map(([k,v])=><button key={k} type="button" onClick={()=>setFilter(k)} className={'rounded-lg border p-3 text-left '+(filter===k?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E6DDD0] bg-white')}><p className="text-xs">{v}</p><p className="text-2xl font-semibold text-[#72582D]">{records.filter(r=>r.status===k).length}</p></button>)}</div>
+ <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} className={field+' flex-1'} placeholder="이름, 이메일, 소속 검색 (Search name, email, affiliation)"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-[#D8CBB5] p-2"><option value="all">전체 (All)</option>{Object.entries(statusNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+ {loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:matches.length?matches.map(r=><UserCard key={r.id} record={r} enabled={enabled}/>):<p className={panel}>해당 신청자가 없습니다. (No matching applications.)</p>}
+ <p className="text-xs text-slate-600">승인하면 동일한 Google UID의 계정이 연구실원 및 프로젝트 참여자 선택 목록에 연결됩니다. (Approval links the Google UID to membership and eligible project assignments.)</p></section>
+}
+export function ApprovedMembers({isAdmin,user,ownRecord,enabled,onManage}){
+ const {records,loading,error}=useMemberRecords(Boolean(isAdmin))
+ const list=isAdmin?records.filter(r=>r.status==='active'):ownRecord?.status==='active'?[ownRecord]:[]
+ return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원</h1><p className="text-sm text-slate-600">Approved Members</p></div>{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</div>
+ {isAdmin&&<div className={panel}><b>김현욱 (Hyun-Wook Kim) · PI</b><p className="text-sm text-slate-600">연구책임자 (Principal Investigator)</p></div>}
+ {!isAdmin&&<p className="text-xs text-slate-600">개인정보 보호를 위해 본인의 등록 정보만 표시됩니다. (Only your own profile is displayed.)</p>}
+ {!enabled&&<p>승인 시스템 활성화 필요 (Access activation required).</p>}
+ {isAdmin&&loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map(r=><article key={r.uid} className={panel}><div className="flex items-start gap-3">{r.profile?.photo?.startsWith('data:image/jpeg;base64,')&&<img className="h-16 w-16 rounded-lg object-cover" src={r.profile.photo} alt="프로필 (Profile)"/>}<div className="min-w-0 break-words"><b>{r.profile?.name} / {r.profile?.englishName}</b><p className="text-sm">{r.role} · {ROLE_LABELS[r.role]}</p><p className="text-sm">{r.profile?.degree}</p></div></div><p className="text-sm break-words">{r.email}</p><p className="text-sm">{r.profile?.affiliation} / {r.profile?.englishAffiliation}</p><p className="text-sm">{r.profile?.researchArea} {r.profile?.englishResearchArea}</p></article>)}</div>}
+ {!loading&&!list.length&&<p className="text-sm text-slate-600">승인된 연구실원이 없습니다. (No approved members.)</p>}</section>
 }

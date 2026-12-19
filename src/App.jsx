@@ -17,7 +17,7 @@ import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
 import { auth, googleProvider, db } from './firebase'
 import { doc, onSnapshot } from 'firebase/firestore'
-import { useAccess, Onboarding, UserManagement, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
+import { useAccess, Onboarding, UserManagement, ApprovedMembers, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
 import {
@@ -54,15 +54,15 @@ export default function App() {
   const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
   const access = useAccess(user, isAdmin)
   const [config, setConfig] = useState({uid:null,enabled:false})
-  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),snap=>setConfig({uid,enabled:snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
+  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
   const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const enabled=Boolean(user && config.uid===user.uid && config.enabled)
-  const approved=enabled && access.loaded && !access.error && access.data?.status==='active'
+  const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
   if(allowed.includes('projects')) allowed.push('planning','outputs')
-  if(isAdmin && enabled) allowed.push('users')
+  if(isAdmin) allowed.push('users')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
   const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
   const navigate=key=>{if(allowed.includes(key))setActiveTab(key)}
@@ -286,14 +286,14 @@ export default function App() {
           </div>
         )}
 
-        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
+        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
-        {effectiveTab==='users' && isAdmin && enabled && <UserManagement/>}
+        {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
-        {allowed.length>0 && <div hidden={!['dashboard','members','individual','performance'].includes(effectiveTab)}>
+        {allowed.length>0 && <div hidden={!['dashboard','individual','performance'].includes(effectiveTab)}>
           <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
         </div>}
-        {['planning','projects','outputs'].includes(effectiveTab) ? (
+        {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
           <ResearchProjects
             key={effectiveTab}
             workflowStage={effectiveTab}

@@ -11,7 +11,7 @@ export default function Header({activeTab,onTabChange,user,isAdmin,authLoading,l
  <span lang="ko" className="block text-[15px] font-bold leading-relaxed tracking-tight text-[#8B6F3D]"><span className="block">식육과학가공기술</span><span className="block">연구실 관리시스템</span></span>
  <span lang="en" className="mt-2 block text-[11px] leading-relaxed text-[#6F675E]"><span className="block">Meat Science &amp; Processing</span><span className="block">Technology Lab.</span><span className="block">Management System</span></span>
  </button></div>
- <nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>allowed.includes(key)).map(menu)}{allowed.includes('users')&&menu(['users','사용자 권한관리 (User Management)',ShieldCheck])}</nav>
+ <nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>allowed.includes(key)).map(menu)}{allowed.includes('users')&&menu(['users','연구실원 승인관리 (Membership Approval)',ShieldCheck])}</nav>
  <details className="border-t border-[#E6DDD0] pt-3" open={legacy.some(([key])=>key===activeTab)||undefined}><summary className="cursor-pointer text-xs font-semibold text-slate-600"><span className="inline-block align-top whitespace-normal"><span lang="ko" className="block">기존 연구 도구</span><span lang="en" className="mt-0.5 block text-xs font-normal leading-snug">Research Tools</span></span></summary><nav className="mt-2 space-y-1">{legacy.filter(([key])=>allowed.includes(key)).map(menu)}</nav></details>
  </div></header>
  <div className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-[#E6DDD0] bg-white px-4 py-3 sm:px-6">
