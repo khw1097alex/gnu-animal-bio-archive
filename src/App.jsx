@@ -6,7 +6,7 @@ import {
   getRedirectResult,
   signOut,
 } from 'firebase/auth'
-import { AlertCircle, Database, X } from 'lucide-react'
+import { AlertCircle, Database, X, FolderTree, ClipboardCheck, CalendarDays, ArrowUpRight } from 'lucide-react'
 import Header from './components/Header'
 import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
 import DashboardMeetings from './components/DashboardMeetings'
@@ -227,7 +227,7 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col lg:pl-64 bg-[#F5F6F8] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-64 bg-[#EEF1F5] text-slate-900">
       <Header
         activeTab={effectiveTab}
         onTabChange={navigate}
@@ -299,11 +299,16 @@ export default function App() {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
-          <div className="mb-1"><p className="text-[11px] font-semibold tracking-[.15em] text-[#8B6F3D]">LABORATORY WORKSPACE</p><h1 className="mt-1 text-3xl font-bold text-slate-900">대시보드</h1><p className="text-sm text-slate-500">Laboratory Overview</p></div>
+          <div className="workspace-hero"><div><p className="workspace-eyebrow">LABORATORY WORKSPACE / OVERVIEW</p><h1 className="text-3xl sm:text-4xl font-bold tracking-tight">연구실 대시보드</h1><p className="mt-2 text-sm text-slate-500">Laboratory Overview · {new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'})}</p></div>{allowed.includes('attendance')&&<button className="workspace-hero-action" onClick={()=>{setAttendanceDate('');navigate('attendance')}}><CalendarDays className="h-5 w-5"/>일일 상황판 <ArrowUpRight className="h-4 w-4"/></button>}</div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
+            {label:'핵심 프로젝트',en:'Core Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.length:'…'):'—',Icon:FolderTree,to:'projects'},
+            {label:'세부 프로젝트',en:'Detailed Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.reduce((n,p)=>n+(p.subprojects||[]).length,0):'…'):'—',Icon:ClipboardCheck,to:'projects'},
+            {label:'수행 중인 핵심 프로젝트',en:'Projects in Execution',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.filter(p=>stageOf(p)==='projects').length:'…'):'—',Icon:CalendarDays,to:'projects'}
+          ].filter(k=>allowed.includes(k.to)).map(({label,en,value,Icon,to})=><button type="button" key={label} className="workspace-kpi" onClick={()=>navigate(to)}><div className="flex justify-between items-center"><span className="workspace-kpi-icon"><Icon className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-400"/></div><p className="mt-3 text-sm font-medium text-slate-600">{label}</p><p className="text-xs text-slate-500">{en}</p><p className="mt-2 text-3xl font-bold tabular-nums text-slate-900">{value}</p></button>)}</div>
           <LabCalendar key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('attendance')}}/>
           <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>
-          {canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
-          {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
+          {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
         {effectiveTab==='attendance' && <><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/><Attendance key={'attendance-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/></>}
         {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
