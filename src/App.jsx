@@ -7,7 +7,7 @@ import {
   getRedirectResult,
   signOut,
 } from 'firebase/auth'
-import { AlertCircle, Database, X, FolderTree, ClipboardCheck, CalendarDays, ArrowUpRight } from 'lucide-react'
+import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import ReportExport,{REPORT_TITLES} from './components/ReportExport'
 import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
@@ -319,14 +319,10 @@ export default function App() {
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
           <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('attendance')}}/>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
-            {label:'핵심 프로젝트',en:'Core Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.length:'…'):'—',Icon:FolderTree,to:'projects'},
-            {label:'세부 프로젝트',en:'Detailed Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.reduce((n,p)=>n+(p.subprojects||[]).length,0):'…'):'—',Icon:ClipboardCheck,to:'projects'},
-            {label:'수행 중인 핵심 프로젝트',en:'Projects in Execution',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.filter(p=>stageOf(p)==='projects').length:'…'):'—',Icon:CalendarDays,to:'projects'}
-          ].filter(k=>allowed.includes(k.to)).map(({label,en,value,Icon,to})=><button type="button" key={label} className="workspace-kpi" onClick={()=>navigate(to)}><div className="flex justify-between items-center"><span className="workspace-kpi-icon"><Icon className="h-5 w-5"/></span><ArrowUpRight className="h-4 w-4 text-slate-400"/></div><p className="mt-3 text-sm font-medium text-slate-600">{label}</p><p className="text-xs text-slate-500">{en}</p><p className="mt-2 text-3xl font-bold tabular-nums text-slate-900">{value}</p></button>)}</div>
+          {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
           <LabCalendar key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('attendance')}}/>
           {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
-          <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>
+
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
@@ -336,8 +332,11 @@ export default function App() {
           <OverallPerformance enabled={enabled} isAdmin={isAdmin} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>
         </div>}
         {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
+          <section className="space-y-4">
+          <WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} current={effectiveTab} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>
           <ResearchProjects
-            key={effectiveTab}
+            key={effectiveTab+'-'+navigationRevision}
+            onStageChange={(stage,projectId)=>{setMeetingRoute({projectId});setActiveTab(stage);window.scrollTo(0,0)}}
             initialMeetingRoute={meetingRoute}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
@@ -359,6 +358,7 @@ export default function App() {
               runAdminAction(() => deleteProject(id))
             }
           />
+          </section>
         ) : effectiveTab === 'archive' ? (
           <ResearchArchive
             items={displayArchive}
