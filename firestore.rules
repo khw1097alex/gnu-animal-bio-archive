@@ -511,7 +511,9 @@ service cloud.firestore {
   }
   function attendanceCanClock(uid,month,day) {
    let p=attendanceRequestPath(uid,month,day);
-   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved');
+   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved'
+      || (get(p).data.kind=='leave' && get(p).data.get('hours',8) is int
+       && get(p).data.get('hours',8) >= 1 && get(p).data.get('hours',8) < 8));
   }
   match /lab_attendance/{uid}/months/{month}/days/{day} {
    allow read: if attendanceRead(uid);
