@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, runTransaction } from 'firebase/firestore'
 import { db, auth } from '../firebase'
 import { isAdminEmail } from '../config/admin'
-export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 현황 (Members)'],['projects','핵심 프로젝트 (Core Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
+export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 현황 (Members)'],['projects','핵심 프로젝트 (Core Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체 관리 · 성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
 export const ROLE_LABELS={PI:'연구책임자 (Principal Investigator)',PL:'연구관리자 (Project Leader)',PM:'연구원 (Project Member)'}
 const defaults=role=>Object.fromEntries(FEATURES.map(([k])=>[k,(role==='PL'?['dashboard','members','projects','individual','archive']:['dashboard','projects','individual','archive']).includes(k)]))
 const field='w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2'
