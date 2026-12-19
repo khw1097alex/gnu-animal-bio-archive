@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Lightbulb, FlaskConical, Award, ArrowRight } from 'lucide-react'
 export const WORKFLOW=[
  ['planning','연구기획','Research Planning',Lightbulb,[['proposal','과제제안서 기획','Proposal Planning'],['resources','관련 자료 수집','Resource Collection']]],
- ['projects','핵심 프로젝트 운영','Core Project Execution',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
- ['outputs','결과 활용','Research Dissemination & Utilization',Award,[['conference','학술대회 발표','Conference Presentation'],['patent','특허','Patent'],['paper','논문','Publication'],['transfer','기술이전','Technology Transfer']]]
+ ['projects','핵심 프로젝트','Core Projects',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
+ ['outputs','프로젝트 종료','Project Closure',Award,[['conference','종료 후 학술대회 발표','Post-project Conference Presentation'],['patent','후속 특허','Follow-up Patent'],['paper','후속 논문','Follow-up Publication'],['transfer','후속 기술이전','Follow-up Technology Transfer']]]
 ]
 export const stageOf=p=>['planning','projects','outputs'].includes(p.workflowStage)?p.workflowStage:'projects'
 const box='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-5'
