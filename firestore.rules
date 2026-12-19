@@ -1,0 +1,693 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+  function admin() { return verified() && request.auth.token.email == 'khw1097@gmail.com'; }
+  function owner(uid) { return verified() && request.auth.uid == uid; }
+  function accessPath() { return /databases/$(database)/documents/lab_users/$(request.auth.uid); }
+  function granted(feature) {
+   return verified() && accessActivated() && exists(accessPath()) && get(accessPath()).data.status == 'active' && get(accessPath()).data.permissions.get(feature, false) == true;
+  }
+  function profileValid(p) {
+   return p.keys().hasAll(['name','englishName','affiliation','englishAffiliation','degree','researchArea','englishResearchArea','researcherNumber','orcid','photo'])
+   && p.keys().hasOnly(['name','englishName','affiliation','englishAffiliation','degree','researchArea','englishResearchArea','researcherNumber','orcid','photo'])
+   && p.name is string && p.name.size() > 0 && p.name.size() <= 200
+   && p.englishName is string && p.englishName.size() > 0 && p.englishName.size() <= 200
+   && p.affiliation is string && p.affiliation.size() > 0 && p.affiliation.size() <= 200
+   && p.englishAffiliation is string && p.englishAffiliation.size() > 0 && p.englishAffiliation.size() <= 200
+   && p.englishResearchArea is string && p.englishResearchArea.size() <= 200
+   && (p.researchArea.size() == 0 || p.englishResearchArea.size() > 0)
+   && p.degree is string && p.degree.size() > 0 && p.degree.size() <= 100
+   && p.researchArea is string && p.researchArea.size() <= 200
+   && p.researcherNumber is string && p.researcherNumber.size() <= 200
+   && p.orcid is string && p.orcid.size() <= 19
+   && p.photo is string && p.photo.size() <= 150000 && p.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+  }
+  function validPermissions(p) {
+   return p.keys().hasOnly(['dashboard','members','projects','individual','performance','archive','ideas','image'])
+   && p.get('dashboard',false) is bool && p.get('members',false) is bool
+   && p.get('projects',false) is bool && p.get('individual',false) is bool
+   && p.get('performance',false) is bool && p.get('archive',false) is bool
+   && p.get('ideas',false) is bool && p.get('image',false) is bool;
+  }
+  match /lab_config/researchPlans {
+   allow get: if admin();
+   allow list, write: if false;
+  }
+  match /lab_config/access {
+   allow get: if verified();
+   allow list, write: if false;
+  }
+  match /lab_users/{uid} {
+   allow get: if owner(uid) || admin();
+   allow list: if admin();
+   allow create: if owner(uid) && accessActivated()
+    && request.auth.token.firebase.sign_in_provider == 'google.com'
+    && request.resource.data.keys().hasOnly(['uid','email','profile','status','role','permissions','consentVersion','consentedAt','createdAt'])
+    && request.resource.data.uid == uid && request.resource.data.email == request.auth.token.email
+    && request.resource.data.status == 'pending' && request.resource.data.role == 'PM' && request.resource.data.permissions == {}
+    && request.resource.data.consentVersion == 1 && request.resource.data.consentedAt == request.time
+    && request.resource.data.createdAt == request.time && profileValid(request.resource.data.profile);
+   allow update: if admin()
+    && (request.resource.data.status != 'active' || (accessActivated()
+      && resource.data.get('consentVersion',0) == 1
+      && resource.data.get('consentedAt',null) is timestamp))
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt'])
+    && request.resource.data.status in ['pending','active','suspended','rejected']
+    && request.resource.data.role == 'PM'
+    && validPermissions(request.resource.data.permissions)
+    && request.resource.data.reviewedAt == request.time;
+   allow delete: if admin() && accessActivated() && uid != request.auth.uid
+    && resource.data.get('email','') != 'khw1097@gmail.com' && resource.data.get('role','') != 'PI';
+  }
+  function validPlannedOutput(o) {
+   return o is map
+    && o.keys().hasAll(['id','type','title','targetDate','status','actualDate','identifier','evidence','contributors','notes'])
+    && o.keys().hasOnly(['id','type','title','targetDate','status','actualDate','identifier','evidence','contributors','notes'])
+    && o.id is string && o.id.size() == 36
+    && o.type in ['sci','paper','international','domestic','patentApplication','patentGrant','transfer','report','prototype','training','other']
+    && o.title is string && o.title.size() > 0 && o.title.size() <= 500
+    && o.targetDate is string && o.targetDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+    && o.status == 'planned' && o.actualDate == '' && o.identifier == '' && o.evidence == ''
+    && o.contributors == [] && o.notes == '';
+  }
+  function validInitialOutputs(items) {
+   return items is list && items.size() >= 1 && items.size() <= 10
+    && (items.size() <= 0 || validPlannedOutput(items[0]))
+    && (items.size() <= 1 || validPlannedOutput(items[1]))
+    && (items.size() <= 2 || validPlannedOutput(items[2]))
+    && (items.size() <= 3 || validPlannedOutput(items[3]))
+    && (items.size() <= 4 || validPlannedOutput(items[4]))
+    && (items.size() <= 5 || validPlannedOutput(items[5]))
+    && (items.size() <= 6 || validPlannedOutput(items[6]))
+    && (items.size() <= 7 || validPlannedOutput(items[7]))
+    && (items.size() <= 8 || validPlannedOutput(items[8]))
+    && (items.size() <= 9 || validPlannedOutput(items[9]));
+  }
+  function canAppendSubproject() {
+   let old = resource.data.get('subprojects', []);
+   let next = request.resource.data.subprojects;
+   let added = next[old.size()];
+   return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subprojects'])
+    && next is list && next.size() == old.size() + 1
+    && next == old.concat([added])
+    && added is map
+    && added.keys().hasAll(['id','title','englishTitle','status','startDate','dueDate','objective','design','participantIds','results','outputs'])
+    && added.keys().hasOnly(['id','title','englishTitle','status','startDate','dueDate','objective','design','participantIds','results','outputs'])
+    && added.id is string && added.id.size() == 36
+    && added.title is string && added.title.size() > 0 && added.title.size() <= 500
+    && added.englishTitle is string && added.englishTitle.size() <= 500
+    && added.status in ['planned','active','analysis','done']
+    && added.startDate is string && added.startDate.size() <= 10
+    && added.dueDate is string && added.dueDate.size() <= 10
+    && added.objective is string && added.objective.size() <= 20000
+    && added.design is string && added.design.size() <= 50000
+    && added.participantIds is list && added.participantIds.size() >= 1 && added.participantIds.size() <= 100
+    && added.results == [] && validInitialOutputs(added.outputs);
+  }
+  match /research_projects/{id} {
+   allow read: if admin() || granted('projects');
+   allow create, delete: if admin();
+   allow update: if admin() || (granted('projects')
+    && resource.data.pl.get('uid','') == request.auth.uid
+    && resource.data.pl.email == request.auth.token.email
+    && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords'])
+     || (resource.data.pl.get('uid','') == request.auth.uid
+      && get(/databases/$(database)/documents/lab_config/access).data.version == 1
+      && canAppendSubproject())));
+  }
+  // Separate meeting records: never grant PM writes to the parent project.
+  function accessActivated() {
+   return exists(/databases/$(database)/documents/lab_config/access)
+    && get(/databases/$(database)/documents/lab_config/access).data.version == 1;
+  }
+  function meetingParent(projectId) {
+   return get(/databases/$(database)/documents/research_projects/$(projectId)).data;
+  }
+  function isMeetingManager(p) {
+   return admin() || (accessActivated() && granted('projects')
+    && p.get('pl',{}).get('uid','') == request.auth.uid
+    && p.get('pl',{}).get('email','') == request.auth.token.email);
+  }
+  function isParentMember(p) {
+   let members = p.get('members',[]);
+   return members is list && (false
+     || (members.size() > 0 && members[0].get('uid','') == request.auth.uid && members[0].get('email','') == request.auth.token.email)
+     || (members.size() > 1 && members[1].get('uid','') == request.auth.uid && members[1].get('email','') == request.auth.token.email)
+     || (members.size() > 2 && members[2].get('uid','') == request.auth.uid && members[2].get('email','') == request.auth.token.email)
+     || (members.size() > 3 && members[3].get('uid','') == request.auth.uid && members[3].get('email','') == request.auth.token.email)
+     || (members.size() > 4 && members[4].get('uid','') == request.auth.uid && members[4].get('email','') == request.auth.token.email)
+     || (members.size() > 5 && members[5].get('uid','') == request.auth.uid && members[5].get('email','') == request.auth.token.email)
+     || (members.size() > 6 && members[6].get('uid','') == request.auth.uid && members[6].get('email','') == request.auth.token.email)
+     || (members.size() > 7 && members[7].get('uid','') == request.auth.uid && members[7].get('email','') == request.auth.token.email)
+     || (members.size() > 8 && members[8].get('uid','') == request.auth.uid && members[8].get('email','') == request.auth.token.email)
+     || (members.size() > 9 && members[9].get('uid','') == request.auth.uid && members[9].get('email','') == request.auth.token.email)
+     || (members.size() > 10 && members[10].get('uid','') == request.auth.uid && members[10].get('email','') == request.auth.token.email)
+     || (members.size() > 11 && members[11].get('uid','') == request.auth.uid && members[11].get('email','') == request.auth.token.email)
+     || (members.size() > 12 && members[12].get('uid','') == request.auth.uid && members[12].get('email','') == request.auth.token.email)
+     || (members.size() > 13 && members[13].get('uid','') == request.auth.uid && members[13].get('email','') == request.auth.token.email)
+     || (members.size() > 14 && members[14].get('uid','') == request.auth.uid && members[14].get('email','') == request.auth.token.email)
+     || (members.size() > 15 && members[15].get('uid','') == request.auth.uid && members[15].get('email','') == request.auth.token.email)
+     || (members.size() > 16 && members[16].get('uid','') == request.auth.uid && members[16].get('email','') == request.auth.token.email)
+     || (members.size() > 17 && members[17].get('uid','') == request.auth.uid && members[17].get('email','') == request.auth.token.email)
+     || (members.size() > 18 && members[18].get('uid','') == request.auth.uid && members[18].get('email','') == request.auth.token.email)
+     || (members.size() > 19 && members[19].get('uid','') == request.auth.uid && members[19].get('email','') == request.auth.token.email)
+     || (members.size() > 20 && members[20].get('uid','') == request.auth.uid && members[20].get('email','') == request.auth.token.email)
+     || (members.size() > 21 && members[21].get('uid','') == request.auth.uid && members[21].get('email','') == request.auth.token.email)
+     || (members.size() > 22 && members[22].get('uid','') == request.auth.uid && members[22].get('email','') == request.auth.token.email)
+     || (members.size() > 23 && members[23].get('uid','') == request.auth.uid && members[23].get('email','') == request.auth.token.email)
+     || (members.size() > 24 && members[24].get('uid','') == request.auth.uid && members[24].get('email','') == request.auth.token.email)
+     || (members.size() > 25 && members[25].get('uid','') == request.auth.uid && members[25].get('email','') == request.auth.token.email)
+     || (members.size() > 26 && members[26].get('uid','') == request.auth.uid && members[26].get('email','') == request.auth.token.email)
+     || (members.size() > 27 && members[27].get('uid','') == request.auth.uid && members[27].get('email','') == request.auth.token.email)
+     || (members.size() > 28 && members[28].get('uid','') == request.auth.uid && members[28].get('email','') == request.auth.token.email)
+     || (members.size() > 29 && members[29].get('uid','') == request.auth.uid && members[29].get('email','') == request.auth.token.email)
+     || (members.size() > 30 && members[30].get('uid','') == request.auth.uid && members[30].get('email','') == request.auth.token.email)
+     || (members.size() > 31 && members[31].get('uid','') == request.auth.uid && members[31].get('email','') == request.auth.token.email)
+     || (members.size() > 32 && members[32].get('uid','') == request.auth.uid && members[32].get('email','') == request.auth.token.email)
+     || (members.size() > 33 && members[33].get('uid','') == request.auth.uid && members[33].get('email','') == request.auth.token.email)
+     || (members.size() > 34 && members[34].get('uid','') == request.auth.uid && members[34].get('email','') == request.auth.token.email)
+     || (members.size() > 35 && members[35].get('uid','') == request.auth.uid && members[35].get('email','') == request.auth.token.email)
+     || (members.size() > 36 && members[36].get('uid','') == request.auth.uid && members[36].get('email','') == request.auth.token.email)
+     || (members.size() > 37 && members[37].get('uid','') == request.auth.uid && members[37].get('email','') == request.auth.token.email)
+     || (members.size() > 38 && members[38].get('uid','') == request.auth.uid && members[38].get('email','') == request.auth.token.email)
+     || (members.size() > 39 && members[39].get('uid','') == request.auth.uid && members[39].get('email','') == request.auth.token.email)
+     || (members.size() > 40 && members[40].get('uid','') == request.auth.uid && members[40].get('email','') == request.auth.token.email)
+     || (members.size() > 41 && members[41].get('uid','') == request.auth.uid && members[41].get('email','') == request.auth.token.email)
+     || (members.size() > 42 && members[42].get('uid','') == request.auth.uid && members[42].get('email','') == request.auth.token.email)
+     || (members.size() > 43 && members[43].get('uid','') == request.auth.uid && members[43].get('email','') == request.auth.token.email)
+     || (members.size() > 44 && members[44].get('uid','') == request.auth.uid && members[44].get('email','') == request.auth.token.email)
+     || (members.size() > 45 && members[45].get('uid','') == request.auth.uid && members[45].get('email','') == request.auth.token.email)
+     || (members.size() > 46 && members[46].get('uid','') == request.auth.uid && members[46].get('email','') == request.auth.token.email)
+     || (members.size() > 47 && members[47].get('uid','') == request.auth.uid && members[47].get('email','') == request.auth.token.email)
+     || (members.size() > 48 && members[48].get('uid','') == request.auth.uid && members[48].get('email','') == request.auth.token.email)
+     || (members.size() > 49 && members[49].get('uid','') == request.auth.uid && members[49].get('email','') == request.auth.token.email));
+  }
+  function meetingSub(p, index) {
+   return p.subprojects[index];
+  }
+  function validMeetingScope(p, subId, index) {
+   return index is int && index >= 0
+    && p.get('subprojects',[]).size() > index
+    && meetingSub(p,index).id == subId
+    && accessActivated()
+    && (isMeetingManager(p) || (granted('projects')
+      && isParentMember(p)
+      && request.auth.uid in meetingSub(p,index).get('participantIds',[])));
+  }
+  function validText(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+  function optionalText(v, max) { return v is string && v.size() <= max; }
+  function validDate(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+  function validNewIssue(t, id, participants) {
+   return t is map
+    && t.keys().hasAll(['id','title','problem','action','ownerUid','dueDate','priority','status','done','updates'])
+    && t.keys().hasOnly(['id','title','problem','action','ownerUid','dueDate','priority','status','done','updates'])
+    && t.id == id && validText(id, 36)
+    && validText(t.title, 500) && validText(t.problem, 20000) && validText(t.action, 20000)
+    && t.ownerUid is string && t.ownerUid in participants
+    && validDate(t.dueDate) && t.priority in ['high','normal','low']
+    && t.status == 'open' && t.done == false && t.updates == [];
+  }
+  function validNewIssues(ids, tasks, participants) {
+   return ids is list && ids.size() <= 10 && ids.toSet().size() == ids.size()
+    && tasks is map && tasks.keys().hasAll(ids) && tasks.keys().hasOnly(ids)
+    && (ids.size() <= 0 || validNewIssue(tasks[ids[0]], ids[0], participants))
+    && (ids.size() <= 1 || validNewIssue(tasks[ids[1]], ids[1], participants))
+    && (ids.size() <= 2 || validNewIssue(tasks[ids[2]], ids[2], participants))
+    && (ids.size() <= 3 || validNewIssue(tasks[ids[3]], ids[3], participants))
+    && (ids.size() <= 4 || validNewIssue(tasks[ids[4]], ids[4], participants))
+    && (ids.size() <= 5 || validNewIssue(tasks[ids[5]], ids[5], participants))
+    && (ids.size() <= 6 || validNewIssue(tasks[ids[6]], ids[6], participants))
+    && (ids.size() <= 7 || validNewIssue(tasks[ids[7]], ids[7], participants))
+    && (ids.size() <= 8 || validNewIssue(tasks[ids[8]], ids[8], participants))
+    && (ids.size() <= 9 || validNewIssue(tasks[ids[9]], ids[9], participants));
+  }
+  // Attendees may be any member of the parent project; issue assignees remain subproject participants.
+  function parentAttendeeIds(p) {
+   let members = p.get('members',[]);
+   let pi = p.get('pi',{});
+   let pl = p.get('pl',{});
+   return [
+    (pi is map && pi.get('uid','') != '' ? pi.uid : 'pi:khw1097@gmail.com'),
+    (pl is map ? pl.get('uid','') : ''),
+    (members.size() > 0 && members[0] is map ? members[0].get('uid','') : ''),
+    (members.size() > 1 && members[1] is map ? members[1].get('uid','') : ''),
+    (members.size() > 2 && members[2] is map ? members[2].get('uid','') : ''),
+    (members.size() > 3 && members[3] is map ? members[3].get('uid','') : ''),
+    (members.size() > 4 && members[4] is map ? members[4].get('uid','') : ''),
+    (members.size() > 5 && members[5] is map ? members[5].get('uid','') : ''),
+    (members.size() > 6 && members[6] is map ? members[6].get('uid','') : ''),
+    (members.size() > 7 && members[7] is map ? members[7].get('uid','') : ''),
+    (members.size() > 8 && members[8] is map ? members[8].get('uid','') : ''),
+    (members.size() > 9 && members[9] is map ? members[9].get('uid','') : ''),
+    (members.size() > 10 && members[10] is map ? members[10].get('uid','') : ''),
+    (members.size() > 11 && members[11] is map ? members[11].get('uid','') : ''),
+    (members.size() > 12 && members[12] is map ? members[12].get('uid','') : ''),
+    (members.size() > 13 && members[13] is map ? members[13].get('uid','') : ''),
+    (members.size() > 14 && members[14] is map ? members[14].get('uid','') : ''),
+    (members.size() > 15 && members[15] is map ? members[15].get('uid','') : ''),
+    (members.size() > 16 && members[16] is map ? members[16].get('uid','') : ''),
+    (members.size() > 17 && members[17] is map ? members[17].get('uid','') : ''),
+    (members.size() > 18 && members[18] is map ? members[18].get('uid','') : ''),
+    (members.size() > 19 && members[19] is map ? members[19].get('uid','') : ''),
+    (members.size() > 20 && members[20] is map ? members[20].get('uid','') : ''),
+    (members.size() > 21 && members[21] is map ? members[21].get('uid','') : ''),
+    (members.size() > 22 && members[22] is map ? members[22].get('uid','') : ''),
+    (members.size() > 23 && members[23] is map ? members[23].get('uid','') : ''),
+    (members.size() > 24 && members[24] is map ? members[24].get('uid','') : ''),
+    (members.size() > 25 && members[25] is map ? members[25].get('uid','') : ''),
+    (members.size() > 26 && members[26] is map ? members[26].get('uid','') : ''),
+    (members.size() > 27 && members[27] is map ? members[27].get('uid','') : ''),
+    (members.size() > 28 && members[28] is map ? members[28].get('uid','') : ''),
+    (members.size() > 29 && members[29] is map ? members[29].get('uid','') : ''),
+    (members.size() > 30 && members[30] is map ? members[30].get('uid','') : ''),
+    (members.size() > 31 && members[31] is map ? members[31].get('uid','') : ''),
+    (members.size() > 32 && members[32] is map ? members[32].get('uid','') : ''),
+    (members.size() > 33 && members[33] is map ? members[33].get('uid','') : ''),
+    (members.size() > 34 && members[34] is map ? members[34].get('uid','') : ''),
+    (members.size() > 35 && members[35] is map ? members[35].get('uid','') : ''),
+    (members.size() > 36 && members[36] is map ? members[36].get('uid','') : ''),
+    (members.size() > 37 && members[37] is map ? members[37].get('uid','') : ''),
+    (members.size() > 38 && members[38] is map ? members[38].get('uid','') : ''),
+    (members.size() > 39 && members[39] is map ? members[39].get('uid','') : ''),
+    (members.size() > 40 && members[40] is map ? members[40].get('uid','') : ''),
+    (members.size() > 41 && members[41] is map ? members[41].get('uid','') : ''),
+    (members.size() > 42 && members[42] is map ? members[42].get('uid','') : ''),
+    (members.size() > 43 && members[43] is map ? members[43].get('uid','') : ''),
+    (members.size() > 44 && members[44] is map ? members[44].get('uid','') : ''),
+    (members.size() > 45 && members[45] is map ? members[45].get('uid','') : ''),
+    (members.size() > 46 && members[46] is map ? members[46].get('uid','') : ''),
+    (members.size() > 47 && members[47] is map ? members[47].get('uid','') : ''),
+    (members.size() > 48 && members[48] is map ? members[48].get('uid','') : ''),
+    (members.size() > 49 && members[49] is map ? members[49].get('uid','') : '')
+   ];
+  }
+  function validNewMeeting(m, participants, attendeePool) {
+   return m.keys().hasAll(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
+    && m.keys().hasOnly(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
+    && validText(m.title,300) && validDate(m.date)
+    && validText(m.notes,30000) && optionalText(m.decisions,30000)
+    && m.attendeeIds is list && m.attendeeIds.size() <= 100
+    && m.attendeeIds.hasOnly(attendeePool) && !('' in m.attendeeIds)
+    && m.attendeeIds.toSet().size() == m.attendeeIds.size()
+    && m.createdBy == request.auth.uid && m.createdAt == request.time && m.lastTaskId == ''
+    && validNewIssues(m.taskIds,m.tasks,participants);
+  }
+  function validIssueUpdate(old, next, manager) {
+   let history = old.updates;
+   let updated = next.updates;
+   let entry = updated[history.size()];
+   return next.diff(old).affectedKeys().hasOnly(['status','done','updates'])
+    && (manager || (old.ownerUid == request.auth.uid && old.status != 'closed' && next.status != 'closed'))
+    && next.status in ['open','working','review','closed']
+    && (next.status != 'closed' || (manager && old.status == 'review'))
+    && next.done == (next.status == 'closed')
+    && updated is list && updated.size() == history.size()+1 && updated.size() <= 500
+    && updated == history.concat([entry])
+    && entry is map && entry.keys().hasAll(['id','date','from','to','note','url','authorUid'])
+    && entry.keys().hasOnly(['id','date','from','to','note','url','authorUid'])
+    && validText(entry.id,36) && validDate(entry.date)
+    && entry.from == old.status && entry.to == next.status
+    && validText(entry.note,20000) && optionalText(entry.url,2000)
+    && (entry.url == '' || entry.url.matches('https?://.+'))
+    && entry.authorUid == request.auth.uid;
+  }
+  function validMeetingUpdate(p, subId) {
+   let old = resource.data;
+   let next = request.resource.data;
+   let taskId = next.lastTaskId;
+   return validMeetingScope(p,subId,next.subIndex)
+    && next.diff(old).affectedKeys().hasOnly(['tasks','lastTaskId','subIndex'])
+    && taskId is string && taskId in old.taskIds
+    && next.tasks is map && next.tasks.diff(old.tasks).affectedKeys().hasOnly([taskId])
+    && validIssueUpdate(old.tasks[taskId],next.tasks[taskId],isMeetingManager(p));
+  }
+  match /research_projects/{projectId}/meeting_records/{subId}/meetings/{meetingId} {
+   // Read scope matches existing research project visibility.
+   allow read: if admin() || (accessActivated() && granted('projects'));
+   allow create: if verified()
+    && validMeetingScope(meetingParent(projectId),subId,request.resource.data.subIndex)
+    && validNewMeeting(request.resource.data,meetingSub(meetingParent(projectId),request.resource.data.subIndex).get('participantIds',[]),parentAttendeeIds(meetingParent(projectId)));
+   allow update: if verified() && validMeetingUpdate(meetingParent(projectId),subId);
+   allow delete: if false;
+  }
+  match /research_archive/{id} {
+   allow read: if admin() || granted('archive');
+   allow write: if admin();
+  }
+  match /content_ideas/{id} {
+   allow read: if admin() || granted('ideas');
+   allow write: if admin();
+  }
+  // Individual performance: owner can submit, PI alone can approve and finalize.
+  function performanceAccess(uid) {
+   return accessActivated() && (admin() || (owner(uid) && granted('individual')));
+  }
+  function performanceUnlocked(uid, period) {
+   return !exists(/databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/summary/evaluation);
+  }
+  function validPerformanceMonth(period, month) {
+   return period.matches('20[0-9]{2}-H[12]') && month is string
+    && ((period == month.split('-')[0] + '-H1' && month.matches('20[0-9]{2}-0[1-6]'))
+     || (period == month.split('-')[0] + '-H2' && month.matches('20[0-9]{2}-(0[7-9]|1[0-2])')));
+  }
+  function performanceText(x, max) { return x is string && x.size() <= max; }
+  function performanceRequired(x, max) { return performanceText(x,max) && x.size() > 0; }
+  function performanceCount(x) { return x is int && x >= 0 && x <= 100000; }
+  function performanceScore(x) { return x is number && x >= 0 && x <= 100000; }
+  function performanceRating(x) { return x is int && x >= 1 && x <= 5; }
+  function piEditableFields() { return ['category','title','target','unit','actual','summary','evidence','reason','linkedKey','feedback','status']; }
+  function piGoalPath(uid,period,goalId) {
+   return /databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/goals/$(goalId);
+  }
+  function piEditPath(uid,period,goalId,count) {
+   return /databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/goals/$(goalId)/pi_edits/$(string(count));
+  }
+  function validPIBefore(before,old) {
+   return before is map && before.keys().hasAll(piEditableFields()) && before.keys().hasOnly(piEditableFields())
+    && before.category == old.category && before.title == old.title && before.target == old.target
+    && before.unit == old.unit && before.actual == old.actual && before.summary == old.summary
+    && before.evidence == old.evidence && before.reason == old.reason && before.linkedKey == old.linkedKey
+    && before.feedback == old.feedback && before.status == old.status;
+  }
+  function validPIEdit(uid,period,goalId,old,next) {
+   let count = old.get('piEditCount',0)+1;
+   let p = piEditPath(uid,period,goalId,count);
+   return next.diff(old).affectedKeys().hasOnly(piEditableFields().concat(['piEditCount','piEditedAt','piEditReason']))
+    && next.category in ['thesis','project','publication','academic','ip','skills','service']
+    && performanceRequired(next.title,500) && performanceCount(next.target) && next.target > 0
+    && performanceRequired(next.unit,50) && performanceCount(next.actual)
+    && performanceText(next.summary,20000) && performanceText(next.evidence,4000)
+    && performanceText(next.reason,10000) && performanceText(next.linkedKey,1000) && performanceText(next.feedback,10000)
+    && next.status == (old.status == 'approved' ? 'submitted' : old.status)
+    && ((next.status != 'submitted' && next.actual == 0) || (next.summary.size() > 0
+      && (next.actual == 0 || next.evidence.size() > 0 || next.linkedKey.size() > 0)
+      && (next.actual >= next.target || next.reason.size() > 0)))
+    && next.piEditCount == count && next.piEditedAt == request.time && performanceRequired(next.piEditReason,1000)
+    && !exists(p) && existsAfter(p)
+    && validPIBefore(getAfter(p).data.before,old)
+    && getAfter(p).data.reason == next.piEditReason && getAfter(p).data.editedAt == request.time;
+  }
+  function validPIEditHistory(uid,period,goalId,editId,entry) {
+   let p = piGoalPath(uid,period,goalId);
+   let old = get(p).data;
+   let next = getAfter(p).data;
+   return exists(p) && entry.keys().hasAll(['before','reason','editedAt'])
+    && entry.keys().hasOnly(['before','reason','editedAt'])
+    && validPIBefore(entry.before,old) && performanceRequired(entry.reason,1000)
+    && entry.editedAt == request.time
+    && next.piEditCount == old.get('piEditCount',0)+1 && editId == string(next.piEditCount)
+    && next.piEditedAt == request.time && next.piEditReason == entry.reason;
+  }
+  match /lab_performance/{uid}/periods/{period}/goals/{goalId} {
+   allow read: if performanceAccess(uid);
+   allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && request.resource.data.keys().hasOnly(['category','title','target','unit','status','actual','summary','evidence','reason','linkedKey','feedback','createdBy','createdAt'])
+    && period.matches('20[0-9]{2}-H[12]')
+    && request.resource.data.category in ['thesis','project','publication','academic','ip','skills','service']
+    && performanceRequired(request.resource.data.title,500)
+    && performanceCount(request.resource.data.target) && request.resource.data.target > 0
+    && performanceRequired(request.resource.data.unit,50)
+    && request.resource.data.status == 'planned' && request.resource.data.actual == 0
+    && request.resource.data.summary == '' && request.resource.data.evidence == ''
+    && request.resource.data.reason == '' && request.resource.data.linkedKey == '' && request.resource.data.feedback == ''
+    && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+   allow update: if performanceAccess(uid) && performanceUnlocked(uid,period) && (
+    (owner(uid) && granted('individual') && resource.data.status in ['planned','revision']
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['actual','summary','evidence','reason','linkedKey','status','submittedAt'])
+     && request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time
+     && performanceCount(request.resource.data.actual)
+     && performanceRequired(request.resource.data.summary,20000)
+     && performanceText(request.resource.data.evidence,4000)
+     && performanceText(request.resource.data.linkedKey,1000)
+     && performanceText(request.resource.data.reason,10000)
+     && (request.resource.data.actual == 0 || request.resource.data.evidence.size() > 0 || request.resource.data.linkedKey.size() > 0)
+     && (request.resource.data.actual >= resource.data.target || request.resource.data.reason.size() > 0))
+    || (admin() && resource.data.status == 'submitted'
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedAt'])
+     && request.resource.data.status in ['approved','revision'] && request.resource.data.reviewedAt == request.time
+     && performanceText(request.resource.data.feedback,10000)
+     && (request.resource.data.status != 'revision' || request.resource.data.feedback.size() > 0))
+    || (admin() && validPIEdit(uid,period,goalId,resource.data,request.resource.data)));
+   allow delete: if false;
+   match /pi_edits/{editId} {
+    allow read: if performanceAccess(uid);
+    allow create: if admin() && performanceAccess(uid) && performanceUnlocked(uid,period)
+     && validPIEditHistory(uid,period,goalId,editId,request.resource.data);
+    allow update, delete: if false;
+   }
+  }
+  function reviewFields() {
+   return ['month','meetingDate','feedback','improvement','nextGoals','participation','contribution','safety','reviewedAt'];
+  }
+  function validPIReview(d) {
+   return performanceRequired(d.feedback,10000) && performanceRequired(d.improvement,10000)
+    && performanceRequired(d.nextGoals,10000) && validDate(d.meetingDate)
+    && performanceRating(d.participation) && performanceRating(d.contribution) && performanceRating(d.safety)
+    && d.reviewedAt == request.time;
+  }
+  function validSelfReview(d) { return performanceRequired(d.selfAssessment,10000) && d.selfUpdatedAt == request.time; }
+  match /lab_performance/{uid}/periods/{period}/reviews/{month} {
+   allow read: if performanceAccess(uid);
+   allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && validPerformanceMonth(period,month) && request.resource.data.month == month
+    && ((admin() && request.resource.data.keys().hasOnly(reviewFields()) && validPIReview(request.resource.data))
+    || (owner(uid) && granted('individual') && request.resource.data.keys().hasOnly(['month','selfAssessment','selfUpdatedAt']) && validSelfReview(request.resource.data)));
+   allow update: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && validPerformanceMonth(period,month) && request.resource.data.month == month
+    && ((admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(reviewFields()) && validPIReview(request.resource.data))
+    || (owner(uid) && granted('individual') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['selfAssessment','selfUpdatedAt']) && validSelfReview(request.resource.data)));
+   allow delete: if false;
+  }
+  match /lab_performance/{uid}/periods/{period}/summary/{summaryId} {
+   allow read: if performanceAccess(uid);
+   allow create: if admin() && accessActivated() && summaryId == 'evaluation'
+    && period.matches('20[0-9]{2}-H[12]')
+    && request.resource.data.keys().hasOnly(['goalCount','approvedCount','achievement','reviewCount','linkedKeys','publicationPoints','patentPoints','otherPoints','feedback','stipendDecision','excellent','finalizedAt'])
+    && performanceCount(request.resource.data.goalCount) && request.resource.data.goalCount > 0
+    && performanceCount(request.resource.data.approvedCount) && request.resource.data.approvedCount <= request.resource.data.goalCount
+    && performanceCount(request.resource.data.achievement) && request.resource.data.achievement <= 100
+    && request.resource.data.reviewCount is int && request.resource.data.reviewCount >= 1 && request.resource.data.reviewCount <= 6
+    && request.resource.data.linkedKeys is list && request.resource.data.linkedKeys.size() <= 1000
+    && request.resource.data.linkedKeys.toSet().size() == request.resource.data.linkedKeys.size()
+    && performanceScore(request.resource.data.publicationPoints) && performanceScore(request.resource.data.patentPoints) && performanceScore(request.resource.data.otherPoints)
+    && performanceRequired(request.resource.data.feedback,10000) && performanceRequired(request.resource.data.stipendDecision,10000)
+    && request.resource.data.excellent is bool && request.resource.data.finalizedAt == request.time;
+   allow update, delete: if false;
+  }
+  // Attendance: membership-based, own records only, PI reviews requests.
+  function attendanceMember(uid) {
+   return owner(uid) && accessActivated() && exists(accessPath()) && get(accessPath()).data.status=='active';
+  }
+  function attendanceRead(uid) { return admin() || attendanceMember(uid); }
+  function attendanceDay(month,day) {
+   return month.matches('20[0-9]{2}-(0[1-9]|1[0-2])')
+    && day.matches(month+'-(0[1-9]|[12][0-9]|3[01])');
+  }
+  function attendanceKST(t) { return t + duration.value(9,'h'); }
+  function attendanceSameDay(t,day) {
+   let k=attendanceKST(t);
+   let p=day.split('-');
+   return k.year()==int(p[0]) && k.month()==int(p[1]) && k.day()==int(p[2]);
+  }
+  function attendanceWorkType(v) { return v in ['lab','experiment','remote','travel','class']; }
+  function attendanceDayPath(uid,month,day) {
+   return /databases/$(database)/documents/lab_attendance/$(uid)/months/$(month)/days/$(day);
+  }
+  function attendanceRequestPath(uid,month,day) {
+   return /databases/$(database)/documents/lab_attendance/$(uid)/months/$(month)/requests/$(day);
+  }
+  function attendanceCanClock(uid,month,day) {
+   let p=attendanceRequestPath(uid,month,day);
+   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved');
+  }
+  match /lab_attendance/{uid}/months/{month}/days/{day} {
+   allow read: if attendanceRead(uid);
+   allow create: if attendanceMember(uid) && attendanceDay(month,day)
+    && attendanceSameDay(request.time,day) && attendanceCanClock(uid,month,day)
+    && request.resource.data.keys().hasAll(['date','workType','note','checkIn','checkOut'])
+    && request.resource.data.keys().hasOnly(['date','workType','note','checkIn','checkOut'])
+    && request.resource.data.date==day && attendanceWorkType(request.resource.data.workType)
+    && optionalText(request.resource.data.note,1000)
+    && (request.resource.data.workType=='lab' || request.resource.data.note.size()>0)
+    && request.resource.data.checkIn==request.time && request.resource.data.checkOut==null;
+   allow update: if attendanceMember(uid) && attendanceDay(month,day)
+    && attendanceSameDay(request.time,day) && attendanceCanClock(uid,month,day)
+    && resource.data.checkIn is timestamp && resource.data.checkOut==null
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkOut'])
+    && request.resource.data.checkOut==request.time && request.time>=resource.data.checkIn;
+   allow delete: if false;
+  }
+  function validAttendanceRequest(d,day) {
+   return d.keys().hasAll(['date','kind','reason','status','leaveType','workType','correctedIn','correctedOut','createdAt','reviewNote'])
+    && d.keys().hasOnly(['date','kind','reason','status','leaveType','workType','correctedIn','correctedOut','createdAt','reviewNote'])
+    && d.date==day && validText(d.reason,1000) && d.status=='pending' && d.createdAt==request.time && d.reviewNote==''
+    && ((d.kind=='leave' && d.leaveType in ['vacation','sick','travel','other'] && d.workType=='' && d.correctedIn==null && d.correctedOut==null)
+      || (d.kind=='correction' && d.leaveType=='' && attendanceWorkType(d.workType)
+       && d.correctedIn is timestamp && d.correctedOut is timestamp
+       && attendanceSameDay(d.correctedIn,day) && attendanceSameDay(d.correctedOut,day)
+       && d.correctedIn<d.correctedOut && d.correctedOut<=request.time));
+  }
+  match /lab_attendance/{uid}/months/{month}/requests/{day} {
+   allow read: if attendanceRead(uid);
+   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && validAttendanceRequest(request.resource.data,day);
+   allow update: if admin() && accessActivated() && resource.data.status=='pending'
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt'])
+    && request.resource.data.status in ['approved','rejected']
+    && validText(request.resource.data.reviewNote,1000) && request.resource.data.reviewedAt==request.time
+    && (request.resource.data.status!='approved' || resource.data.kind!='leave' || !exists(attendanceDayPath(uid,month,day)));
+   allow delete: if false;
+  }
+  function attendancePolicyPath() { return /databases/$(database)/documents/lab_config/attendancePolicy; }
+  function attendanceValidTime(v) { return v is string && v.matches('([01][0-9]|2[0-3]):[0-5][0-9]'); }
+  function attendanceMinutes(v) { let a=v.split(':'); return int(a[0])*60+int(a[1]); }
+  function validAttendancePolicy(d) {
+   return d.keys().hasAll(['start','end','weekdays','holidays','updatedAt'])
+    && d.keys().hasOnly(['start','end','weekdays','holidays','updatedAt'])
+    && attendanceValidTime(d.start) && attendanceValidTime(d.end)
+    && attendanceMinutes(d.start)<attendanceMinutes(d.end)
+    && d.weekdays is list && d.weekdays.size()>0 && d.weekdays.size()<=7
+    && d.weekdays.hasOnly([0,1,2,3,4,5,6]) && d.weekdays.toSet().size()==d.weekdays.size()
+    && d.holidays is list && d.holidays.size()<=366 && d.holidays.toSet().size()==d.holidays.size()
+    && d.updatedAt==request.time;
+  }
+  match /lab_config/attendancePolicy {
+   allow get: if admin() || (verified() && attendanceMember(request.auth.uid));
+   allow create, update: if admin() && accessActivated() && validAttendancePolicy(request.resource.data);
+   allow list, delete: if false;
+  }
+  function attendanceDecisionPath(uid,month,day) {
+   return /databases/$(database)/documents/lab_attendance/$(uid)/months/$(month)/decisions/$(day);
+  }
+  function attendanceAbsenceEligible(day) {
+   let p=get(attendancePolicyPath()).data;
+   let dayStart=timestamp.date(int(day.split('-')[0]),int(day.split('-')[1]),int(day.split('-')[2]));
+   let k=attendanceKST(request.time);
+   return exists(attendancePolicyPath())
+    && (dayStart.dayOfWeek()%7) in p.weekdays
+    && !(day in p.holidays)
+    && (dayStart < timestamp.date(k.year(),k.month(),k.day())
+      || (attendanceSameDay(request.time,day) && k.hours()*60+k.minutes()>=attendanceMinutes(p.end)));
+  }
+  match /lab_attendance/{uid}/months/{month}/decisions/{day} {
+   allow read: if attendanceRead(uid);
+   allow create: if admin() && accessActivated() && attendanceDay(month,day)
+    && attendanceAbsenceEligible(day)
+    && !exists(attendanceDayPath(uid,month,day))
+    && (!exists(attendanceRequestPath(uid,month,day)) || get(attendanceRequestPath(uid,month,day)).data.status=='rejected')
+    && request.resource.data.keys().hasAll(['date','status','reason','confirmedAt'])
+    && request.resource.data.keys().hasOnly(['date','status','reason','confirmedAt'])
+    && request.resource.data.date==day && request.resource.data.status=='unauthorized'
+    && validText(request.resource.data.reason,1000) && request.resource.data.confirmedAt==request.time;
+   allow update, delete: if false;
+  }
+  // Shared laboratory calendar: only approved members may read, PI manages lab events.
+  function calendarMember() { return verified() && attendanceMember(request.auth.uid); }
+  function calendarTime(v) { return v=='' || attendanceValidTime(v); }
+  function validCalendarEvent(d,month) {
+   return d.keys().hasAll(['date','category','title','start','end','location','notes','status','ownerUid','ownerName','createdAt','updatedAt'])
+    && d.keys().hasOnly(['date','category','title','start','end','location','notes','status','ownerUid','ownerName','createdAt','updatedAt'])
+    && attendanceDay(month,d.date)
+    && d.category in ['lab','experiment','meeting','training','other']
+    && validText(d.title,200) && calendarTime(d.start) && calendarTime(d.end)
+    && (d.end=='' || (d.start!='' && attendanceMinutes(d.start)<attendanceMinutes(d.end)))
+    && optionalText(d.location,200) && optionalText(d.notes,1000)
+    && d.status in ['planned','done','cancelled']
+    && validText(d.ownerUid,128) && validText(d.ownerName,200)
+    && d.createdAt is timestamp && d.updatedAt==request.time;
+  }
+  match /lab_calendar/{month}/events/{id} {
+   allow read: if admin() || calendarMember();
+   allow create: if accessActivated() && (admin() || (calendarMember() && request.resource.data.category=='experiment'))
+    && validCalendarEvent(request.resource.data,month)
+    && request.resource.data.ownerUid==request.auth.uid
+    && request.resource.data.createdAt==request.time
+    && (admin() || request.resource.data.ownerName==get(accessPath()).data.profile.name);
+   allow update: if accessActivated() && (admin() || (calendarMember() && resource.data.ownerUid==request.auth.uid
+      && resource.data.category=='experiment' && request.resource.data.category=='experiment'))
+    && validCalendarEvent(request.resource.data,month)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category','title','start','end','location','notes','status','updatedAt']);
+   allow delete: if false;
+  }
+  // Detail workspace: Drive PDF references, meeting invitations and experiment schedules.
+  // ADDITIVE RULES ONLY. Insert inside match /databases/{database}/documents
+  // of the existing version-1 project access rules. Do not replace existing rules.
+  // Depends on existing verified(), admin(), validMeetingScope(), meetingParent(),
+  // parentAttendeeIds(), validText(), optionalText(), attendanceValidTime(), attendanceMinutes().
+  function detailWorkspaceScope(projectId,subId,index) {
+    return verified() && index.matches('[0-9]{1,6}')
+      && validMeetingScope(meetingParent(projectId),subId,int(index));
+  }
+  function detailWorkspaceRecord(d,projectId,index) {
+    return d.subIndex == int(index)
+      && validText(d.ownerUid,128) && d.createdAt is timestamp
+      && d.updatedAt == request.time
+      && (
+        (d.kind == 'folder'
+          && d.keys().hasOnly(['kind','driveId','title','subIndex','ownerUid','createdAt','updatedAt'])
+          && validText(d.title,300)
+          && d.driveId is string && d.driveId.matches('[A-Za-z0-9_-]{10,180}'))
+        ||
+        (d.kind == 'pdf'
+          && d.keys().hasOnly(['kind','driveId','title','summary','subIndex','ownerUid','createdAt','updatedAt'])
+          && validText(d.title,300) && optionalText(d.summary,2000)
+          && d.driveId is string && d.driveId.matches('[A-Za-z0-9_-]{10,180}'))
+        ||
+        (d.kind in ['meeting','experiment']
+          && d.keys().hasOnly(['kind','title','date','start','end','location','notes','status','attendeeIds','published','subIndex','ownerUid','createdAt','updatedAt'])
+          && validText(d.title,180) && d.date is string
+          && d.date.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+          && attendanceValidTime(d.start) && attendanceValidTime(d.end)
+          && attendanceMinutes(d.start) < attendanceMinutes(d.end)
+          && optionalText(d.location,200) && optionalText(d.notes,2000)
+          && d.status in ['planned','done','cancelled']
+          && d.published is bool && d.attendeeIds is list
+          && d.attendeeIds.toSet().size() == d.attendeeIds.size()
+          && ((d.kind == 'experiment' && d.attendeeIds.size() == 0)
+           || (d.kind == 'meeting' && d.published == false && d.attendeeIds.size() > 0
+              && d.attendeeIds.size() <= 52 && d.attendeeIds.hasOnly(parentAttendeeIds(meetingParent(projectId)))
+              && !('' in d.attendeeIds))))
+      );
+  }
+  function detailWorkspaceCalendarPath(d,recordId) {
+    let parts = d.date.split('-');
+    return /databases/$(database)/documents/lab_calendar/$(parts[0]+'-'+parts[1])/events/$(recordId);
+  }
+  function detailWorkspacePublished(d,recordId) {
+    return !d.get('published',false) || (
+      existsAfter(detailWorkspaceCalendarPath(d,recordId))
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.ownerUid == d.ownerUid
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.category == 'experiment'
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.date == d.date
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.start == d.start
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.end == d.end
+      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.status == d.status);
+  }
+  match /research_projects/{projectId}/detail_records/{subId}/scope/{index}/records/{recordId} {
+    allow get, list: if detailWorkspaceScope(projectId,subId,index);
+    allow create: if detailWorkspaceScope(projectId,subId,index)
+      && request.resource.data.ownerUid == request.auth.uid
+      && request.resource.data.createdAt == request.time
+      && detailWorkspaceRecord(request.resource.data,projectId,index)
+      && ((request.resource.data.kind == 'folder' && recordId == 'folder-'+request.auth.uid)
+        || (request.resource.data.kind != 'folder' && recordId.matches('[a-f0-9-]{36}')))
+      && (!(request.resource.data.kind in ['experiment','meeting']) || request.resource.data.status == 'planned')
+      && detailWorkspacePublished(request.resource.data,recordId);
+    allow update: if detailWorkspaceScope(projectId,subId,index)
+      && detailWorkspaceRecord(request.resource.data,projectId,index)
+      && ((resource.data.kind == 'folder'
+          && resource.data.ownerUid == request.auth.uid
+          && recordId == 'folder-'+request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driveId','title','updatedAt']))
+        || (resource.data.kind in ['experiment','meeting']
+          && (admin() || resource.data.ownerUid == request.auth.uid)
+          && resource.data.status == 'planned'
+          && request.resource.data.status in ['done','cancelled']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+          && detailWorkspacePublished(request.resource.data,recordId)));
+    allow delete: if false;
+  }
+  
+  match /{document=**} { allow read, write: if false; }
+ }
+}
