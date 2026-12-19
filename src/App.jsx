@@ -338,7 +338,7 @@ export default function App() {
         </section>}
         {effectiveTab==='schedule' && <><button type="button" className="mb-3 text-sm underline" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기</button><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
-        {isAdmin && effectiveTab==='groupNotice' && <GroupNotice key={user.uid}/>}
+        {isAdmin && effectiveTab==='groupNotice' && <GroupNotice key={user.uid} piEmail={user.email.toLowerCase()}/>}
         {isAdmin && effectiveTab==='teamAttendance' && <Attendance key={'team-'+user.uid} userUid={user.uid} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>}
         {isAdmin && effectiveTab==='performance' && <div>
@@ -423,17 +423,18 @@ function noticeBase64(value){
  return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''))
 }
 
-function GroupNotice(){
- const [members,setMembers]=useState([]),[chosen,choose]=useState([]),[directory,setDirectory]=useState('명단 조회 중…')
+function GroupNotice({piEmail}){
+ const [researchers,setMembers]=useState([]),[chosen,choose]=useState([]),[directory,setDirectory]=useState('명단 조회 중…')
  const [event,enableEvent]=useState(false),[start,setStart]=useState(''),[end,setEnd]=useState(''),[place,setPlace]=useState('')
  useEffect(()=>onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},snap=>{
   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){setMembers([]);setDirectory('명단 연결 중…');return}
   const list=snap.docs.map(d=>d.data()).filter(m=>m.status==='active'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(m.email||''))
    .map(m=>({email:m.email.toLowerCase(),name:m.profile?.name||m.profile?.englishName||m.email}))
   const unique=[...new Map(list.map(m=>[m.email,m])).values()].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
-  setMembers(unique);choose(old=>old.filter(e=>unique.some(m=>m.email===e)))
+  setMembers(unique);choose(old=>old.filter(e=>e===piEmail||unique.some(m=>m.email===e)))
   setDirectory(unique.length?'':'이메일이 등록된 승인 연구원이 없습니다.')
- },()=>{setMembers([]);setDirectory('명단을 불러오지 못했습니다.')}),[])
+ },()=>{setMembers([]);setDirectory('명단을 불러오지 못했습니다.')}),[piEmail])
+ const members=[{name:'PI (본인)',email:piEmail},...researchers.filter(m=>m.email!==piEmail)]
  const recipients=members.filter(m=>chosen.includes(m.email)).map(m=>m.email)
 
  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[level,setLevel]=useState('공지')
