@@ -221,7 +221,7 @@ export async function createExperimentalSubproject(projectId,subproject) {
   if(!isAdminEmail(user.email)){
    const access=await tx.get(doc(db,'lab_users',user.uid))
    const a=access.data()
-   if(a?.status!=='active'||a.role!=='PL'||a.permissions?.projects!==true||project.pl?.email!==user.email||project.pl?.uid!==user.uid)throw Error('담당 PL 권한 필요 (Assigned PL required)')
+   if(a?.status!=='active'||a.permissions?.projects!==true||project.pl?.email!==user.email||project.pl?.uid!==user.uid)throw Error('담당 PL 권한 필요 (Assigned PL required)')
   }
   const permitted=new Set([project.pl,...(project.members||[])].filter(p=>p?.uid).map(p=>p.uid))
   if(project.pi?.uid)permitted.add(project.pi.uid)

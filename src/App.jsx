@@ -230,7 +230,7 @@ export default function App() {
         onTabChange={navigate}
         allowed={allowed}
         approved={approved}
-        researchRole={isAdmin?'PI':approved?(access.data.role==='PL'?'PL':'PM'):null}
+        researchRole={isAdmin?'PI':approved?'PM':null}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
@@ -308,13 +308,13 @@ export default function App() {
             initialMeetingRoute={meetingRoute}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
-            approvedMember={Boolean(approved&&['PL','PM'].includes(access.data?.role)&&canProjects)}
-            approvedPL={Boolean(approved&&access.data?.role==='PL'&&canProjects)}
+            approvedMember={Boolean(approved&&canProjects)}
+            approvedPL={Boolean(approved&&canProjects)}
             userUid={user?.uid||''}
             planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
-            researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
+            researchRole={isAdmin?'PI':'PM'}
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
