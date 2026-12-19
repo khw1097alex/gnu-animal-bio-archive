@@ -124,7 +124,7 @@ service cloud.firestore {
   function detailPath(pid,sid) { return /databases/$(database)/documents/research_core_projects/$(pid)/detailed_projects/$(sid); }
   function coreDoc(pid) { return get(corePath(pid)).data; }
   function detailDoc(pid,sid) { return get(detailPath(pid,sid)).data; }
-  function scopedMember(data) { return request.auth.uid in data.get('accessUids',[]); }
+  function scopedMember(data) { return request.auth.uid in data.accessUids; }
   function scopedFlag(data,flag) { return scopedMember(data) && data.get('access',{}).get(request.auth.uid,{}).get(flag,false)==true; }
   function coreRead(pid) { return admin() || (scopeActive() && activeMember() && scopedMember(coreDoc(pid))); }
   function detailRead(pid,sid) { return admin() || (scopeActive() && activeMember() && scopedMember(coreDoc(pid)) && scopedMember(detailDoc(pid,sid))); }
@@ -186,6 +186,13 @@ service cloud.firestore {
     && getAfter(detailPath(pid,sid)).data.accessUids==[request.auth.uid]
     && o.id==oid && validPlannedOutput(o);
   }
+  function delegatedDetailCreationRevision(pid,old,next) {
+   let sid=next.lastCreatedDetailId;
+   return coreGrant(pid,'createSub') && revisionNext(old,next)
+    && next.diff(old).affectedKeys().hasOnly(['revision','lastCreatedDetailId'])
+    && sid is string && !exists(detailPath(pid,sid)) && existsAfter(detailPath(pid,sid))
+    && getAfter(detailPath(pid,sid)).data.accessUids==[request.auth.uid];
+  }
   match /research_core_projects/{pid} {
    allow read: if admin() || (scopeActive() && activeMember() && scopedMember(resource.data));
    allow create: if admin() && scopeFrozen() && validCoreRecord(request.resource.data);
@@ -195,12 +202,15 @@ service cloud.firestore {
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision','literature','meetings','workflowRecords','driveFolderUrl'])
       && request.resource.data.get('literature',[]) is list && request.resource.data.get('literature',[]).size()<=500
       && request.resource.data.get('meetings',[]) is list && request.resource.data.get('meetings',[]).size()<=500
-      && request.resource.data.get('workflowRecords',[]) is list && request.resource.data.get('workflowRecords',[]).size()<=500);
+      && request.resource.data.get('workflowRecords',[]) is list && request.resource.data.get('workflowRecords',[]).size()<=500)
+    || delegatedDetailCreationRevision(pid,resource.data,request.resource.data);
    allow delete: if false;
    match /detailed_projects/{sid} {
     allow read: if admin() || (scopeActive() && activeMember() && scopedMember(coreDoc(pid)) && scopedMember(resource.data));
     allow create: if (admin() && scopeFrozen() && validDetailRecord(request.resource.data,pid))
-      || validDelegatedDetailCreate(request.resource.data,pid,sid);
+      || (validDelegatedDetailCreate(request.resource.data,pid,sid)
+       && getAfter(corePath(pid)).data.revision==coreDoc(pid).revision+1
+       && getAfter(corePath(pid)).data.lastCreatedDetailId==sid);
     allow update: if (admin() && scopeActive() && validDetailRecord(request.resource.data,pid) && revisionNext(resource.data,request.resource.data))
       || allowedDetailPatch(pid,sid,resource.data,request.resource.data);
     allow delete: if false;

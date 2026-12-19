@@ -1,4 +1,4 @@
-import {collection,doc,query,where,onSnapshot,getDocs,runTransaction,serverTimestamp} from 'firebase/firestore'
+import {collection,doc,query,where,onSnapshot,getDocsFromServer,runTransaction,serverTimestamp} from 'firebase/firestore'
 import {db,auth} from '../firebase'
 import {isAdminEmail} from '../config/admin'
 const COL='research_core_projects'
@@ -13,7 +13,8 @@ export function scopeGrant(role,kind,defaults=false){
 }
 export const grantFor=(p,uid)=>p?.access?.[uid]||null
 export const canScope=(p,uid,flag)=>grantFor(p,uid)?.[flag]===true
-const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'&&typeof v.toJSON!=='function'&&Object.getPrototypeOf(v)===Object.prototype?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
+const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b))
 const roster=p=>[p.pl,...(p.members||[])].filter(x=>x?.uid)
 const clean=(obj,keys)=>Object.fromEntries(Object.entries(obj).filter(([k,v])=>!keys.includes(k)&&v!==undefined))
 const coreData=p=>clean(p,['id','subprojects','scopeVersion','revision','access','accessUids'])
@@ -39,7 +40,7 @@ export function subscribeScopedProjects(uid,admin,onData,onError){
 }
 export async function migrateLegacyProjects(onProgress){
  if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI only')
- const legacy=await getDocs(collection(db,'research_projects'));let done=0
+ const legacy=await getDocsFromServer(collection(db,'research_projects'));let done=0
  for(const d of legacy.docs){
   await runTransaction(db,async tx=>{
    const marker=await tx.get(doc(db,'lab_config','projectAccess'))
@@ -58,6 +59,24 @@ export async function migrateLegacyProjects(onProgress){
  }
  return done
 }
+export async function verifyMigration(){
+ if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI only')
+ const legacy=await getDocsFromServer(collection(db,'research_projects')),roots=await getDocsFromServer(collection(db,COL))
+ const rootMap=new Map(roots.docs.map(d=>[d.id,d.data()]));let details=0,outputs=0;const errors=[]
+ for(const d of legacy.docs){
+  const p=d.data(),root=rootMap.get(d.id)
+  if(!root||root.migratedFrom!==d.id||!equal(coreData(p),clean(root,['access','accessUids','revision','migratedFrom'])))errors.push(d.id+': core data mismatch')
+  const migrated=await getDocsFromServer(collection(db,COL,d.id,'detailed_projects')),map=new Map(migrated.docs.map(x=>[x.id,x.data()]))
+  if(map.size!==(p.subprojects||[]).length)errors.push(d.id+': detailed-project count mismatch')
+  for(const child of p.subprojects||[]){details++;const copy=map.get(child.id);if(!copy||!equal(subData(child),clean(copy,['access','accessUids','revision'])))errors.push(d.id+'/'+child.id+': detail data mismatch')
+   const saved=await getDocsFromServer(collection(db,COL,d.id,'detailed_projects',child.id,'outputs')),oMap=new Map(saved.docs.map(x=>[x.id,x.data()]))
+   outputs+=(child.outputs||[]).length
+   if(oMap.size!==(child.outputs||[]).length||(child.outputs||[]).some(o=>!equal(o,oMap.get(o.id))))errors.push(d.id+'/'+child.id+': output mismatch')
+  }
+ }
+ if(roots.size!==legacy.size)errors.push('Core project count mismatch')
+ return {projects:legacy.size,details,outputs,errors}
+}
 export async function addScopedProject(p){
  const ref=doc(collection(db,COL)),access=reconcileCore(p,{},true)
  await runTransaction(db,async tx=>{tx.set(ref,{...coreData(p),access,accessUids:Object.keys(access),revision:0,createdAt:serverTimestamp()})})
@@ -68,11 +87,13 @@ export async function createScopedSubproject(p,s){
   const root=await tx.get(coreRef(p.id)),old=admin?await tx.get(ref):null
   if(!root.exists()||old?.exists())throw Error('Project missing or already exists')
   const core=root.data()
+  if(core.revision!==p.revision)throw Error('Core project changed; reopen the record')
   const participants=admin?[...new Set(s.participantIds||[])]:[uid]
   if(!participants.length||participants.some(id=>!core.accessUids.includes(id)&&id!==core.pi?.uid&&id!=='pi:khw1097@gmail.com'))throw Error('Check participants')
   const draft={...s,participantIds:participants}
   const access=admin?reconcileDetail(draft,core,{},true):{[uid]:scopeGrant('PM','detail')}
   tx.set(ref,{...subData(draft),access,accessUids:Object.keys(access),revision:0})
+  tx.update(coreRef(p.id),{revision:core.revision+1,lastCreatedDetailId:s.id})
   for(const o of s.outputs||[])tx.set(outputRef(p.id,s.id,o.id),o)
  })
 }
@@ -88,7 +109,7 @@ export async function updateScopedProject(p,fields){
  }
  const teamChange=admin&&('pl' in rootPatch||'members' in rootPatch||'access' in rootPatch)
  const refs=new Map(edits.map(([old])=>[old.id,subRef(p.id,old.id)]))
- if(teamChange)for(const s of p.subprojects||[])refs.set(s.id,subRef(p.id,s.id))
+ if(teamChange){const latest=await getDocsFromServer(collection(db,COL,p.id,'detailed_projects'));for(const s of latest.docs)refs.set(s.id,s.ref)}
  await runTransaction(db,async tx=>{
   const root=await tx.get(coreRef(p.id)),docs=new Map()
   if(!root.exists())throw Error('Core project missing')

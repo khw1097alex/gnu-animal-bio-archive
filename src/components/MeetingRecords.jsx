@@ -1,9 +1,10 @@
+import {canScope} from '../services/scopedProjects'
 import {useEffect,useState} from 'react'
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from 'firebase/firestore'
 import {db,auth} from '../firebase'
 import MeetingTracker from './MeetingTracker'
 import {isAdminEmail} from '../config/admin'
-export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave}){
+export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave,scoped=false}){
  const [records,setRecords]=useState([]),[ready,setReady]=useState(false),[error,setError]=useState(''),[saving,setSaving]=useState(false)
  const subIndex=(project.subprojects||[]).findIndex(s=>s.id===sub.id)
  const legacy=sub.meetings||[]
@@ -13,14 +14,20 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
  const pi=project.pi?.uid?project.pi:people.find(p=>p.uid?.startsWith('pi:'))
  if(pi?.uid)parentPeople.set(pi.uid,{uid:pi.uid,name:pi.name||'김현욱',role:'PI'})
  const attendeePeople=[...parentPeople.values()].sort((a,b)=>['PI','PL','PM'].indexOf(a.role)-['PI','PL','PM'].indexOf(b.role))
- const mayRegister=!preview&&(canManage||(approvedMember&&(sub.participantIds||[]).includes(userUid)&&(project.members||[]).some(p=>p.uid===userUid)))
+ const admin=Boolean(auth.currentUser?.emailVerified&&isAdminEmail(auth.currentUser.email))
+ const legacyPermission=canManage||(approvedMember&&(sub.participantIds||[]).includes(userUid)&&(project.members||[]).some(p=>p.uid===userUid))
+ const allowMeeting=scoped?(admin||canScope(sub,userUid,'meetings')):legacyPermission
+ const allowTaskCreate=scoped?(admin||canScope(sub,userUid,'tasks')):legacyPermission
+ const allowProgress=scoped?(admin||canScope(sub,userUid,'progress')):legacyPermission
+ const mayRegister=!preview&&(allowMeeting||allowTaskCreate)
+ const mayWrite=!preview&&(mayRegister||allowProgress||canManage)
  useEffect(()=>{setRecords([]);setReady(false);setError('');if(preview||!userUid)return
   return onSnapshot(collection(db,'research_projects',project.id,'meeting_records',sub.id,'meetings'),{includeMetadataChanges:true},snap=>{setRecords(snap.docs.map(d=>{const m=d.data();return {...m,id:d.id,tasks:(m.taskIds||[]).map(k=>m.tasks[k]),stored:true}}));setReady(!snap.metadata.fromCache)},e=>setError('회의 기록 조회 실패 (Meeting records unavailable): '+e.message))
  },[project.id,sub.id,userUid,preview])
- const canOpenForm=mayRegister||Boolean(auth.currentUser?.emailVerified&&isAdminEmail(auth.currentUser.email))
+ const canOpenForm=mayRegister||(!scoped&&admin)
  const all=[...legacy,...records]
  async function persist(next){
-  setError('');if(!mayRegister||!ready||saving||!auth.currentUser?.emailVerified)return false
+  setError('');if(!mayWrite||!ready||saving||!auth.currentUser?.emailVerified)return false
   setSaving(true)
   try{
    const changed=next.meetings.find(m=>!all.some(x=>x.id===m.id)||JSON.stringify(m)!==JSON.stringify(all.find(x=>x.id===m.id)))
@@ -32,6 +39,7 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
    await runTransaction(db,async tx=>{
     const snap=await tx.get(ref)
     if(!previous){
+     if(scoped){const issue=String(changed.title||'').startsWith('체크리스트 · ');if((issue&&!allowTaskCreate)||(!issue&&!allowMeeting)||(changed.tasks.length&&!allowTaskCreate))throw Error('회의 또는 해결 과제 등록 권한이 없습니다. (Registration permission required.)')}
      if(snap.exists())throw Error('이미 등록된 회의입니다. (Meeting already exists.)')
      if(changed.tasks.length>10)throw Error('회의당 최대 10개 해결 과제 (Maximum 10 issues per meeting)')
      if(changed.attendeeIds.some(id=>!parentPeople.has(id)))throw Error('핵심 프로젝트 참여자가 아닌 참석자가 포함되어 있습니다. (Attendees must belong to the project.)')
@@ -49,5 +57,5 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
    return true
   }catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setSaving(false)}
  }
- return <><MeetingTracker sub={{...sub,meetings:all}} people={people} attendeePeople={attendeePeople} canEdit={mayRegister&&ready} canRegister={canOpenForm} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
+ return <><MeetingTracker sub={{...sub,meetings:all}} people={people} attendeePeople={attendeePeople} canEdit={mayWrite&&ready} canRegister={canOpenForm} allowMeeting={allowMeeting||(!scoped&&admin)} allowTaskCreate={allowTaskCreate||(!scoped&&admin)} allowProgress={allowProgress} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
 }

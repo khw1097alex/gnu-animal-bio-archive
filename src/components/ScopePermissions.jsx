@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {CORE_FLAGS,DETAIL_FLAGS,scopeGrant,migrateLegacyProjects} from '../services/scopedProjects'
+import {CORE_FLAGS,DETAIL_FLAGS,scopeGrant,migrateLegacyProjects,verifyMigration} from '../services/scopedProjects'
 const panel='rounded-xl border border-[#E6DDD0] bg-white p-4 space-y-3'
 const button='rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm text-white disabled:opacity-50'
 export function ScopePermissions({kind,people,record,onSave,busy=false}){
@@ -18,5 +18,6 @@ export function ScopePermissions({kind,people,record,onSave,busy=false}){
 export function ScopeMigrationPanel({state}){
  const [busy,setBusy]=useState(false),[msg,setMsg]=useState('')
  async function migrate(){if(!window.confirm('기존 프로젝트를 별도 문서로 복사합니다. 원본은 삭제하지 않습니다. 계속하시겠습니까?'))return;setBusy(true);setMsg('');try{const n=await migrateLegacyProjects((i,total)=>setMsg(i+' / '+total+' projects'));setMsg(n+'개 프로젝트 복사 완료. 권한 및 데이터 검증 후 활성화하세요.')}catch(e){setMsg('이관 오류: '+e.message)}finally{setBusy(false)}}
- return <section className={panel}><h3 className="font-semibold text-[#72582D]">프로젝트 권한 체계 전환 (Project Access Migration)</h3><p className="text-sm">상태: {state||'미설정 (Not configured)'}</p>{state==='staging'?<><p className="text-sm">기존 프로젝트 변경이 잠겨 있습니다. 원본을 보존한 상태에서 핵심·세부 프로젝트를 분리 복사합니다. 기존 참여자에게는 조회 권한만 이관합니다.</p><button type="button" disabled={busy} className={button} onClick={migrate}>기존 프로젝트 이관 (Migrate Projects)</button></>:state==='active'?<p className="text-sm">프로젝트별 접근 제어 사용 중입니다.</p>:<p className="text-sm">규칙 검증 및 백업 후 Firebase lab_config/projectAccess 문서의 version=2, state=staging을 설정하세요.</p>}{msg&&<p role="status" className="text-sm">{msg}</p>}</section>
+ async function verify(){setBusy(true);setMsg('');try{const r=await verifyMigration();setMsg(r.errors.length?'검증 실패: '+r.errors.join('; '):'원본 일치 확인: 핵심 '+r.projects+'개, 세부 '+r.details+'개, 성과 '+r.outputs+'건. 회의 기록은 기존 경로에 보존됩니다. 테스트 계정 권한 검증 후에만 활성화하세요.')}catch(e){setMsg('검증 오류: '+e.message)}finally{setBusy(false)}}
+ return <section className={panel}><h3 className="font-semibold text-[#72582D]">프로젝트 권한 체계 전환 (Project Access Migration)</h3><p className="text-sm">상태: {state||'미설정 (Not configured)'}</p>{state==='staging'?<><p className="text-sm">기존 프로젝트 변경이 잠겨 있습니다. 원본을 보존한 상태에서 핵심·세부 프로젝트를 분리 복사합니다. 기존 참여자에게는 조회 권한만 이관합니다.</p><button type="button" disabled={busy} className={button} onClick={migrate}>기존 프로젝트 이관 (Migrate Projects)</button><button type="button" disabled={busy} className={button} onClick={verify}>이관 데이터 검증 (Verify Migration)</button></>:state==='active'?<p className="text-sm">프로젝트별 접근 제어 사용 중입니다.</p>:<p className="text-sm">규칙 검증 및 백업 후 Firebase lab_config/projectAccess 문서의 version=2, state=staging을 설정하세요.</p>}{msg&&<p role="status" className="text-sm">{msg}</p>}</section>
 }
