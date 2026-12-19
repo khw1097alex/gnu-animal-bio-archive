@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AnnualPerformance, Subprojects } from './ProjectPerformance'
+import { AnnualAchievementChart, AnnualPerformance, Subprojects } from './ProjectPerformance'
 import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
 import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
 import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
@@ -820,6 +820,7 @@ function ProjectDetailView({
         {project.englishTitle&&<p className="text-sm text-slate-500">{project.englishTitle}</p>}
         <p className="text-sm text-slate-600">{project.description}</p>
 
+        <AnnualAchievementChart key={project.id} project={project} onDetails={()=>onDetailTabChange('annual')}/>
         {/* 프로젝트 상세 기능 탐색 */}
         <nav aria-label="프로젝트 기능 (Project Navigation)" className="border-t border-[#E6DDD0] pt-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
