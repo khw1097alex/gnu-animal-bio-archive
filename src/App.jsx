@@ -14,7 +14,7 @@ import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
 import DashboardMeetings from './components/DashboardMeetings'
 import LinkedPerformance from './components/LinkedPerformance'
 import LabManagement from './components/LabManagement'
-import IndividualPerformance from './components/IndividualPerformance'
+import IndividualPerformance,{PerformanceAlerts} from './components/IndividualPerformance'
 import Attendance from './components/Attendance'
 import LabCalendar, {TodaySchedule} from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
@@ -317,6 +317,7 @@ export default function App() {
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
+          {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
           <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('attendance')}}/>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
             {label:'핵심 프로젝트',en:'Core Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.length:'…'):'—',Icon:FolderTree,to:'projects'},
