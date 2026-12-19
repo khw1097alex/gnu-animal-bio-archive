@@ -1,3 +1,4 @@
+import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
 import { useEffect, useState } from 'react'
 import {
@@ -23,7 +24,7 @@ import ContentIdeas from './components/ContentIdeas'
 import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
 import { auth, googleProvider, db } from './firebase'
-import { doc, onSnapshot } from 'firebase/firestore'
+import { collection, doc, onSnapshot } from 'firebase/firestore'
 import { useAccess, Onboarding, UserManagement, ApprovedMembers, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
@@ -417,11 +418,60 @@ export default function App() {
 }
 
 
+function noticeBase64(value){
+ const bytes=new TextEncoder().encode(value)
+ return btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''))
+}
+
 function GroupNotice(){
+ const [members,setMembers]=useState([]),[chosen,choose]=useState([]),[directory,setDirectory]=useState('명단 조회 중…')
+ const [event,enableEvent]=useState(false),[start,setStart]=useState(''),[end,setEnd]=useState(''),[place,setPlace]=useState('')
+ useEffect(()=>onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},snap=>{
+  if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){setMembers([]);setDirectory('명단 연결 중…');return}
+  const list=snap.docs.map(d=>d.data()).filter(m=>m.status==='active'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(m.email||''))
+   .map(m=>({email:m.email.toLowerCase(),name:m.profile?.name||m.profile?.englishName||m.email}))
+  const unique=[...new Map(list.map(m=>[m.email,m])).values()].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
+  setMembers(unique);choose(old=>old.filter(e=>unique.some(m=>m.email===e)))
+  setDirectory(unique.length?'':'이메일이 등록된 승인 연구원이 없습니다.')
+ },()=>{setMembers([]);setDirectory('명단을 불러오지 못했습니다.')}),[])
+ const recipients=members.filter(m=>chosen.includes(m.email)).map(m=>m.email)
+
  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[level,setLevel]=useState('공지')
  const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
- const message='[연구실 '+level+'] '+title.trim()+'\n\n'+body.trim()
- const ready=!!title.trim()&&!!body.trim()&&!busy
+ const subject='[연구실 '+level+'] '+title.trim()
+ const valid=!!start&&!!end&&end>start
+ const stamp=t=>t.replace(/[-:]/g,'')+'00'
+ const schedule=event&&valid?'\n\n일시 (한국 시간) '+start.replace('T',' ')+' ~ '+end.replace('T',' ')+(place.trim()?'\n장소 '+place.trim():''):''
+ const message=subject+'\n\n'+body.trim()+schedule
+ const ready=!!title.trim()&&!!body.trim()&&!busy&&(!event||valid)
+ const calendar=(guests)=>'https://calendar.google.com/calendar/render?'+new URLSearchParams({
+  action:'TEMPLATE',text:subject,dates:stamp(start)+'/'+stamp(end),ctz:'Asia/Seoul',location:place.trim(),details:body.trim(),
+  ...(guests&&recipients.length?{add:recipients.join(',')}:{})
+ })
+ const mailBody=body.trim()+schedule+(event&&valid?'\n\n내 Google 캘린더에 추가\n'+calendar(false):'')
+ const gmail='https://mail.google.com/mail/?'+new URLSearchParams({view:'cm',fs:'1',bcc:recipients.join(','),su:subject,body:mailBody})
+ async function sendMail(){
+  const user=auth.currentUser
+  if(!ready||!recipients.length||!user?.emailVerified||!isAdminEmail(user.email))return
+  if(!window.confirm(subject+'\n\n'+recipients.join('\n')+'\n\n위 '+recipients.length+'명에게 숨은참조로 발송할까요?'))return
+  setBusy(true);setStatus('Google 발송 권한 확인 중…')
+  let sending=false
+  try{
+   const provider=new GoogleAuthProvider()
+   provider.addScope('https://www.googleapis.com/auth/gmail.send')
+   provider.setCustomParameters({login_hint:user.email})
+   const result=await reauthenticateWithPopup(user,provider)
+   const token=GoogleAuthProvider.credentialFromResult(result)?.accessToken
+   if(!token||auth.currentUser?.uid!==user.uid)throw Error()
+   const mime=['Bcc: '+recipients.join(',\r\n '),'Subject: =?UTF-8?B?'+noticeBase64(subject)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',noticeBase64(mailBody).match(/.{1,76}/g).join('\r\n')].join('\r\n')
+   const raw=noticeBase64(mime).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+   sending=true;setStatus('메일 발송 중…')
+   const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw})})
+   setStatus(res.ok?recipients.length+'명에게 발송했습니다.':res.status>=500?'전송 결과를 확인할 수 없습니다. Gmail 보낸편지함을 먼저 확인하세요.':'발송 실패. Gmail API 및 권한을 확인하거나 Gmail 작성창을 이용하세요.')
+  }catch{
+   setStatus(sending?'전송 결과가 불확실합니다. 재발송 전 보낸편지함을 확인하세요.':'Google 인증을 완료하지 못했습니다. Gmail 작성창을 이용할 수 있습니다.')
+  }finally{setBusy(false)}
+ }
  const canShare=typeof navigator.share==='function'
  async function deliver(copy){
   if(!ready)return
@@ -440,12 +490,19 @@ function GroupNotice(){
  }
  const field='mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3'
  return <section className="workspace-card space-y-5 rounded-xl border bg-white p-5">
-  <h1 className="text-xl font-bold text-[#72582D]">연구실 단톡방 공지</h1>
+  <h1 className="text-xl font-bold text-[#72582D]">연구실 공지 · 단톡방 및 이메일</h1>
   <div className="grid gap-5 lg:grid-cols-2">
    <fieldset disabled={busy} onChange={()=>setStatus('')} className="min-w-0 space-y-4 text-sm">
     <label className="block">구분<select className={field} value={level} onChange={e=>setLevel(e.target.value)}>{['공지','중요','긴급'].map(v=><option key={v}>{v}</option>)}</select></label>
     <label className="block">제목<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={80} placeholder="예) 주간 미팅 시간 변경"/></label>
     <label className="block">내용<textarea rows={7} className={field} value={body} onChange={e=>setBody(e.target.value)} maxLength={3000} placeholder="전달할 내용을 입력하세요."/></label>
+    <label className="flex gap-2"><input type="checkbox" checked={event} onChange={e=>enableEvent(e.target.checked)}/>회의·행사 일정 포함</label>
+    {event&&<div className="space-y-3 rounded-xl bg-slate-50 p-3">
+     <label className="block">시작 (한국 시간)<input type="datetime-local" className={field} value={start} onChange={e=>setStart(e.target.value)}/></label>
+     <label className="block">종료 (한국 시간)<input type="datetime-local" className={field} value={end} onChange={e=>setEnd(e.target.value)}/></label>
+     <label className="block">장소 또는 회의 링크<input className={field} value={place} onChange={e=>setPlace(e.target.value)}/></label>
+     {!valid&&<p className="text-amber-800">시작과 종료 시각을 순서대로 입력하세요.</p>}
+    </div>}
    </fieldset>
    <div className="min-w-0 space-y-4 text-sm">
     <h2 className="font-semibold">메시지 미리보기</h2>
@@ -455,6 +512,21 @@ function GroupNotice(){
      <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>공지 복사</button>
     </div>
     <p className="text-slate-600">{canShare?'공유 메뉴에서 카카오톡과 연구실 단톡방을 선택해 전송하세요. 카카오톡이 보이지 않으면 공지를 복사해 붙여넣으세요.':'공지를 복사한 뒤 카카오톡 연구실 단톡방에 붙여넣고 전송하세요.'} 작성 내용은 화면을 벗어나면 저장되지 않습니다.</p>
+    <fieldset disabled={busy} className="space-y-3 border-t pt-4" onChange={()=>setStatus('')}>
+     <legend className="font-semibold">이메일 수신자 · {recipients.length}/{members.length}명</legend>
+     <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===recipients.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택</label>
+     {directory&&<p>{directory}</p>}
+     <div className="max-h-52 divide-y overflow-y-auto">{members.map(m=><label key={m.email} className="flex items-center gap-2 py-2"><input type="checkbox" checked={recipients.includes(m.email)} onChange={e=>choose(e.target.checked?[...recipients,m.email]:recipients.filter(v=>v!==m.email))}/><span className="break-all">{m.name} · {m.email}</span></label>)}</div>
+     <div className="flex flex-wrap gap-2">
+      <button type="button" className="rounded-lg bg-[#72582D] px-3 py-2 text-white disabled:opacity-50" disabled={!ready||!recipients.length} onClick={sendMail}>이메일 발송 (숨은참조)</button>
+      <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={!ready||!recipients.length} onClick={()=>window.open(gmail,'_blank','noopener,noreferrer')}>Gmail 작성창 열기</button>
+     </div>
+     {event&&<>
+      <p>메일에는 개인 일정 저장 링크가 포함됩니다. 아래 버튼은 별도 초대용입니다. 참석자에게 다른 참석자의 주소가 보일 수 있습니다.</p>
+      <button type="button" disabled={!ready} className="rounded-lg border border-blue-300 px-3 py-2 text-blue-800 disabled:opacity-50" onClick={()=>window.open(calendar(true),'_blank','noopener,noreferrer')}>Google 캘린더에 추가 · 참석자 {recipients.length}명</button>
+      <p>Google 캘린더에서 참석자를 확인하고 저장하세요.</p>
+     </>}
+    </fieldset>
     <p role="status" className="font-semibold">{status}</p>
    </div>
   </div>
