@@ -488,7 +488,7 @@ export function OverallPerformance({enabled,isAdmin,projects,projectNotice}){
  const period=year+'-H'+half
  const months=Array.from({length:6},(_,i)=>year+'-'+String(i+1+(half-1)*6).padStart(2,'0'))
  return <section className="min-w-0 space-y-4">
-  <h1 className="text-2xl font-bold">전체성과관리</h1>
+  <h1 className="text-2xl font-bold">전체 관리 · 성과관리</h1>
   <div className={panel+' flex flex-wrap gap-4 items-end'}>
    <label>연도<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label>
    <label>평가 기간<select className={field} value={half} onChange={e=>setHalf(e.target.value)}><option value="1">상반기</option><option value="2">하반기</option></select></label>
