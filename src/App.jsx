@@ -53,6 +53,7 @@ import {
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [navigationRevision,setNavigationRevision]=useState(0)
   const [attendanceDate,setAttendanceDate]=useState('')
   const [meetingRoute,setMeetingRoute]=useState(null)
 
@@ -76,6 +77,16 @@ export default function App() {
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
   const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
   const navigate=key=>{if(allowed.includes(key)){setMeetingRoute(null);setActiveTab(key)}}
+  // Sidebar navigation always returns to the category root, even if already active.
+  // Keep internal deep links (meeting, calendar) independent of this reset.
+  const navigateRoot=key=>{
+    if(!allowed.includes(key))return
+    setMeetingRoute(null)
+    setAttendanceDate('')
+    setActiveTab(key)
+    setNavigationRevision(v=>v+1)
+    window.scrollTo({top:0,left:0,behavior:'auto'})
+  }
   const openMeeting=(project,sub)=>{const stage=stageOf(project);if(!allowed.includes(stage))return;setMeetingRoute({projectId:project.id,subId:sub.id});setActiveTab(stage)}
 
   // Firestore 데이터 상태
@@ -232,7 +243,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col lg:pl-64 bg-[#EEF1F5] text-slate-900">
       <Header
         activeTab={effectiveTab}
-        onTabChange={navigate}
+        onTabChange={navigateRoot}
         allowed={allowed}
         approved={approved}
         researchRole={isAdmin?'PI':approved?'PM':null}
@@ -299,8 +310,8 @@ export default function App() {
 
         {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="workspace-button rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
-        {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={effectiveTab+'-'+user?.uid} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)||['archive','ideas'].includes(effectiveTab)&&isArchiveSamplePreview} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
-        <div id="report-page-content" className="space-y-6">
+        {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)||['archive','ideas'].includes(effectiveTab)&&isArchiveSamplePreview} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
+        <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('attendance')}}/>
