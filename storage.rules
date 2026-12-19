@@ -1,0 +1,14 @@
+rules_version = '2';
+service firebase.storage {
+ match /b/{bucket}/o {
+  function pi() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == 'khw1097@gmail.com'; }
+  match /research-plans/{file} {
+   allow get: if pi();
+   allow list: if false;
+   allow create: if pi() && file.matches('[0-9a-f-]{36}\\.(pdf|docx|hwp|hwpx)') && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024 && request.resource.contentType in ['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/x-hwp','application/vnd.hancom.hwpx'];
+   allow delete: if pi();
+   allow update: if false;
+  }
+  match /{path=**} { allow read, write: if false; }
+ }
+}

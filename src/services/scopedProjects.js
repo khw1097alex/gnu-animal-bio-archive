@@ -65,8 +65,8 @@ export async function addScopedProject(p){
 export async function createScopedSubproject(p,s){
  const uid=auth.currentUser?.uid,admin=isAdminEmail(auth.currentUser?.email),ref=subRef(p.id,s.id)
  await runTransaction(db,async tx=>{
-  const root=await tx.get(coreRef(p.id)),old=await tx.get(ref)
-  if(!root.exists()||old.exists())throw Error('Project missing or already exists')
+  const root=await tx.get(coreRef(p.id)),old=admin?await tx.get(ref):null
+  if(!root.exists()||old?.exists())throw Error('Project missing or already exists')
   const core=root.data()
   const participants=admin?[...new Set(s.participantIds||[])]:[uid]
   if(!participants.length||participants.some(id=>!core.accessUids.includes(id)&&id!==core.pi?.uid&&id!=='pi:khw1097@gmail.com'))throw Error('Check participants')
