@@ -140,6 +140,8 @@ export default function ResearchProjects({
   const [selectedMinor, setSelectedMinor] = useState('전체')
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
+  const [quickSub,setQuickSub]=useState('')
+  const [expandedCard,expandCard]=useState('')
   const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
   const entryTab=workflowStage==='projects'?'subprojects':'workflow'
   const [detailTab, setDetailTab] = useState(initialMeetingRoute?.subId?'subprojects':entryTab)
@@ -229,7 +231,8 @@ export default function ResearchProjects({
     return (
       <ProjectDetailView
         key={selectedProject.id}
-        initialMeetingSubId={initialMeetingRoute?.projectId===selectedProject.id&&detailTab==='subprojects'?initialMeetingRoute.subId:''}
+        initialMeetingSubId={quickSub||(initialMeetingRoute?.projectId===selectedProject.id&&detailTab==='subprojects'?initialMeetingRoute.subId:'')}
+        initialSubTab={quickSub?'design':initialMeetingRoute?.tab||'meetings'}
         project={selectedProject}
         workflowStage={workflowStage}
         directory={directory}
@@ -245,7 +248,7 @@ export default function ResearchProjects({
         detailTab={detailTab}
         onDetailTabChange={setDetailTab}
         onStageChange={onStageChange}
-        onBack={() => setSelectedProjectId(null)}
+        onBack={() => {setQuickSub('');expandCard('');setSelectedProjectId(null)}}
         onUpdateProject={onUpdateProject}
         onDeleteProject={async (id) => {
           await onDeleteProject(id)
@@ -441,6 +444,10 @@ export default function ResearchProjects({
           return (
             <article
               key={proj.id}
+              onPointerEnter={e=>{if(e.pointerType==='mouse'&&workflowStage==='projects')expandCard(proj.id)}}
+              onPointerLeave={e=>{if(e.pointerType==='mouse'&&!e.currentTarget.contains(document.activeElement))expandCard('')}}
+              onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))expandCard('')}}
+              onKeyDown={e=>{if(e.key==='Escape')expandCard('')}}
               onClick={() => {
                 setSelectedProjectId(proj.id)
                 setDetailTab(entryTab)
@@ -489,11 +496,17 @@ export default function ResearchProjects({
                     </span>
                     <span>실적 {(proj.achievements || []).length}건</span>
                   </div>
-                  <span className="font-semibold text-emerald-700">
+                  <button type="button" className="font-semibold text-emerald-700">
                     {workflowStage==='projects'?'세부 프로젝트 '+(proj.subprojects||[]).length+'건 · 실험 보기':workflowStage==='planning'?'기획 기록 보기':'후속 성과 보기'} →
-                  </span>
+                  </button>
                 </div>
               </div>
+              {workflowStage==='projects'&&!!proj.subprojects?.length&&<div data-no-export className="mt-2 border-t border-slate-100 pt-2" onClick={e=>e.stopPropagation()}>
+                <button type="button" aria-expanded={expandedCard===proj.id} className="w-full rounded-lg bg-[#F6F7F9] px-3 py-2 text-left text-sm font-medium text-[#72582D]" onClick={()=>expandCard(expandedCard===proj.id?'':proj.id)}>세부 프로젝트 바로가기 {expandedCard===proj.id?'▴':'▾'}</button>
+                {expandedCard===proj.id&&<div className="mt-1 max-h-52 space-y-1 overflow-y-auto">
+                 {proj.subprojects.map(sub=><button type="button" key={sub.id} className="block w-full break-words rounded-lg px-3 py-2 text-left text-sm hover:bg-[#F3EBDD] focus-visible:bg-[#F3EBDD]" onClick={()=>{setQuickSub(sub.id);setSelectedProjectId(proj.id);setDetailTab('subprojects');window.scrollTo(0,0)}}>↳ {sub.title}</button>)}
+                </div>}
+              </div>}
             </article>
           )
         })}
@@ -507,6 +520,7 @@ function ProjectDetailView({
   onStageChange,
   project,
   initialMeetingSubId='',
+  initialSubTab='meetings',
   workflowStage='projects',
   directory,
   performanceEnabled=false,
@@ -534,7 +548,7 @@ function ProjectDetailView({
 
   // PL·멤버 수정 상태 (연구책임자 전용)
   const [editingProjectInfo,setEditingProjectInfo]=useState(false)
-  const [detailSelection,setDetailSelection]=useState({id:initialMeetingSubId,create:false,revision:0,tab:initialMeetingSubId?'meetings':'design'})
+  const [detailSelection,setDetailSelection]=useState({id:initialMeetingSubId,create:false,revision:0,tab:initialMeetingSubId?initialSubTab:'design'})
   const [showExamples,setShowExamples]=useState(true)
   const exampleYear=Number(project.year)||new Date().getFullYear()
   const examples=[
