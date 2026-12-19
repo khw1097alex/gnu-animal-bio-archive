@@ -340,6 +340,92 @@ service cloud.firestore {
    allow read: if admin() || granted('ideas');
    allow write: if admin();
   }
+  // Individual performance: owner can submit, PI alone can approve and finalize.
+  function performanceAccess(uid) {
+   return accessActivated() && (admin() || (owner(uid) && granted('individual')));
+  }
+  function performanceUnlocked(uid, period) {
+   return !exists(/databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/summary/evaluation);
+  }
+  function validPerformanceMonth(period, month) {
+   return period.matches('20[0-9]{2}-H[12]') && month is string
+    && ((period == month[0:4] + '-H1' && month.matches('20[0-9]{2}-0[1-6]'))
+     || (period == month[0:4] + '-H2' && month.matches('20[0-9]{2}-(0[7-9]|1[0-2])')));
+  }
+  function performanceText(x, max) { return x is string && x.size() <= max; }
+  function performanceRequired(x, max) { return performanceText(x,max) && x.size() > 0; }
+  function performanceCount(x) { return x is int && x >= 0 && x <= 100000; }
+  function performanceScore(x) { return x is number && x >= 0 && x <= 100000; }
+  function performanceRating(x) { return x is int && x >= 1 && x <= 5; }
+  match /lab_performance/{uid}/periods/{period}/goals/{goalId} {
+   allow read: if performanceAccess(uid);
+   allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && request.resource.data.keys().hasOnly(['month','category','title','target','unit','status','actual','summary','evidence','reason','linkedKey','feedback','createdBy','createdAt'])
+    && validPerformanceMonth(period,request.resource.data.month)
+    && request.resource.data.category in ['thesis','project','publication','academic','ip','skills','service']
+    && performanceRequired(request.resource.data.title,500)
+    && performanceCount(request.resource.data.target) && request.resource.data.target > 0
+    && performanceRequired(request.resource.data.unit,50)
+    && request.resource.data.status == 'planned' && request.resource.data.actual == 0
+    && request.resource.data.summary == '' && request.resource.data.evidence == ''
+    && request.resource.data.reason == '' && request.resource.data.linkedKey == '' && request.resource.data.feedback == ''
+    && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
+   allow update: if performanceAccess(uid) && performanceUnlocked(uid,period) && (
+    (owner(uid) && granted('individual') && resource.data.status in ['planned','revision']
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['actual','summary','evidence','reason','linkedKey','status','submittedAt'])
+     && request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time
+     && performanceCount(request.resource.data.actual)
+     && performanceRequired(request.resource.data.summary,20000)
+     && performanceText(request.resource.data.evidence,4000)
+     && performanceText(request.resource.data.linkedKey,1000)
+     && performanceText(request.resource.data.reason,10000)
+     && (request.resource.data.actual == 0 || request.resource.data.evidence.size() > 0 || request.resource.data.linkedKey.size() > 0)
+     && (request.resource.data.actual >= resource.data.target || request.resource.data.reason.size() > 0))
+    || (admin() && resource.data.status == 'submitted'
+     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedAt'])
+     && request.resource.data.status in ['approved','revision'] && request.resource.data.reviewedAt == request.time
+     && performanceText(request.resource.data.feedback,10000)
+     && (request.resource.data.status != 'revision' || request.resource.data.feedback.size() > 0)));
+   allow delete: if false;
+  }
+  function reviewFields() {
+   return ['month','meetingDate','feedback','improvement','nextGoals','participation','contribution','safety','reviewedAt'];
+  }
+  function validPIReview(d) {
+   return performanceRequired(d.feedback,10000) && performanceRequired(d.improvement,10000)
+    && performanceRequired(d.nextGoals,10000) && validDate(d.meetingDate)
+    && performanceRating(d.participation) && performanceRating(d.contribution) && performanceRating(d.safety)
+    && d.reviewedAt == request.time;
+  }
+  function validSelfReview(d) { return performanceRequired(d.selfAssessment,10000) && d.selfUpdatedAt == request.time; }
+  match /lab_performance/{uid}/periods/{period}/reviews/{month} {
+   allow read: if performanceAccess(uid);
+   allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && validPerformanceMonth(period,month) && request.resource.data.month == month
+    && ((admin() && request.resource.data.keys().hasOnly(reviewFields()) && validPIReview(request.resource.data))
+    || (owner(uid) && granted('individual') && request.resource.data.keys().hasOnly(['month','selfAssessment','selfUpdatedAt']) && validSelfReview(request.resource.data)));
+   allow update: if performanceAccess(uid) && performanceUnlocked(uid,period)
+    && validPerformanceMonth(period,month) && request.resource.data.month == month
+    && ((admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(reviewFields()) && validPIReview(request.resource.data))
+    || (owner(uid) && granted('individual') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['selfAssessment','selfUpdatedAt']) && validSelfReview(request.resource.data)));
+   allow delete: if false;
+  }
+  match /lab_performance/{uid}/periods/{period}/summary/{summaryId} {
+   allow read: if performanceAccess(uid);
+   allow create: if admin() && accessActivated() && summaryId == 'evaluation'
+    && period.matches('20[0-9]{2}-H[12]')
+    && request.resource.data.keys().hasOnly(['goalCount','approvedCount','achievement','reviewCount','linkedKeys','publicationPoints','patentPoints','otherPoints','feedback','stipendDecision','excellent','finalizedAt'])
+    && performanceCount(request.resource.data.goalCount) && request.resource.data.goalCount > 0
+    && performanceCount(request.resource.data.approvedCount) && request.resource.data.approvedCount <= request.resource.data.goalCount
+    && performanceCount(request.resource.data.achievement) && request.resource.data.achievement <= 100
+    && request.resource.data.reviewCount is int && request.resource.data.reviewCount >= 1 && request.resource.data.reviewCount <= 6
+    && request.resource.data.linkedKeys is list && request.resource.data.linkedKeys.size() <= 1000
+    && request.resource.data.linkedKeys.toSet().size() == request.resource.data.linkedKeys.size()
+    && performanceScore(request.resource.data.publicationPoints) && performanceScore(request.resource.data.patentPoints) && performanceScore(request.resource.data.otherPoints)
+    && performanceRequired(request.resource.data.feedback,10000) && performanceRequired(request.resource.data.stipendDecision,10000)
+    && request.resource.data.excellent is bool && request.resource.data.finalizedAt == request.time;
+   allow update, delete: if false;
+  }
   match /{document=**} { allow read, write: if false; }
  }
 }
