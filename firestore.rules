@@ -223,13 +223,74 @@ service cloud.firestore {
     && (ids.size() <= 8 || validNewIssue(tasks[ids[8]], ids[8], participants))
     && (ids.size() <= 9 || validNewIssue(tasks[ids[9]], ids[9], participants));
   }
-  function validNewMeeting(m, participants) {
+  // Attendees may be any member of the parent project; issue assignees remain subproject participants.
+  function parentAttendeeIds(p) {
+   let members = p.get('members',[]);
+   let pi = p.get('pi',{});
+   let pl = p.get('pl',{});
+   return [
+    (pi is map && pi.get('uid','') != '' ? pi.uid : 'pi:khw1097@gmail.com'),
+    (pl is map ? pl.get('uid','') : ''),
+    (members.size() > 0 && members[0] is map ? members[0].get('uid','') : ''),
+    (members.size() > 1 && members[1] is map ? members[1].get('uid','') : ''),
+    (members.size() > 2 && members[2] is map ? members[2].get('uid','') : ''),
+    (members.size() > 3 && members[3] is map ? members[3].get('uid','') : ''),
+    (members.size() > 4 && members[4] is map ? members[4].get('uid','') : ''),
+    (members.size() > 5 && members[5] is map ? members[5].get('uid','') : ''),
+    (members.size() > 6 && members[6] is map ? members[6].get('uid','') : ''),
+    (members.size() > 7 && members[7] is map ? members[7].get('uid','') : ''),
+    (members.size() > 8 && members[8] is map ? members[8].get('uid','') : ''),
+    (members.size() > 9 && members[9] is map ? members[9].get('uid','') : ''),
+    (members.size() > 10 && members[10] is map ? members[10].get('uid','') : ''),
+    (members.size() > 11 && members[11] is map ? members[11].get('uid','') : ''),
+    (members.size() > 12 && members[12] is map ? members[12].get('uid','') : ''),
+    (members.size() > 13 && members[13] is map ? members[13].get('uid','') : ''),
+    (members.size() > 14 && members[14] is map ? members[14].get('uid','') : ''),
+    (members.size() > 15 && members[15] is map ? members[15].get('uid','') : ''),
+    (members.size() > 16 && members[16] is map ? members[16].get('uid','') : ''),
+    (members.size() > 17 && members[17] is map ? members[17].get('uid','') : ''),
+    (members.size() > 18 && members[18] is map ? members[18].get('uid','') : ''),
+    (members.size() > 19 && members[19] is map ? members[19].get('uid','') : ''),
+    (members.size() > 20 && members[20] is map ? members[20].get('uid','') : ''),
+    (members.size() > 21 && members[21] is map ? members[21].get('uid','') : ''),
+    (members.size() > 22 && members[22] is map ? members[22].get('uid','') : ''),
+    (members.size() > 23 && members[23] is map ? members[23].get('uid','') : ''),
+    (members.size() > 24 && members[24] is map ? members[24].get('uid','') : ''),
+    (members.size() > 25 && members[25] is map ? members[25].get('uid','') : ''),
+    (members.size() > 26 && members[26] is map ? members[26].get('uid','') : ''),
+    (members.size() > 27 && members[27] is map ? members[27].get('uid','') : ''),
+    (members.size() > 28 && members[28] is map ? members[28].get('uid','') : ''),
+    (members.size() > 29 && members[29] is map ? members[29].get('uid','') : ''),
+    (members.size() > 30 && members[30] is map ? members[30].get('uid','') : ''),
+    (members.size() > 31 && members[31] is map ? members[31].get('uid','') : ''),
+    (members.size() > 32 && members[32] is map ? members[32].get('uid','') : ''),
+    (members.size() > 33 && members[33] is map ? members[33].get('uid','') : ''),
+    (members.size() > 34 && members[34] is map ? members[34].get('uid','') : ''),
+    (members.size() > 35 && members[35] is map ? members[35].get('uid','') : ''),
+    (members.size() > 36 && members[36] is map ? members[36].get('uid','') : ''),
+    (members.size() > 37 && members[37] is map ? members[37].get('uid','') : ''),
+    (members.size() > 38 && members[38] is map ? members[38].get('uid','') : ''),
+    (members.size() > 39 && members[39] is map ? members[39].get('uid','') : ''),
+    (members.size() > 40 && members[40] is map ? members[40].get('uid','') : ''),
+    (members.size() > 41 && members[41] is map ? members[41].get('uid','') : ''),
+    (members.size() > 42 && members[42] is map ? members[42].get('uid','') : ''),
+    (members.size() > 43 && members[43] is map ? members[43].get('uid','') : ''),
+    (members.size() > 44 && members[44] is map ? members[44].get('uid','') : ''),
+    (members.size() > 45 && members[45] is map ? members[45].get('uid','') : ''),
+    (members.size() > 46 && members[46] is map ? members[46].get('uid','') : ''),
+    (members.size() > 47 && members[47] is map ? members[47].get('uid','') : ''),
+    (members.size() > 48 && members[48] is map ? members[48].get('uid','') : ''),
+    (members.size() > 49 && members[49] is map ? members[49].get('uid','') : '')
+   ];
+  }
+  function validNewMeeting(m, participants, attendeePool) {
    return m.keys().hasAll(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
     && m.keys().hasOnly(['title','date','notes','decisions','attendeeIds','taskIds','tasks','subIndex','createdBy','createdAt','lastTaskId'])
     && validText(m.title,300) && validDate(m.date)
     && validText(m.notes,30000) && optionalText(m.decisions,30000)
     && m.attendeeIds is list && m.attendeeIds.size() <= 100
-    && m.attendeeIds.hasOnly(participants)
+    && m.attendeeIds.hasOnly(attendeePool) && !('' in m.attendeeIds)
+    && m.attendeeIds.toSet().size() == m.attendeeIds.size()
     && m.createdBy == request.auth.uid && m.createdAt == request.time && m.lastTaskId == ''
     && validNewIssues(m.taskIds,m.tasks,participants);
   }
@@ -267,7 +328,7 @@ service cloud.firestore {
    allow read: if admin() || (accessActivated() && granted('projects'));
    allow create: if verified()
     && validMeetingScope(meetingParent(projectId),subId,request.resource.data.subIndex)
-    && validNewMeeting(request.resource.data,meetingSub(meetingParent(projectId),request.resource.data.subIndex).get('participantIds',[]));
+    && validNewMeeting(request.resource.data,meetingSub(meetingParent(projectId),request.resource.data.subIndex).get('participantIds',[]),parentAttendeeIds(meetingParent(projectId)));
    allow update: if verified() && validMeetingUpdate(meetingParent(projectId),subId);
    allow delete: if false;
   }

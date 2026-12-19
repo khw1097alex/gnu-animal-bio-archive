@@ -7,6 +7,12 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
  const [records,setRecords]=useState([]),[ready,setReady]=useState(false),[error,setError]=useState(''),[saving,setSaving]=useState(false)
  const subIndex=(project.subprojects||[]).findIndex(s=>s.id===sub.id)
  const legacy=sub.meetings||[]
+ const parentPeople=new Map()
+ for(const p of (project.members||[]).slice(0,50))if(p?.uid)parentPeople.set(p.uid,{uid:p.uid,name:p.name||p.englishName||'Researcher',role:'PM'})
+ if(project.pl?.uid)parentPeople.set(project.pl.uid,{uid:project.pl.uid,name:project.pl.name||project.pl.englishName||'Project Leader',role:'PL'})
+ const pi=project.pi?.uid?project.pi:people.find(p=>p.uid?.startsWith('pi:'))
+ if(pi?.uid)parentPeople.set(pi.uid,{uid:pi.uid,name:pi.name||'김현욱',role:'PI'})
+ const attendeePeople=[...parentPeople.values()].sort((a,b)=>['PI','PL','PM'].indexOf(a.role)-['PI','PL','PM'].indexOf(b.role))
  const mayRegister=!preview&&(canManage||(approvedMember&&(sub.participantIds||[]).includes(userUid)&&(project.members||[]).some(p=>p.uid===userUid)))
  useEffect(()=>{setRecords([]);setReady(false);setError('');if(preview||!userUid)return
   return onSnapshot(collection(db,'research_projects',project.id,'meeting_records',sub.id,'meetings'),{includeMetadataChanges:true},snap=>{setRecords(snap.docs.map(d=>{const m=d.data();return {...m,id:d.id,tasks:(m.taskIds||[]).map(k=>m.tasks[k]),stored:true}}));setReady(!snap.metadata.fromCache)},e=>setError('회의 기록 조회 실패 (Meeting records unavailable): '+e.message))
@@ -28,6 +34,7 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
     if(!previous){
      if(snap.exists())throw Error('이미 등록된 회의입니다. (Meeting already exists.)')
      if(changed.tasks.length>10)throw Error('회의당 최대 10개 해결 과제 (Maximum 10 issues per meeting)')
+     if(changed.attendeeIds.some(id=>!parentPeople.has(id)))throw Error('프로젝트 참여자가 아닌 참석자가 포함되어 있습니다. (Attendees must belong to the project.)')
      const tasks=Object.fromEntries(changed.tasks.map(t=>[t.id,t]))
      tx.set(ref,{title:changed.title,date:changed.date,notes:changed.notes,decisions:changed.decisions,attendeeIds:changed.attendeeIds,taskIds:changed.tasks.map(t=>t.id),tasks,subIndex,createdBy:uid,createdAt:serverTimestamp(),lastTaskId:''})
     }else{
@@ -42,5 +49,5 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
    return true
   }catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setSaving(false)}
  }
- return <><MeetingTracker sub={{...sub,meetings:all}} people={people} canEdit={mayRegister&&ready} canRegister={canOpenForm} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
+ return <><MeetingTracker sub={{...sub,meetings:all}} people={people} attendeePeople={attendeePeople} canEdit={mayRegister&&ready} canRegister={canOpenForm} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
 }
