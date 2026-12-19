@@ -301,7 +301,7 @@ export default function App() {
         {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
         {effectiveTab==='attendance' && <Attendance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
-        {['dashboard','performance'].includes(effectiveTab) && <div>
+        {effectiveTab==='performance' && <div>
           <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
         </div>}
         {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (

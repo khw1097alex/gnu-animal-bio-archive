@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,useCallback} from 'react'
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp,setDoc} from 'firebase/firestore'
 import {db,auth} from '../firebase'
 import {Clock,LogIn,LogOut} from 'lucide-react'
@@ -12,12 +12,13 @@ const states={pending:'검토 대기 (Pending)',approved:'승인 (Approved)',rej
 const dateKST=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
 const timeKST=t=>t?.toDate?.().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false})||'—'
 const txt=(f,k)=>String(f.get(k)||'').trim()
+const emptyLive={rows:[],ready:false,error:''}
 function useLive(path,enabled){
  const key=path.join('/'),[state,setState]=useState({key:'',rows:[],ready:false,error:''})
  useEffect(()=>{setState({key,rows:[],ready:false,error:''});if(!enabled)return
  return onSnapshot(collection(db,...path),{includeMetadataChanges:true},s=>{if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)setState({key,rows:s.docs.map(d=>({...d.data(),id:d.id})),ready:true,error:''})},e=>setState({key,rows:[],ready:false,error:e.code||e.message}))
  },[key,enabled])
- return enabled&&state.key===key?state:{rows:[],ready:false,error:''}
+ return enabled&&state.key===key?state:emptyLive
 }
 function useClock(){const [now,setNow]=useState(()=>new Date());useEffect(()=>{const id=setInterval(()=>setNow(new Date()),15000);return()=>clearInterval(id)},[]);return now}
 function useDay(){const [day,setDay]=useState(dateKST);useEffect(()=>{const id=setInterval(()=>setDay(dateKST()),15000);return()=>clearInterval(id)},[]);return day}
@@ -87,6 +88,31 @@ export function DailyAttendanceBoard({userUid,isAdmin,enabled,onOpen,selectedDay
 function BoardRow({p,day,now,policy}){
  const data=useMonth(p.id,day.slice(0,7),true),decision=useAbsence(p.id,day,true),r=data.requests.find(x=>x.id===day),d=effective(data.days.find(x=>x.id===day),r)
  return <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DDD0] py-3"><div className="min-w-0"><b className="text-sm break-words">{p.profile?.name||p.email}</b><p className="text-xs text-slate-600">{p.profile?.englishName}</p></div>{data.error||decision.error?<p className="text-xs text-red-700">조회 실패 (Unavailable)</p>:!data.ready||!decision.ready?<p className="text-xs">조회 중 (Loading)</p>:<div className="space-y-1"><StatusTags tags={dayStatus(d,r,day,now,policy,decision.record)}/><p className="text-xs text-slate-600">출근 {timeKST(d?.checkIn)} · 퇴근 {timeKST(d?.checkOut)}</p></div>}</div>
+}
+// Load each member's monthly records once; aggregate only for the PI calendar.
+const countTypes=[['근무','Working'],['퇴근 완료','Checked out'],['지각','Late'],['조퇴','Early leave'],['병가','Sick leave'],['개인휴가','Leave'],['출장','Business trip'],['무단결근','Unauthorized absence'],['외부 실험·분석','External experiment'],['재택 연구','Remote'],['수업·교육','Training'],['기타 부재','Other absence'],['출근 미등록','Not checked in'],['출근 전','Before work'],['결근 확인 필요','Absence review'],['퇴근 미등록','Missing checkout'],['부재·정정 검토 중','Pending'],['정정·부재 검토 중','Pending review'],['미등록 · 기준 미설정','No policy'],['비근무일','Non-working day']]
+function MonthlyMemberData({uid,month,onData}){
+ const d=useMonth(uid,month,true),a=useLive(['lab_attendance',uid,'months',month,'decisions'],true)
+ useEffect(()=>{onData(uid,{days:d.days,requests:d.requests,decisions:a.rows,ready:d.ready&&a.ready,error:d.error||a.error})},[uid,d.days,d.requests,a.rows,d.ready,a.ready,d.error,a.error,onData])
+ return null
+}
+export function useCalendarAttendance(month,isAdmin,enabled){
+ const now=useClock(),policy=useAttendancePolicy(enabled&&isAdmin),dir=useLive(['lab_users'],enabled&&isAdmin),[records,setRecords]=useState({})
+ const members=dir.rows.filter(r=>r.status==='active'),ids=members.map(r=>r.id)
+ const onData=useCallback((uid,data)=>setRecords(old=>({...old,[month+'|'+uid]:data})),[month])
+ const rows=ids.map(uid=>records[month+'|'+uid])
+ const ready=Boolean(isAdmin&&enabled&&policy.ready&&dir.ready&&rows.every(r=>r?.ready))
+ const error=policy.error||dir.error||rows.find(r=>r?.error)?.error||''
+ function counts(day){
+  if(!ready||day>dateKST())return null
+  const out={}
+  for(const row of rows){
+   const r=row.requests.find(x=>x.id===day),d=effective(row.days.find(x=>x.id===day),r),a=row.decisions.find(x=>x.id===day)
+   for(const tag of dayStatus(d,r,day,now,policy.policy,a)){const k=tag.text.split(' (')[0];out[k]=(out[k]||0)+1}
+  }
+  return out
+ }
+ return {ready,error,counts,types:countTypes,memberCount:ids.length,loaders:isAdmin&&enabled?ids.map(uid=><MonthlyMemberData key={month+'|'+uid} uid={uid} month={month} onData={onData}/>):null}
 }
 function totals(days,requests){
  const keys=new Set([...days.map(d=>d.id),...requests.map(r=>r.id)])
