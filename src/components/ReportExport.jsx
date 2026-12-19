@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {Printer,Download,X} from 'lucide-react'
 import {visibleSections,downloadReport,printReport} from '../services/reportExport'
-export const REPORT_TITLES={dashboard:'연구실 운영 현황',members:'연구실원 명부',users:'연구실원 승인 현황',planning:'연구기획 현황',projects:'핵심 프로젝트 현황',outputs:'종료 프로젝트 현황',attendance:'근태관리 보고서',individual:'개인성과 보고서',performance:'연구실 성과보고서',archive:'연구자료 아카이브',ideas:'콘텐츠 아이디어'}
+export const REPORT_TITLES={dashboard:'연구실 운영 현황',members:'연구실원 현황',users:'연구실원 승인 현황',planning:'연구기획 현황',projects:'핵심 프로젝트 현황',outputs:'종료 프로젝트 현황',attendance:'근태관리 보고서',individual:'개인성과 보고서',performance:'연구실 성과보고서',archive:'연구자료 아카이브',ideas:'콘텐츠 아이디어'}
 export default function ReportExport({title,scope='현재 조회 화면 · Current view',getSections,disabled=false}){
  const [open,setOpen]=useState(false),[sections,setSections]=useState([]),[selected,setSelected]=useState([]),[format,setFormat]=useState('pdf'),[error,setError]=useState('')
  function prepare(){setError('');try{const data=getSections?getSections():visibleSections(document.getElementById('report-page-content'));setSections(data);setSelected(data.map((_,i)=>i));setOpen(true)}catch(e){setError(e.message)}}
