@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, runTransaction } from 'firebase/firestore'
 import { db, auth } from '../firebase'
 import { isAdminEmail } from '../config/admin'
-export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 (Members)'],['projects','핵심 프로젝트 (Core Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
+export const FEATURES=[['dashboard','대시보드 (Dashboard)'],['members','연구실원 현황 (Members)'],['projects','핵심 프로젝트 (Core Projects)'],['individual','개인성과관리 (Individual Performance)'],['performance','전체성과관리 (Laboratory Performance)'],['archive','연구 아카이브 (Research Archive)'],['ideas','콘텐츠 아이디어 (Content Ideas)'],['image','AI 이미지 (AI Images)']]
 export const ROLE_LABELS={PI:'연구책임자 (Principal Investigator)',PL:'연구관리자 (Project Leader)',PM:'연구원 (Project Member)'}
 const defaults=role=>Object.fromEntries(FEATURES.map(([k])=>[k,(role==='PL'?['dashboard','members','projects','individual','archive']:['dashboard','projects','individual','archive']).includes(k)]))
 const field='w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2'
@@ -114,7 +114,7 @@ export function UserManagement({enabled}){
 export function ApprovedMembers({isAdmin,user,ownRecord,enabled,onManage}){
  const {records,loading,error}=useMemberRecords(Boolean(isAdmin))
  const list=isAdmin?records.filter(r=>r.status==='active'):ownRecord?.status==='active'?[ownRecord]:[]
- return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원</h1><p className="text-sm text-slate-600">Approved Members</p></div>{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</div>
+ return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원 현황</h1><p className="text-sm text-slate-600">Approved Members</p></div>{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</div>
  {isAdmin&&<div className={panel}><b>김현욱 (Hyun-Wook Kim) · PI</b><p className="text-sm text-slate-600">연구책임자 (Principal Investigator)</p></div>}
  {!isAdmin&&<p className="text-xs text-slate-600">개인정보 보호를 위해 본인의 등록 정보만 표시됩니다. (Only your own profile is displayed.)</p>}
  {!enabled&&<p>승인 시스템 활성화 필요 (Access activation required).</p>}
