@@ -1,15 +1,36 @@
 import { useState } from 'react'
 import { Lightbulb, FlaskConical, Award, ArrowRight } from 'lucide-react'
 export const WORKFLOW=[
- ['planning','연구기획','Research Planning',Lightbulb,[['proposal','과제제안서 기획','Proposal Planning'],['resources','관련 자료 수집','Resource Collection']]],
- ['projects','핵심 프로젝트','Core Projects',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
- ['outputs','프로젝트 종료','Project Closure',Award,[['conference','종료 후 학술대회 발표','Post-project Conference Presentation'],['patent','후속 특허','Follow-up Patent'],['paper','후속 논문','Follow-up Publication'],['transfer','후속 기술이전','Follow-up Technology Transfer']]]
+ ['planning','기획','Planning',Lightbulb,[['proposal','과제제안서 기획','Proposal Planning'],['resources','관련 자료 수집','Resource Collection']]],
+ ['projects','수행','Execution',FlaskConical,[['design','실험기획','Experimental Design'],['pilot','예비실험','Pilot Experiment'],['experiment','실험수행','Experiment Execution'],['results','결과정리','Results Compilation']]],
+ ['outputs','종료','Closure',Award,[['conference','종료 후 학술대회 발표','Post-project Conference Presentation'],['patent','후속 특허','Follow-up Patent'],['paper','후속 논문','Follow-up Publication'],['transfer','후속 기술이전','Follow-up Technology Transfer']]]
 ]
 export const stageOf=p=>['planning','projects','outputs'].includes(p.workflowStage)?p.workflowStage:'projects'
 const box='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-5'
 const field='w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2 text-sm'
-export function WorkflowOverview({projects,onNavigate,allowed}){
- return <section className={box+' space-y-4'}><div><h2 className="font-semibold text-xl">연구 수행 체계</h2><p className="text-sm text-slate-600">Research Workflow</p></div><div className="grid gap-3 md:grid-cols-3">{WORKFLOW.filter(([key])=>!allowed||allowed.includes(key)).map(([key,ko,en,Icon])=><button type="button" key={key} onClick={()=>onNavigate(key)} className="text-left rounded-lg border border-[#E4E7EC] p-4 hover:bg-[#F6F7F9]"><div className="flex items-center justify-between text-[#8B6F3D]"><Icon className="h-6 w-6"/><ArrowRight className="h-4 w-4"/></div><p className="mt-3 font-semibold">{ko}</p><p className="text-xs text-slate-600">{en}</p><p className="mt-2 text-2xl font-semibold">{projects.filter(p=>stageOf(p)===key).length}</p></button>)}</div></section>
+export function WorkflowOverview({projects,onNavigate,allowed,current,loading=false,sample=false}){
+ const stages=WORKFLOW.filter(([key])=>!allowed||allowed.includes(key))
+ if(!stages.length)return null
+ return <section className={box+' space-y-3'}>
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <h2 className="text-xl font-semibold">{current?'프로젝트':'프로젝트 진행 현황'}</h2>
+   <span className="text-sm text-slate-500">{sample?'예시 데이터':loading?'조회 중…':'프로젝트 '+projects.length+'건 · 세부 '+projects.reduce((n,p)=>n+(p.subprojects?.length||0),0)+'건'}</span>
+  </div>
+  <nav aria-label="프로젝트 단계별 보기" className="flex items-center gap-1 sm:gap-3">
+   {stages.map(([key,ko,en,Icon],index)=>{
+    const active=current===key
+    return <div key={key} className="flex flex-1 min-w-0 items-center gap-1 sm:gap-3">
+     {index>0&&<ArrowRight aria-hidden="true" className="hidden sm:block h-4 w-4 shrink-0 text-slate-400"/>}
+     <button type="button" aria-current={active?'step':undefined} onClick={()=>onNavigate(key)}
+      className={'flex-1 min-w-0 rounded-xl border p-2 text-left transition sm:p-4 '+(active?'border-[#38465A] bg-[#38465A] text-white':'border-[#D9DEE6] bg-white text-slate-800 hover:border-[#A6864A]')}>
+      <span className="flex items-center gap-1.5"><Icon className="hidden sm:block h-4 w-4"/><b className="text-sm sm:text-base">0{index+1} {ko}</b></span>
+      <span className="block text-xs opacity-80">{en}</span>
+      <strong className="mt-2 block text-xl tabular-nums">{loading||sample?'—':projects.filter(p=>stageOf(p)===key).length}</strong>
+     </button>
+    </div>
+   })}
+  </nav>
+ </section>
 }
 export function WorkflowRecords({project,stage,canEdit,onSave}){
  const config=WORKFLOW.find(x=>x[0]===stage)||WORKFLOW[1]
