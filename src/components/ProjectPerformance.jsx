@@ -10,6 +10,31 @@ const id=()=>crypto.randomUUID()
 const val=(f,k)=>String(f.get(k)||'').trim()
 function Heading({ko,en}){return <div><h3 className="font-semibold">{ko}</h3><p className="text-xs text-slate-600">{en}</p></div>}
 function SelectOptions({values}){return Object.entries(values).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+export function AnnualAchievementChart({project,onDetails}){
+ const current=reportingYear(project)
+ const start=Number(project.year)||current
+ const duration=Number(project.totalProjectYears)||1
+ const years=[...new Set([current,...Object.keys(project.annualTargets||{}).map(Number),...projectOutputs(project).filter(o=>o.status==='completed'&&o.actualDate).map(o=>Number(String(o.actualDate).slice(0,4))),...Array.from({length:Math.min(100,Math.max(1,Math.floor(duration)))},(_,i)=>start+i)])].filter(y=>Number.isInteger(y)&&y>=1900&&y<=2100).sort((a,b)=>a-b)
+ const [selection,setSelection]=useState(null)
+ const year=years.includes(selection)?selection:current
+ function summarize(y){
+  const targets=project.annualTargets?.[y]||{}
+  const actual=confirmedOutputs([project],y)
+  const rows=Object.entries(OUTPUT_TYPES).map(([k,label])=>({key:k,label,target:Math.max(0,Number(targets[k])||0),actual:actual.filter(o=>o.type===k).length})).filter(r=>r.target>0||r.actual>0)
+  const target=rows.reduce((n,r)=>n+r.target,0),achieved=rows.filter(r=>r.target>0).reduce((n,r)=>n+Math.min(r.target,r.actual),0)
+  return {rows,target,actual:actual.length,achieved,rate:target?Math.round(achieved/target*100):null}
+ }
+ const selected=summarize(year)
+ const scale=Math.max(1,...selected.rows.flatMap(r=>[r.target,r.actual]))
+ return <section className="rounded-xl border border-[#E6DDD0] bg-white p-4 sm:p-5 space-y-4" aria-label="연차별 성과 달성 현황 (Annual Achievement)">
+  <div className="flex flex-wrap items-center justify-between gap-2"><Heading ko="연차별 성과 달성 현황" en="Annual Achievement Overview"/>{onDetails&&<button type="button" className={outline} onClick={onDetails}>성과관리 상세 (Performance Details)</button>}</div>
+  <div className="grid gap-3 sm:grid-cols-3">{[['성과목표 (Targets)',selected.target],['확정 실적 (Confirmed)',selected.actual],['목표 달성률 (Achievement)',selected.rate===null?'—':selected.rate+'%']].map(([label,v])=><div key={label} className="rounded-lg border border-[#E6DDD0] bg-[#FAF8F3] p-3"><p className="text-xs text-slate-600">{label} · {year}</p><p className="text-2xl font-semibold tabular-nums text-[#72582D]">{v}</p></div>)}</div>
+  <div><h4 className="text-sm font-medium mb-2">연차별 달성률 (Achievement by Year)</h4><div className="max-h-64 overflow-y-auto space-y-2">{years.map(y=>{const r=summarize(y);return <button key={y} type="button" aria-pressed={year===y} onClick={()=>setSelection(y)} className={'flex w-full items-center gap-3 rounded-lg border p-2 text-left '+(year===y?'border-[#A6864A] bg-[#FAF8F3]':'border-transparent hover:bg-[#FAF8F3]')}><span className="w-24 shrink-0 text-xs font-medium">{y>=start?(y-start+1)+'차년도 · ':''}{y}</span><span className="relative h-3 flex-1 rounded bg-[#F3EBDD] overflow-hidden"><span className="block h-full rounded bg-[#A6864A]" style={{width:(r.rate||0)+'%'}}/></span><span className="w-24 text-right text-xs tabular-nums">{r.rate===null?'목표 미설정':r.rate+'% · '+r.achieved+'/'+r.target}</span></button>})}</div></div>
+  <div className="border-t border-[#E6DDD0] pt-3"><div className="flex flex-wrap justify-between items-center gap-2"><h4 className="text-sm font-medium">{year}년 성과 유형별 목표 대비 실적 (Target vs. Actual)</h4><div className="flex gap-3 text-xs text-slate-600"><span className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-[#E6DDD0]"/>목표 (Target)</span><span className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-[#8B6F3D]"/>확정 (Actual)</span></div></div>
+  {!selected.rows.length?<p className="mt-3 text-sm text-slate-500">설정된 목표 또는 확정 실적이 없습니다. 연차별 성과관리에서 목표를 설정하세요. (Set annual targets to display progress.)</p>:<div className="mt-3 space-y-3">{selected.rows.map(r=><div key={r.key} className="grid gap-1 sm:grid-cols-[minmax(120px,1fr)_2fr_64px] sm:items-center"><span className="text-xs break-words">{r.label}</span><div className="space-y-1"><div className="flex items-center gap-2"><div className="flex-1 h-2.5 bg-[#FAF8F3] rounded"><div className="h-full rounded bg-[#E6DDD0]" style={{width:r.target/scale*100+'%'}}/></div><span className="w-9 text-right text-xs tabular-nums">{r.target}</span></div><div className="flex items-center gap-2"><div className="flex-1 h-2.5 bg-[#FAF8F3] rounded"><div className="h-full rounded bg-[#8B6F3D]" style={{width:r.actual/scale*100+'%'}}/></div><span className="w-9 text-right text-xs tabular-nums">{r.actual}</span></div></div><span className="text-right text-xs font-medium tabular-nums text-[#72582D]">{r.target?Math.round(r.actual/r.target*100)+'%':'—'}</span></div>)}</div>}</div>
+  <p className="text-xs text-slate-600">종합 달성률은 유형별 목표 수량 이내의 확정 실적 합계 ÷ 전체 목표 수량으로 계산합니다. 초과 실적이 다른 유형의 미달을 상쇄하지 않으며, 목표 미설정 성과와 계획 실적은 달성률에서 제외됩니다. (Overall achievement caps each type at its target; only confirmed outputs count.)</p>
+ </section>
+}
 export function AnnualPerformance({project,canEdit,onSave}){
  const [year,setYear]=useState(String(reportingYear(project)))
  const [editing,setEditing]=useState(false),[targets,setTargets]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
