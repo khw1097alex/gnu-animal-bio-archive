@@ -28,9 +28,9 @@ const fields=groups.flatMap(g=>g[2])
 const independentFields=new Set(['participationType','englishTitle'])
 const applicable=(k,role)=>role!=='independent'||independentFields.has(k)
 export function initialProjectInfo(p={}){return Object.fromEntries(fields.map(([k])=>[k,String(p[k]??'')]))}
-export function validateProjectInfo(info,phase,{requireEnglish=true}={}){
+export function validateProjectInfo(info,phase,{requireEnglish=true,allowIncomplete=false}={}){
  const result=Object.fromEntries(fields.filter(([k])=>applicable(k,info.participationType)).map(([k])=>[k,String(info[k]??'').trim()]))
- if(!Object.hasOwn(PARTICIPATION_TYPES,result.participationType))throw Error('과제 참여 구분을 선택하세요. (Select a participation role.)')
+ if((!allowIncomplete||result.participationType)&&!Object.hasOwn(PARTICIPATION_TYPES,result.participationType))throw Error('과제 참여 구분을 선택하세요. (Select a participation role.)')
  if(result.designatedInstitute&&!Object.hasOwn(DESIGNATED_INSTITUTES,result.designatedInstitute))throw Error('교내지정연구소를 확인하세요. (Check the designated university research institute.)')
  if(requireEnglish&&result.participationType!=='independent'&&!result.englishTitle)throw Error('영문 과제명을 입력하세요. (Enter the English project title.)')
  if(result.participationType==='independent')return result
@@ -39,12 +39,12 @@ export function validateProjectInfo(info,phase,{requireEnglish=true}={}){
  for(const k of ['annualStartDate','annualEndDate'])if(result[k]&&((result.startDate&&result[k]<result.startDate)||(result.endDate&&result[k]>result.endDate)))throw Error('해당 연차 연구기간은 총 연구기간 이내여야 합니다. (Annual dates must fall within the project period.)')
  return result
 }
-export function ProjectInfoFields({value,onChange,requireEnglish=true}){
- return <div className="space-y-4">{value.participationType==='independent'&&<p className="rounded-lg bg-[#F3EBDD] p-3 text-sm">미과제구성 프로젝트는 공식 과제정보 입력 없이 등록할 수 있습니다. (Independent projects do not require formal grant information.)</p>}{groups.filter(g=>g[2].some(([k])=>applicable(k,value.participationType))).map(([ko,en,fs])=><fieldset key={en} className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><legend className="px-2 text-sm font-semibold text-[#8B6F3D]">{ko}<span className="block text-xs font-normal text-slate-600">{en}</span></legend><div className="grid gap-3 sm:grid-cols-2">{fs.filter(([k])=>applicable(k,value.participationType)).map(([k,ko,en,type,required])=><label key={k} className={'block min-w-0 text-sm '+(type==='textarea'||k==='englishTitle'?'sm:col-span-2':'')}><span className="font-medium">{ko}{required&&requireEnglish&&(k!=='englishTitle'||value.participationType!=='independent')?' *':''}</span><span className="block text-xs text-slate-600">{en}</span>{type==='institute'?<select className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}><option value="">미지정 (Unassigned)</option>{Object.entries(DESIGNATED_INSTITUTES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>:type==='select'?<select required className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}><option value="">선택 (Select)</option>{Object.entries(PARTICIPATION_TYPES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>:type==='textarea'?<textarea rows={3} className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}/>:<input type={type} required={Boolean(required&&requireEnglish&&(k!=='englishTitle'||value.participationType!=='independent'))} min={type==='number'?1:undefined} max={type==='number'?100:undefined} step={type==='number'?1:undefined} className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}/>}</label>)}</div></fieldset>)}</div>
+export function ProjectInfoFields({value,onChange,requireEnglish=true,allowIncomplete=false}){
+ return <div className="space-y-4">{value.participationType==='independent'&&<p className="rounded-lg bg-[#F3EBDD] p-3 text-sm">미과제구성 프로젝트는 공식 과제정보 입력 없이 등록할 수 있습니다. (Independent projects do not require formal grant information.)</p>}{groups.filter(g=>g[2].some(([k])=>applicable(k,value.participationType))).map(([ko,en,fs])=><fieldset key={en} className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><legend className="px-2 text-sm font-semibold text-[#8B6F3D]">{ko}<span className="block text-xs font-normal text-slate-600">{en}</span></legend><div className="grid gap-3 sm:grid-cols-2">{fs.filter(([k])=>applicable(k,value.participationType)).map(([k,ko,en,type,required])=><label key={k} className={'block min-w-0 text-sm '+(type==='textarea'||k==='englishTitle'?'sm:col-span-2':'')}><span className="font-medium">{ko}{required&&requireEnglish&&(k!=='englishTitle'||value.participationType!=='independent')?' *':''}</span><span className="block text-xs text-slate-600">{en}</span>{type==='institute'?<select className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}><option value="">미지정 (Unassigned)</option>{Object.entries(DESIGNATED_INSTITUTES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>:type==='select'?<select required={!allowIncomplete} className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}><option value="">선택 (Select)</option>{Object.entries(PARTICIPATION_TYPES).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>:type==='textarea'?<textarea rows={3} className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}/>:<input type={type} required={Boolean(required&&requireEnglish&&(k!=='englishTitle'||value.participationType!=='independent'))} min={type==='number'?1:undefined} max={type==='number'?100:undefined} step={type==='number'?1:undefined} className={inputClass} value={value[k]??''} onChange={e=>onChange({...value,[k]:e.target.value})}/>}</label>)}</div></fieldset>)}</div>
 }
 export function ProjectInfoPanel({project,canEdit,onSave,initialEditing=false,onCancelEdit,planEnabled=false}){
  const [editing,setEditing]=useState(initialEditing),[value,setValue]=useState(()=>initialProjectInfo(project)),[error,setError]=useState(''),[busy,setBusy]=useState(false)
- const basicFrom=p=>({title:String(p.title??''),year:String(p.year??new Date().getFullYear()),projectYear:String(p.projectYear??1),description:String(p.description??'')})
+ const basicFrom=p=>({title:String(p.title??''),year:String(p.year??''),projectYear:String(p.projectYear??''),description:String(p.description??'')})
  const [basic,setBasic]=useState(()=>basicFrom(project))
  const [planFile,setPlanFile]=useState(null)
  const reset=()=>{setValue(initialProjectInfo(project));setBasic(basicFrom(project));setPlanFile(null);setError('')}
@@ -54,9 +54,9 @@ export function ProjectInfoPanel({project,canEdit,onSave,initialEditing=false,on
   setBusy(true);setError('')
   let uploaded=null
   try{
-   const title=basic.title.trim(),year=Number(basic.year),phase=Number(basic.projectYear),independent=value.participationType==='independent'
-   if(!title||!Number.isInteger(year)||year<1900||year>2100||(!independent&&(!Number.isInteger(phase)||phase<1||phase>100)))throw Error('개시연도, 과제명, 연차를 확인하세요. (Check start year, title and project year.)')
-   const metadata=validateProjectInfo(value,phase)
+   const title=basic.title.trim()||'미정 핵심 프로젝트 (Untitled Core Project)',year=basic.year?Number(basic.year):null,phase=basic.projectYear?Number(basic.projectYear):null,independent=value.participationType==='independent'
+   if((year!==null&&(!Number.isInteger(year)||year<1900||year>2100))||(!independent&&phase!==null&&(!Number.isInteger(phase)||phase<1||phase>100)))throw Error('개시연도, 과제명, 연차를 확인하세요. (Check start year, title and project year.)')
+   const metadata=validateProjectInfo(value,phase,{requireEnglish:false,allowIncomplete:true})
    if(planFile)uploaded=await uploadPlan(planFile,planEnabled)
    await onSave({...metadata,title,year,projectYear:independent?null:phase,description:basic.description.trim(),...(uploaded?{researchPlan:uploaded}:{})},'핵심 프로젝트 정보 변경 (Project information updated)')
    setEditing(false);onCancelEdit?.()
@@ -66,12 +66,12 @@ export function ProjectInfoPanel({project,canEdit,onSave,initialEditing=false,on
  <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">핵심 프로젝트 기본정보</h3><p className="text-xs text-slate-600">Core Project Information</p></div>{canEdit&&<button type="button" disabled={busy} onClick={()=>{if(editing)cancel();else{reset();setEditing(true)}}} className="rounded-lg border border-[#D9DEE6] px-3 py-2 text-sm text-[#8B6F3D]">{editing?'취소 (Cancel)':'핵심 프로젝트 정보 수정 (Edit Core Project Information)'}</button>}</div>
  {editing&&canEdit?<form onSubmit={submit} className="space-y-4">
  <fieldset className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><legend className="px-2 text-sm font-semibold text-[#8B6F3D]">핵심 프로젝트 식별정보 (Core Project Identity)</legend><div className="grid gap-3 sm:grid-cols-2">
- <label className="block text-sm">개시연도 (Start Year) *<input type="number" required min="1900" max="2100" step="1" value={basic.year} onChange={e=>setBasic({...basic,year:e.target.value})} className={inputClass}/></label>
- {value.participationType!=='independent'&&<label className="block text-sm">해당 연차 (Project Year) *<input type="number" required min="1" max="100" step="1" value={basic.projectYear} onChange={e=>setBasic({...basic,projectYear:e.target.value})} className={inputClass}/></label>}
- <label className="block text-sm sm:col-span-2">국문 핵심 프로젝트명 (Korean Core Project Title) *<input required value={basic.title} onChange={e=>setBasic({...basic,title:e.target.value})} className={inputClass}/></label>
+ <label className="block text-sm">개시연도 (Start Year)<input type="number" min="1900" max="2100" step="1" value={basic.year} onChange={e=>setBasic({...basic,year:e.target.value})} className={inputClass}/></label>
+ {value.participationType!=='independent'&&<label className="block text-sm">해당 연차 (Project Year)<input type="number" required min="1" max="100" step="1" value={basic.projectYear} onChange={e=>setBasic({...basic,projectYear:e.target.value})} className={inputClass}/></label>}
+ <label className="block text-sm sm:col-span-2">국문 핵심 프로젝트명 (Korean Core Project Title)<input value={basic.title} onChange={e=>setBasic({...basic,title:e.target.value})} className={inputClass}/></label>
  <label className="block text-sm sm:col-span-2">과제 개요 (Project Overview)<textarea rows={3} value={basic.description} onChange={e=>setBasic({...basic,description:e.target.value})} className={inputClass}/></label>
  </div></fieldset>
- <ProjectInfoFields value={value} onChange={setValue}/>
+ <ProjectInfoFields value={value} onChange={setValue} requireEnglish={false} allowIncomplete/>
  <ResearchPlanField file={planFile} onFile={setPlanFile} existing={project.researchPlan} enabled={planEnabled} disabled={busy}/>
  {error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}
  <div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={cancel} className="rounded-lg border border-[#D9DEE6] px-4 py-2 text-sm">취소 (Cancel)</button><button type="submit" disabled={busy} className="workspace-button rounded-lg bg-[#8B6F3D] px-4 py-2 text-white disabled:opacity-50">{busy?'저장 중 (Saving)...':'변경사항 저장 (Save Changes)'}</button></div>

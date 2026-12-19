@@ -177,17 +177,13 @@ export default function ResearchProjects({
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!isAdmin) return
-    if (!newTitle.trim() || !Number.isInteger(Number(newYear)) || Number(newYear)<1900 || Number(newYear)>2100 || (newInfo.participationType!=='independent'&&(!Number.isInteger(Number(newProjectYear)) || Number(newProjectYear)<1 || Number(newProjectYear)>100))) {
-      setCreateError('개시연도, 과제명, 연차를 확인하세요. (Check start year, project title and project year.)')
-      return
-    }
     let uploaded=null
     try {
       setSaving(true)
       setCreateError('')
-      const info=validateProjectInfo(newInfo,newProjectYear)
+      const info=validateProjectInfo(newInfo,newProjectYear,{requireEnglish:false,allowIncomplete:true})
       if(!userUid||!userEmail)throw Error('연구책임자 로그인 확인 필요 (PI login required)')
-      if(!directory.ready||!newLeader)throw Error('승인된 담당 PL을 지정하세요. (Select an approved project leader.)')
+      if((newLeader||newMembers.length)&&!directory.ready)throw Error('선택한 연구원 정보를 확인할 수 없습니다. 선택을 해제하거나 목록을 확인하세요. (Check selected researchers.)')
       const team={...resolveTeam(directory,newLeader,newMembers),pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
       if(newPlan)uploaded=await uploadPlan(newPlan,planEnabled)
       await onAddProject({
@@ -196,9 +192,9 @@ export default function ResearchProjects({
         workflowRecords: [],
         annualTargets: {},
         subprojects: [],
-        projectYear: newInfo.participationType==='independent'?null:Number(newProjectYear),
-        year: Number(newYear) || new Date().getFullYear(),
-        title: newTitle.trim(),
+        projectYear: newInfo.participationType==='independent'||!newProjectYear?null:Number(newProjectYear),
+        year: newYear?Number(newYear):null,
+        title: newTitle.trim()||'미정 핵심 프로젝트 (Untitled Core Project)',
         description: newDesc.trim(),
         ...info,
         ...team,
@@ -299,7 +295,7 @@ export default function ResearchProjects({
           >
             <div className="text-sm font-semibold text-[#8B6F3D]">
               새 핵심 프로젝트 생성 (연구책임자 전용) (Create Core Project — PI Only)
-            </div>
+            </div><p className="text-xs text-slate-600">PI는 미입력 항목이 있어도 등록할 수 있으며 추후 보완할 수 있습니다. (PI may register incomplete projects.)</p>
             {createError && (
               <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 border border-rose-200">
                 <AlertCircle className="h-4 w-4 shrink-0" />
@@ -308,13 +304,13 @@ export default function ResearchProjects({
             )}
             <div className="grid gap-3 sm:grid-cols-4">
               <label className="text-sm">개시연도 (Start Year)
-                <input required type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+                <input type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
-              <label className="sm:col-span-2 text-sm">국문 핵심 프로젝트명 (Korean Core Project Title) *
-                <input required type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+              <label className="sm:col-span-2 text-sm">국문 핵심 프로젝트명 (Korean Core Project Title)
+                <input type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
               {newInfo.participationType!=='independent'&&<label className="text-sm">연차 (Project Year)
-                <input required type="number" min="1" max="100" value={newProjectYear} onChange={e=>setNewProjectYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+                <input type="number" min="1" max="100" value={newProjectYear} onChange={e=>setNewProjectYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>}
               <textarea
                 rows={2}
@@ -323,9 +319,9 @@ export default function ResearchProjects({
                 onChange={(e) => setNewDesc(e.target.value)}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
               />
-              <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo}/></div>
+              <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo} requireEnglish={false} allowIncomplete/></div>
               <div className="sm:col-span-4"><ResearchPlanField file={newPlan} onFile={setNewPlan} enabled={planEnabled} disabled={saving}/></div>
-              <div className="sm:col-span-4"><TeamPicker pi={{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} requireLeader directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
+              <div className="sm:col-span-4"><TeamPicker pi={{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -337,7 +333,7 @@ export default function ResearchProjects({
               </button>
               <button
                 type="submit"
-                disabled={saving||!directory.ready||!newLeader}
+                disabled={saving}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? '저장 중 (Saving)...' : '핵심 프로젝트 생성 (Create Core Project)'}
@@ -605,10 +601,10 @@ function ProjectDetailView({
 
   const handleSaveTeam = async (e) => {
     e.preventDefault()
-    if (!isAdmin||teamSaving||!directory.ready) return
+    if (!isAdmin||teamSaving) return
     setTeamError('');setTeamSaving(true)
     try {
-      if(!userUid||!userEmail||!leader)throw Error('연구책임자 로그인 및 담당 PL을 확인하세요. (Verify PI login and assign a PL.)')
+      if(!userUid||!userEmail)throw Error('연구책임자 로그인 확인 필요 (PI login required)')
       const team={...resolveTeam(directory,leader,teamMembers),pi:project.pi?.uid?project.pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
       await saveProjectUpdate(team,'연구 참여자 변경 (Research team updated)')
       setEditingTeam(false)
@@ -891,7 +887,7 @@ function ProjectDetailView({
       {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">핵심 프로젝트 진행 단계 <span className="block text-xs font-normal text-slate-600">Core Project Lifecycle</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;try{await saveProjectUpdate({workflowStage:stage},'핵심 프로젝트 진행 단계 변경 (Lifecycle updated)')}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제 선정 후 핵심 프로젝트 운영으로 변경하세요.</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!exampleSelected&&!isSamplePreview} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
@@ -918,10 +914,10 @@ function ProjectDetailView({
 
             {editingTeam && isAdmin ? (
               <form onSubmit={handleSaveTeam} className="space-y-3">
-                <TeamPicker pi={project.pi||{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} requireLeader directory={directory} leader={leader} members={teamMembers} onLeader={setLeader} onMembers={setTeamMembers}/>
+                <TeamPicker pi={project.pi||{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}}  directory={directory} leader={leader} members={teamMembers} onLeader={setLeader} onMembers={setTeamMembers}/>
                 {teamError&&<p role="alert" className="text-red-700">{teamError}</p>}
                 <button
-                  type="submit" disabled={!directory.ready||teamSaving||!leader}
+                  type="submit" disabled={teamSaving}
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer disabled:opacity-50"
                 >
                   참여자 설정 저장 (Save Team)
