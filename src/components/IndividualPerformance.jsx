@@ -17,6 +17,31 @@ const indicators={
  skills:[['교육 이수','시간','과정명과 이수 기간, 총 이수 시간'],['분석기법 습득','종','기법명과 독립 수행 결과'],['자격 취득','개','자격명과 취득일']],
  service:[['멘토링','회','지도 주제와 진행일'],['장비 점검','회','장비명과 점검일, 조치 사항'],['연구실 운영 지원','시간','지원 내용과 활동일, 총 시간']]
 }
+// Keep publication details in the existing goal title so older clients and reports can read them.
+function paperTitle(f){
+ return val(f,'title')+'\n학술지: '+val(f,'journal')+'\n저자 역할: '+val(f,'authorRole')+'\n투고예정일: '+val(f,'submissionDate')
+}
+function PaperFields({initial=''}){
+ const [,stage='',title='',journal='',role='',date='']=initial.match(/^(\[(?:논문 투고|게재 승인|논문 게재)\] )?([^\n]*)\n학술지: (.+)\n저자 역할: (.+)\n투고예정일: (.+)$/)||[null,'',initial]
+ return <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
+  <input type="hidden" name="paperStage" value={stage}/>
+  <label className="text-sm sm:col-span-2">논문명 (Title)
+   <input className={field} name="title" defaultValue={title} required pattern=".*\S.*" maxLength={300}/>
+  </label>
+  <label className="text-sm sm:col-span-2">학술지 (Journal)
+   <input className={field} name="journal" defaultValue={journal} required pattern=".*\S.*" maxLength={140}/>
+  </label>
+  <label className="text-sm">저자 역할 (Author Role)
+   <select name="authorRole" className={field} defaultValue={role} required>
+    <option value="">역할 선택</option>
+    {['주저자','공동주저자','공저자'].map(r=><option key={r}>{r}</option>)}
+   </select>
+  </label>
+  <label className="text-sm">투고예정일 (Planned Submission)
+   <input className={field} name="submissionDate" type="date" defaultValue={date} max="9999-12-31" required/>
+  </label>
+ </div>
+}
 function GoalFields({area}){
  const [name,choose]=useState(indicators[area][0][0])
  const metric=indicators[area].find(m=>m[0]===name)
@@ -27,11 +52,11 @@ function GoalFields({area}){
     <option value="">직접 입력 (Custom)</option>
    </select>
   </label>
-  <label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
+  {area==='publication'?<PaperFields/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
    <input name="title" className={field} required pattern=".*\S.*" maxLength={name?497-name.length:500} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요':'지표명과 목표를 입력하세요'}/>
-  </label>
+  </label>}
   <label key={'target'+name} className="text-sm">반기 목표 (Target)
-   <input name="target" className={field} required type="number" min="1" max="100000" step="1"/>
+   <input name="target" defaultValue={area==="publication"?1:undefined} className={field} required type="number" min="1" max="100000" step="1"/>
   </label>
   <label className="text-sm">단위 (Unit)
    <input key={name} name="unit" className={field+' read-only:bg-slate-50'} required pattern=".*\S.*" readOnly={!!metric} defaultValue={metric?.[1]||''} maxLength={50} placeholder="건, 편, 회"/>
@@ -60,7 +85,7 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  const [category,setCategory]=useState(g.category)
  async function save(e){
   e.preventDefault();const f=new FormData(e.currentTarget),target=Number(f.get('target')),actual=Number(f.get('actual'))
-  const next={category,title:val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
+  const next={category,title:category==='publication'?String(f.get('paperStage')||'')+paperTitle(f):val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
   const editReason=val(f,'editReason')
   const status=g.status==='approved'?'submitted':g.status
   if(!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
@@ -81,7 +106,7 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  <div className="flex justify-between items-center gap-2"><h4 className="font-semibold text-[#72582D]">PI 성과 수정 (Edit Performance)</h4><button type="button" className={outline} onClick={onCancel}>취소 (Cancel)</button></div>
  {g.status==='approved'&&<p className="text-xs text-red-700">승인된 성과를 수정하면 검토 대기 상태로 전환됩니다. 저장 후 다시 승인하세요. (Approved results require reapproval after editing.)</p>}
  <label className="text-sm">성과 영역 (Category)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
- <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title} className={field}/></label>
+ {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title} className={field}/></label>}
  <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">목표 수량 (Target)<input name="target" type="number" min="1" max="100000" step="1" required defaultValue={g.target} className={field}/></label><label className="text-sm">실제 수량 (Actual)<input name="actual" type="number" min="0" max="100000" step="1" required defaultValue={g.actual||0} className={field}/></label><label className="text-sm">단위 (Unit)<input name="unit" required maxLength={50} defaultValue={g.unit} className={field}/></label></div>
  { [['summary','실제 성과 및 결과물 (Results)',20000],['evidence','증빙자료 / 링크 (Evidence)',4000],['reason','미달성 원인 / 개선계획 (Reason & Improvement)',10000],['feedback','PI 의견 (PI Feedback)',10000]].map(([k,l,max])=><label key={k} className="block text-sm">{l}<textarea name={k} className={field} rows={2} maxLength={max} defaultValue={g[k]||''}/></label>)}
  <label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} name="linkedKey" defaultValue={g.linkedKey||''}><option value="">없음 (None)</option>{g.linkedKey&&!linked.some(o=>outputKey(o)===g.linkedKey)&&<option value={g.linkedKey}>기존 연계 성과 (Existing link)</option>}{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label>
@@ -101,7 +126,7 @@ function GoalCard({g,base,canStudent,isAdmin,locked,linked,perform}){
  const ref=doc(db,...base,'goals',g.id)
  function submit(e){e.preventDefault();const n=Number(actual);if(!Number.isInteger(n)||n<0||n>100000||!summary.trim()||(n>0&&!evidence.trim()&&!linkedKey)||(n<g.target&&!reason.trim()))return perform(async()=>{throw Error('실적, 증빙 및 미달 사유를 확인하세요. (Check results, evidence and reason.)')});return perform(()=>updateDoc(ref,{actual:n,summary:summary.trim(),evidence:evidence.trim(),reason:reason.trim(),linkedKey,status:'submitted',submittedAt:serverTimestamp()}))}
  function approve(status){if(status==='revision'&&!feedback.trim())return perform(async()=>{throw Error('수정 요청 사유를 입력하세요. (Enter revision feedback.)')});return perform(()=>updateDoc(ref,{status,feedback:feedback.trim(),reviewedAt:serverTimestamp()}))}
- return <article className="rounded-lg border border-[#E4E7EC] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{g.title}</b><p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 '+g.month+' · ':''}반기 목표 {g.target} {g.unit}</p></div><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-[#72582D]">{statuses[g.status]||g.status}</span>{isAdmin&&!locked&&<button type="button" className={outline} onClick={()=>setPIEditing(v=>!v)}>{piEditing?'닫기 (Close)':'성과 수정 (Edit)'}</button>}</div></div>{piEditing&&isAdmin&&!locked&&<PIEditGoal g={g} base={base} linked={linked} perform={perform} onCancel={()=>setPIEditing(false)}/>}
+ return <article className="rounded-lg border border-[#E4E7EC] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{g.title.split('\n')[0]}</b>{g.title.includes('\n')&&<p className="whitespace-pre-line break-words text-sm text-slate-700">{g.title.split('\n').slice(1).join('\n')}</p>}<p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 '+g.month+' · ':''}반기 목표 {g.target} {g.unit}</p></div><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-[#72582D]">{statuses[g.status]||g.status}</span>{isAdmin&&!locked&&<button type="button" className={outline} onClick={()=>setPIEditing(v=>!v)}>{piEditing?'닫기 (Close)':'성과 수정 (Edit)'}</button>}</div></div>{piEditing&&isAdmin&&!locked&&<PIEditGoal g={g} base={base} linked={linked} perform={perform} onCancel={()=>setPIEditing(false)}/>}
  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:Math.min(100,rate(g))+'%'}}/></div><b className="text-red-700">승인 기준 {rate(g)}%</b></div>
  {editable?<form onSubmit={submit} className="space-y-2"><label className="text-sm">실적 입력 / 수정 (Actual) · {g.unit}<input className={field} type="number" min="0" max="100000" step="1" required value={actual} onChange={e=>setActual(e.target.value)}/></label><p className="text-sm text-[#72582D]">입력 기준 {actual!==""?fmt(Math.round(100*Number(actual)/g.target)):"—"} · 승인 후 달성률에 반영됩니다.</p><label className="text-sm">실제 성과 및 결과물 (Results)<textarea className={field} required placeholder={resultHint(g)} maxLength={20000} value={summary} onChange={e=>setSummary(e.target.value)}/></label><label className="text-sm">증빙자료 / 링크 (Evidence) {Number(actual)>0&&!linkedKey&&"· 필수 또는 성과 연결"}<textarea className={field} maxLength={4000} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} value={linkedKey} onChange={e=>setLinkedKey(e.target.value)}><option value="">없음 (None)</option>{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label><label className="text-sm">미달성 원인 / 개선계획 {Number(actual)<g.target&&"· 필수"}<textarea className={field} maxLength={10000} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className={btn}>반기 실적 제출 (Submit Half-year Results)</button></form>:<div className="text-sm space-y-1"><p>실적 (Actual): {g.actual||0} / {g.target} {g.unit}</p>{g.summary&&<p className="whitespace-pre-wrap break-words">{g.summary}</p>}{g.evidence&&(safeUrl(g.evidence)?<a href={g.evidence} target="_blank" rel="noreferrer" className="underline text-[#8B6F3D]">증빙자료 (Evidence)</a>:<p className="whitespace-pre-wrap break-words">증빙: {g.evidence}</p>)}{g.linkedKey&&<p className="break-words">연계 성과: {linked.find(o=>outputKey(o)===g.linkedKey)?.title||g.linkedKey}</p>}{g.reason&&<p className="whitespace-pre-wrap break-words">미달 원인: {g.reason}</p>}</div>}
  {g.feedback&&<p className="rounded bg-[#F6F7F9] p-2 text-sm whitespace-pre-wrap break-words">PI 의견: {g.feedback}</p>}
@@ -206,7 +231,7 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,projects=
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+val(f,'title'),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
+ async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'title')),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
  return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">개인성과관리</h1><p className="text-sm text-slate-600">Individual Performance Management</p></div>
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
  <div className={panel+' grid gap-3 sm:grid-cols-3'}>{isAdmin&&<label className="text-sm">연구실원 (Researcher)<select className={field} value={selected} onChange={e=>{setSelected(e.target.value);setError('')}}><option value="">선택 (Select)</option>{members.map(r=><option key={r.id} value={r.id}>{r.profile?.name} / {r.profile?.englishName} · {r.role}</option>)}</select></label>}<label className="text-sm">연도 (Year)<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label><label className="text-sm">반기 (Half-year)<select className={field} value={half} onChange={e=>setHalf(Number(e.target.value))}><option value={1}>상반기 (Jan–Jun)</option><option value={2}>하반기 (Jul–Dec)</option></select></label></div>
