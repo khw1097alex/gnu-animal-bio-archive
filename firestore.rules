@@ -357,6 +357,49 @@ service cloud.firestore {
   function performanceCount(x) { return x is int && x >= 0 && x <= 100000; }
   function performanceScore(x) { return x is number && x >= 0 && x <= 100000; }
   function performanceRating(x) { return x is int && x >= 1 && x <= 5; }
+  function piEditableFields() { return ['category','title','target','unit','actual','summary','evidence','reason','linkedKey','feedback','status']; }
+  function piGoalPath(uid,period,goalId) {
+   return /databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/goals/$(goalId);
+  }
+  function piEditPath(uid,period,goalId,count) {
+   return /databases/$(database)/documents/lab_performance/$(uid)/periods/$(period)/goals/$(goalId)/pi_edits/$(string(count));
+  }
+  function validPIBefore(before,old) {
+   return before is map && before.keys().hasAll(piEditableFields()) && before.keys().hasOnly(piEditableFields())
+    && before.category == old.category && before.title == old.title && before.target == old.target
+    && before.unit == old.unit && before.actual == old.actual && before.summary == old.summary
+    && before.evidence == old.evidence && before.reason == old.reason && before.linkedKey == old.linkedKey
+    && before.feedback == old.feedback && before.status == old.status;
+  }
+  function validPIEdit(uid,period,goalId,old,next) {
+   let count = old.get('piEditCount',0)+1;
+   let p = piEditPath(uid,period,goalId,count);
+   return next.diff(old).affectedKeys().hasOnly(piEditableFields().concat(['piEditCount','piEditedAt','piEditReason']))
+    && next.category in ['thesis','project','publication','academic','ip','skills','service']
+    && performanceRequired(next.title,500) && performanceCount(next.target) && next.target > 0
+    && performanceRequired(next.unit,50) && performanceCount(next.actual)
+    && performanceText(next.summary,20000) && performanceText(next.evidence,4000)
+    && performanceText(next.reason,10000) && performanceText(next.linkedKey,1000) && performanceText(next.feedback,10000)
+    && next.status == (old.status == 'approved' ? 'submitted' : old.status)
+    && ((next.status != 'submitted' && next.actual == 0) || (next.summary.size() > 0
+      && (next.actual == 0 || next.evidence.size() > 0 || next.linkedKey.size() > 0)
+      && (next.actual >= next.target || next.reason.size() > 0)))
+    && next.piEditCount == count && next.piEditedAt == request.time && performanceRequired(next.piEditReason,1000)
+    && !exists(p) && existsAfter(p)
+    && validPIBefore(getAfter(p).data.before,old)
+    && getAfter(p).data.reason == next.piEditReason && getAfter(p).data.editedAt == request.time;
+  }
+  function validPIEditHistory(uid,period,goalId,editId,entry) {
+   let p = piGoalPath(uid,period,goalId);
+   let old = get(p).data;
+   let next = getAfter(p).data;
+   return exists(p) && entry.keys().hasAll(['before','reason','editedAt'])
+    && entry.keys().hasOnly(['before','reason','editedAt'])
+    && validPIBefore(entry.before,old) && performanceRequired(entry.reason,1000)
+    && entry.editedAt == request.time
+    && next.piEditCount == old.get('piEditCount',0)+1 && editId == string(next.piEditCount)
+    && next.piEditedAt == request.time && next.piEditReason == entry.reason;
+  }
   match /lab_performance/{uid}/periods/{period}/goals/{goalId} {
    allow read: if performanceAccess(uid);
    allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
@@ -385,8 +428,15 @@ service cloud.firestore {
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedAt'])
      && request.resource.data.status in ['approved','revision'] && request.resource.data.reviewedAt == request.time
      && performanceText(request.resource.data.feedback,10000)
-     && (request.resource.data.status != 'revision' || request.resource.data.feedback.size() > 0)));
+     && (request.resource.data.status != 'revision' || request.resource.data.feedback.size() > 0))
+    || (admin() && validPIEdit(uid,period,goalId,resource.data,request.resource.data)));
    allow delete: if false;
+   match /pi_edits/{editId} {
+    allow read: if performanceAccess(uid);
+    allow create: if admin() && performanceAccess(uid) && performanceUnlocked(uid,period)
+     && validPIEditHistory(uid,period,goalId,editId,request.resource.data);
+    allow update, delete: if false;
+   }
   }
   function reviewFields() {
    return ['month','meetingDate','feedback','improvement','nextGoals','participation','contribution','safety','reviewedAt'];
