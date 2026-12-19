@@ -8,7 +8,8 @@ import {
 } from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
-import { WorkflowOverview } from './components/ResearchWorkflow'
+import DashboardMeetings from './components/DashboardMeetings'
+import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
 import LabManagement from './components/LabManagement'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
@@ -46,6 +47,7 @@ import {
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [meetingRoute,setMeetingRoute]=useState(null)
 
   // 인증 상태 및 관리자 권한 분기
   const [user, setUser] = useState(null)
@@ -65,7 +67,8 @@ export default function App() {
   if(isAdmin) allowed.push('users')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
   const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
-  const navigate=key=>{if(allowed.includes(key))setActiveTab(key)}
+  const navigate=key=>{if(allowed.includes(key)){setMeetingRoute(null);setActiveTab(key)}}
+  const openMeeting=(project,sub)=>{const stage=stageOf(project);if(!allowed.includes(stage))return;setMeetingRoute({projectId:project.id,subId:sub.id});setActiveTab(stage)}
 
   // Firestore 데이터 상태
   const [firestoreProjects, setFirestoreProjects] = useState([])
@@ -290,12 +293,14 @@ export default function App() {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
+        {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
         {allowed.length>0 && <div hidden={!['dashboard','individual','performance'].includes(effectiveTab)}>
           <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
         </div>}
         {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
           <ResearchProjects
             key={effectiveTab}
+            initialMeetingRoute={meetingRoute}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
             approvedMember={Boolean(approved&&['PL','PM'].includes(access.data?.role)&&canProjects)}

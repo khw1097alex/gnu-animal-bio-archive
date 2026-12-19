@@ -113,6 +113,7 @@ function isValidUrl(url) {
 export default function ResearchProjects({
   projects,
   workflowStage='projects',
+  initialMeetingRoute=null,
   directoryEnabled=false,
   approvedPL=false,
   approvedMember=false,
@@ -135,8 +136,8 @@ export default function ResearchProjects({
   const [selectedMinor, setSelectedMinor] = useState('전체')
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
-  const [selectedProjectId, setSelectedProjectId] = useState(null)
-  const [detailTab, setDetailTab] = useState('info')
+  const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
+  const [detailTab, setDetailTab] = useState(initialMeetingRoute?'subprojects':'info')
 
   // 새 핵심 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -226,6 +227,8 @@ export default function ResearchProjects({
   if (selectedProject) {
     return (
       <ProjectDetailView
+        key={selectedProject.id}
+        initialMeetingSubId={initialMeetingRoute?.projectId===selectedProject.id&&detailTab==='subprojects'?initialMeetingRoute.subId:''}
         project={selectedProject}
         workflowStage={workflowStage}
         directory={directory}
@@ -499,6 +502,7 @@ export default function ResearchProjects({
 // 개별 핵심 프로젝트 상세 화면 (참여자·메일알림 / 문헌조사 / 회의·체크리스트 / 실험실 실적)
 function ProjectDetailView({
   project,
+  initialMeetingSubId='',
   workflowStage='projects',
   directory,
   performanceEnabled=false,
@@ -526,7 +530,7 @@ function ProjectDetailView({
 
   // PL·멤버 수정 상태 (연구책임자 전용)
   const [editingProjectInfo,setEditingProjectInfo]=useState(false)
-  const [detailSelection,setDetailSelection]=useState({id:'',create:false,revision:0})
+  const [detailSelection,setDetailSelection]=useState({id:initialMeetingSubId,create:false,revision:0,tab:initialMeetingSubId?'meetings':'design'})
   const [showExamples,setShowExamples]=useState(true)
   const exampleYear=Number(project.year)||new Date().getFullYear()
   const examples=[
@@ -542,7 +546,7 @@ function ProjectDetailView({
   const assignedPL=Boolean(approvedPL&&userUid&&project.pl?.uid===userUid&&project.pl?.email===userEmail)
   const canDraftDetail=Boolean(isAdmin||assignedPL)
   const canCreateDetail=!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)
-  const openDetail=(id='',create=false)=>{setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1}));onDetailTabChange('subprojects')}
+  const openDetail=(id='',create=false)=>{setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
   const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
@@ -887,7 +891,7 @@ function ProjectDetailView({
       {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="rounded-xl border border-[#E6DDD0] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">핵심 프로젝트 진행 단계 <span className="block text-xs font-normal text-slate-600">Core Project Lifecycle</span><select className="mt-2 w-full max-w-md rounded-lg border border-[#D8CBB5] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;try{await saveProjectUpdate({workflowStage:stage},'핵심 프로젝트 진행 단계 변경 (Lifecycle updated)')}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제 선정 후 핵심 프로젝트 운영으로 변경하세요.</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview&&performanceEnabled} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview&&performanceEnabled} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview&&performanceEnabled} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview&&performanceEnabled} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview&&performanceEnabled} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
