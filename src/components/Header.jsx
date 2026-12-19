@@ -1,10 +1,10 @@
 import { stageOf } from './ResearchWorkflow'
 import {useState,useRef,useEffect} from 'react'
-import { LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock } from 'lucide-react'
-const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','근무관리 (Attendance Management)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','근무관리 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn]]
+import { LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
+const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','근무관리 (Attendance Management)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','근무관리 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn],['groupNotice','공지 및 알림 (Group Notice)',Megaphone]]
 const legacy=[['archive','연구 아카이브 (Research Archive)',BookOpen],['ideas','콘텐츠 아이디어 (Content Ideas)',Lightbulb],['image','AI 이미지 (AI Images)',Image]]
 const staffKeys=['attendance','individual']
-const teamKeys=['teamAttendance','performance']
+const teamKeys=['teamAttendance','performance','groupNotice']
 function StaffMenu({activeTab,allowed,menu,team=false}){
  const available=menus.filter(([key])=>(team?teamKeys:staffKeys).includes(key)&&allowed.includes(key))
  const active=available.some(([key])=>key===activeTab)
