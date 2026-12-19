@@ -14,6 +14,7 @@ import {ScopeMigrationPanel} from './components/ScopePermissions'
 import {subscribeScopedProjects,addScopedProject,updateScopedProject,createScopedSubproject} from './services/scopedProjects'
 import LabManagement from './components/LabManagement'
 import IndividualPerformance from './components/IndividualPerformance'
+import Attendance from './components/Attendance'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
@@ -70,6 +71,7 @@ export default function App() {
   const scopeState=scope.uid===user?.uid&&scope.ready?scope.state:''
   const scoped=scopeState==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin ? (key!=='projects'||scopeState!=='staging') : approved&&(['dashboard','members','individual'].includes(key)||(key==='projects'&&scoped)))
+  if(isAdmin||approved)allowed.push('attendance')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
   if(isAdmin) allowed.push('users')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
@@ -303,6 +305,7 @@ export default function App() {
         {effectiveTab==='dashboard' && isAdmin && <ScopeMigrationPanel state={scopeState}/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
         {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
+        {effectiveTab==='attendance' && <Attendance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
         {['dashboard','performance'].includes(effectiveTab) && <div>
           <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
