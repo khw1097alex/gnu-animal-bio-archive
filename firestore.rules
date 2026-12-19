@@ -581,6 +581,34 @@ service cloud.firestore {
     && validText(request.resource.data.reason,1000) && request.resource.data.confirmedAt==request.time;
    allow update, delete: if false;
   }
+  // Shared laboratory calendar: only approved members may read, PI manages lab events.
+  function calendarMember() { return verified() && attendanceMember(request.auth.uid); }
+  function calendarTime(v) { return v=='' || attendanceValidTime(v); }
+  function validCalendarEvent(d,month) {
+   return d.keys().hasAll(['date','category','title','start','end','location','notes','status','ownerUid','ownerName','createdAt','updatedAt'])
+    && d.keys().hasOnly(['date','category','title','start','end','location','notes','status','ownerUid','ownerName','createdAt','updatedAt'])
+    && attendanceDay(month,d.date)
+    && d.category in ['lab','experiment','meeting','training','other']
+    && validText(d.title,200) && calendarTime(d.start) && calendarTime(d.end)
+    && (d.end=='' || (d.start!='' && attendanceMinutes(d.start)<attendanceMinutes(d.end)))
+    && optionalText(d.location,200) && optionalText(d.notes,1000)
+    && d.status in ['planned','done','cancelled']
+    && validText(d.ownerUid,128) && validText(d.ownerName,200)
+    && d.createdAt is timestamp && d.updatedAt==request.time;
+  }
+  match /lab_calendar/{month}/events/{id} {
+   allow read: if admin() || calendarMember();
+   allow create: if accessActivated() && (admin() || (calendarMember() && request.resource.data.category=='experiment'))
+    && validCalendarEvent(request.resource.data,month)
+    && request.resource.data.ownerUid==request.auth.uid
+    && request.resource.data.createdAt==request.time
+    && (admin() || request.resource.data.ownerName==get(accessPath()).data.profile.name);
+   allow update: if accessActivated() && (admin() || (calendarMember() && resource.data.ownerUid==request.auth.uid
+      && resource.data.category=='experiment' && request.resource.data.category=='experiment'))
+    && validCalendarEvent(request.resource.data,month)
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category','title','start','end','location','notes','status','updatedAt']);
+   allow delete: if false;
+  }
   match /{document=**} { allow read, write: if false; }
  }
 }
