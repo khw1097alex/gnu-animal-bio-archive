@@ -8,8 +8,7 @@ import {
 } from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
-import DashboardMeetings from './components/DashboardMeetings'
-import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
+import { stageOf } from './components/ResearchWorkflow'
 import LabManagement from './components/LabManagement'
 import IndividualPerformance from './components/IndividualPerformance'
 import Attendance from './components/Attendance'
@@ -297,8 +296,6 @@ export default function App() {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <LabCalendar key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onOpenAttendance={()=>navigate('attendance')}/>}
-        {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
-        {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
         {effectiveTab==='attendance' && <Attendance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
         {effectiveTab==='performance' && <div>
