@@ -56,3 +56,22 @@ export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAt
 
  </section>
 }
+
+// Isolate the one-second clock updates from the calendar and Firestore subscriptions.
+const clockFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+const dateFormat=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'})
+function DashboardClock({onDateChange}){
+ const [now,setNow]=useState(()=>new Date())
+ useEffect(()=>{const id=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(id)},[])
+ const day=now.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
+ useEffect(()=>{onDateChange(day)},[day,onDateChange])
+ return <div className="rounded-xl bg-[#202B3C] px-5 py-4 text-right text-white sm:min-w-[240px]"><p className="text-xs font-medium tracking-widest text-[#D8BE89]">KOREA STANDARD TIME</p><p className="mt-2 whitespace-nowrap font-mono text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight">{clockFormat.format(now)}</p><p className="mt-2 text-xs text-[#D3DAE5]">{dateFormat.format(now)}</p><p className="mt-1 text-[11px] text-[#B4C0D0]">KST · UTC+09:00</p></div>
+}
+export function TodaySchedule({enabled,onOpen}){
+ const [day,setDay]=useState(today)
+ const data=useEvents(day.slice(0,7),enabled)
+ const events=data.rows.filter(x=>x.date===day&&x.status!=='cancelled').sort((a,b)=>(a.status==='done')-(b.status==='done')||(a.start||'99:99').localeCompare(b.start||'99:99')||String(a.title).localeCompare(String(b.title)))
+ const main=events.filter(x=>x.category!=='experiment'),experiments=events.filter(x=>x.category==='experiment')
+ const highlights=[...main.slice(0,3),...experiments.slice(0,Math.max(1,4-Math.min(3,main.length)))].sort((a,b)=>(a.start||'99:99').localeCompare(b.start||'99:99'))
+ return <section className="workspace-card grid gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] items-start"><div className="min-w-0"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 shrink-0 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">오늘의 주요 일정</h2><p className="text-xs text-slate-500">Today's Key Schedule</p></div></div><button type="button" className={outline} onClick={onOpen}>일일 상황판 (Daily Board)</button></div>{!enabled?<p className="mt-3 text-sm text-slate-500">접근 설정 필요 (Activation required)</p>:data.error?<p className="mt-3 text-sm text-red-700">일정 조회 실패 (Schedule unavailable): {data.error}</p>:!data.ready?<p className="mt-3 text-sm text-slate-500">오늘 일정 확인 중 (Loading)</p>:!events.length?<p className="mt-4 text-sm text-slate-500">오늘 등록된 일정이 없습니다. (No scheduled events today.)</p>:<><p className="mt-3 text-xs text-slate-500">연구실 일정 {main.length}건 · 실험 일정 {experiments.length}건</p><div className="mt-2 divide-y divide-slate-100">{highlights.map(x=><div key={x.id} className="flex flex-wrap items-start gap-2 py-2 text-sm"><span className="w-14 shrink-0 font-mono font-semibold tabular-nums text-slate-600">{x.start||'종일'}</span><span className={'rounded px-2 py-0.5 text-[11px] '+(x.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')}>{x.category==='experiment'?'실험':'연구실'}</span><span className="min-w-0 flex-1 break-words font-medium text-slate-800">{x.title}{x.status==='done'&&<span className="ml-2 text-xs font-normal text-slate-500">완료</span>}</span></div>)}</div>{events.length>highlights.length&&<button type="button" onClick={onOpen} className="mt-2 text-xs font-semibold text-[#72582D] underline">나머지 {events.length-highlights.length}건 보기 (More)</button>}</>}</div><DashboardClock onDateChange={setDay}/></section>
+}

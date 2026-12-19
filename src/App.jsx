@@ -14,7 +14,7 @@ import LinkedPerformance from './components/LinkedPerformance'
 import LabManagement from './components/LabManagement'
 import IndividualPerformance from './components/IndividualPerformance'
 import Attendance from './components/Attendance'
-import LabCalendar from './components/LabCalendar'
+import LabCalendar, {TodaySchedule} from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
@@ -299,7 +299,7 @@ export default function App() {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
-          <div className="workspace-hero"><div><p className="workspace-eyebrow">LABORATORY WORKSPACE / OVERVIEW</p><h1 className="text-3xl sm:text-4xl font-bold tracking-tight">연구실 대시보드</h1><p className="mt-2 text-sm text-slate-500">Laboratory Overview · {new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'})}</p></div>{allowed.includes('attendance')&&<button className="workspace-hero-action" onClick={()=>{setAttendanceDate('');navigate('attendance')}}><CalendarDays className="h-5 w-5"/>일일 상황판 <ArrowUpRight className="h-4 w-4"/></button>}</div>
+          <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('attendance')}}/>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[
             {label:'핵심 프로젝트',en:'Core Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.length:'…'):'—',Icon:FolderTree,to:'projects'},
             {label:'세부 프로젝트',en:'Detailed Projects',value:canProjects?(isProjectsSamplePreview?'—':projectsLoaded?displayProjects.reduce((n,p)=>n+(p.subprojects||[]).length,0):'…'):'—',Icon:ClipboardCheck,to:'projects'},
