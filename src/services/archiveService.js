@@ -204,13 +204,32 @@ export async function seedProjectsToFirestore() {
   await batch.commit()
 }
 
+// Validate only the detailed output itself, never the core project's targets.
+// Assign canonical UUIDs independently of the form's temporary row identifiers.
+export function normalizeInitialOutputs(goals,makeId=()=>crypto.randomUUID()) {
+ if(!Array.isArray(goals)||goals.length<1||goals.length>10)throw Error('목표성과는 1~10건 입력하세요. (Enter 1–10 target outputs.)')
+ return goals.map((g,i)=>{
+  const prefix='목표성과 '+(i+1)+'번: '
+  const type=String(g?.type??'').trim()
+  const title=String(g?.title??'').trim()
+  const targetDate=String(g?.targetDate??'').trim()
+  if(!Object.hasOwn(OUTPUT_TYPES,type))throw Error(prefix+'성과 유형을 다시 선택하세요. (Invalid output type.)')
+  if(!title||title.length>500)throw Error(prefix+'예상 제목을 1~500자로 입력하세요. (Invalid title.)')
+  if(!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(targetDate))throw Error(prefix+'목표일을 YYYY-MM-DD 형식으로 입력하세요. (Invalid target date: '+(targetDate||'empty')+')')
+  const dt=new Date(targetDate+'T00:00:00Z')
+  if(!Number.isFinite(dt.getTime())||dt.toISOString().slice(0,10)!==targetDate)throw Error(prefix+'유효한 날짜를 선택하세요. (Invalid calendar date.)')
+  return {id:makeId(),type,title,targetDate,status:'planned',actualDate:'',identifier:'',evidence:'',contributors:[],notes:''}
+ })
+}
+
 export async function createExperimentalSubproject(projectId,subproject) {
  const user=auth.currentUser
  if(!user?.emailVerified)throw Error('로그인 확인 필요 (Verified login required)')
  const participantIds=[...new Set(subproject.participantIds||[])]
  const goals=subproject.outputs||[]
  if(!participantIds.length||participantIds.length>100||!goals.length||goals.length>10)throw Error('참여자와 목표성과를 확인하세요. (Check participants and target outputs.)')
- const outputs=goals.map(g=>{if(!Object.hasOwn(OUTPUT_TYPES,g.type)||typeof g.title!=='string'||!g.title.trim()||g.title.length>500||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(g.targetDate)||typeof g.id!=='string'||g.id.length!==36)throw Error('목표성과 정보 확인 필요 (Check target output information)');return {id:g.id,type:g.type,title:g.title.trim(),targetDate:g.targetDate,status:'planned',actualDate:'',identifier:'',evidence:'',contributors:[],notes:''}})
+ const outputs=normalizeInitialOutputs(goals)
+
  const clean={id:subproject.id,title:subproject.title,englishTitle:subproject.englishTitle||'',status:subproject.status,startDate:subproject.startDate||'',dueDate:subproject.dueDate||'',objective:subproject.objective||'',design:subproject.design||'',participantIds,results:[],outputs}
  await runTransaction(db,async tx=>{
   const projectRef=doc(db,PROJECTS_COLLECTION,projectId)
