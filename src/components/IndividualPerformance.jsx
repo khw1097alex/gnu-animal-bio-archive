@@ -11,7 +11,7 @@ const outline='rounded-lg border border-[#D9DEE6] px-3 py-2 text-sm text-[#72582
 const categories={thesis:'개인연구(학위논문 연구) (Thesis Research)',project:'핵심·세부 프로젝트 참여 (Project Research)',publication:'학술논문 (Publication)',academic:'학술활동 (Academic Activities)',ip:'지식재산권 (Intellectual Property)',skills:'연구역량 개발 (Research Skills)',service:'연구실 기여 (Lab Contribution)'}
 const indicators={
  thesis:[['연구계획 수립','건','연구 주제와 계획서 완성일'],['실험 수행','회','실험명과 수행일, 주요 결과'],['데이터 분석','건','분석 대상과 주요 결과'],['학위논문 작성','장','완료한 장 제목과 원고 버전']],
- publication:[['논문 투고','편','논문명, 학술지, 저자 역할과 투고일'],['게재 승인','편','논문명과 학술지, 승인일'],['논문 게재','편','논문명과 저자 역할, 게재일 또는 DOI']],
+ publication:['SCI','KCI'].map(index=>[index,'편','논문 진행 상황과 투고일 또는 게재일, DOI']),
  academic:[['구두 발표','건','학회명과 발표 제목, 발표일'],['포스터 발표','건','학회명과 포스터 제목, 발표일'],['학술대회 참가','회','행사명과 참가일'],['학술상 수상','건','상명과 수여 기관, 수상일']],
  ip:[['특허 출원','건','발명명과 출원번호, 출원일'],['특허 등록','건','발명명과 등록번호, 등록일'],['기술이전','건','이전 기술명과 계약일']],
  skills:[['교육 이수','시간','과정명과 이수 기간, 총 이수 시간'],['분석기법 습득','종','기법명과 독립 수행 결과'],['자격 취득','개','자격명과 취득일']],
@@ -22,9 +22,14 @@ function paperTitle(f){
  return val(f,'title')+'\n학술지: '+val(f,'journal')+'\n저자 역할: '+val(f,'authorRole')+'\n투고예정일: '+val(f,'submissionDate')
 }
 function PaperFields({initial=''}){
- const [,stage='',title='',journal='',role='',date='']=initial.match(/^(\[(?:논문 투고|게재 승인|논문 게재)\] )?([^\n]*)\n학술지: (.+)\n저자 역할: (.+)\n투고예정일: (.+)$/)||[null,'',initial]
+ const [,stage='',title='',journal='',role='',date='']=initial.match(/^(\[(?:SCI|KCI|논문 투고|게재 승인|논문 게재)\] )?([^\n]*)\n학술지: (.+)\n저자 역할: (.+)\n투고예정일: (.+)$/)||[null,'',initial]
  return <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
-  <input type="hidden" name="paperStage" value={stage}/>
+  <label className="text-sm sm:col-span-2">성과 지표 (Indicator)
+   <select name="indicator" className={field} required defaultValue={indicators.publication.find(([index])=>stage==='['+index+'] ')?.[0]||''}>
+    <option value="" disabled>SCI 또는 KCI 선택</option>
+    {indicators.publication.map(([index])=><option key={index}>{index}</option>)}
+   </select>
+  </label>
   <label className="text-sm sm:col-span-2">논문명 (Title)
    <input className={field} name="title" defaultValue={title} required pattern=".*\S.*" maxLength={300}/>
   </label>
@@ -46,12 +51,12 @@ function GoalFields({area}){
  const [name,choose]=useState(indicators[area][0][0])
  const metric=indicators[area].find(m=>m[0]===name)
  return <>
-  <label className="text-sm">성과 지표 (Indicator)
+  {area!=='publication'&&<label className="text-sm">성과 지표 (Indicator)
    <select className={field} name="indicator" value={name} onChange={e=>choose(e.target.value)}>
     {indicators[area].map(([label,unit])=><option key={label} value={label}>{label} ({unit})</option>)}
     <option value="">직접 입력 (Custom)</option>
    </select>
-  </label>
+  </label>}
   {area==='publication'?<PaperFields/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
    <input name="title" className={field} required pattern=".*\S.*" maxLength={name?497-name.length:500} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요':'지표명과 목표를 입력하세요'}/>
   </label>}
@@ -85,7 +90,7 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  const [category,setCategory]=useState(g.category)
  async function save(e){
   e.preventDefault();const f=new FormData(e.currentTarget),target=Number(f.get('target')),actual=Number(f.get('actual'))
-  const next={category,title:category==='publication'?String(f.get('paperStage')||'')+paperTitle(f):val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
+  const next={category,title:category==='publication'?'['+val(f,'indicator')+'] '+paperTitle(f):val(f,'title'),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
   const editReason=val(f,'editReason')
   const status=g.status==='approved'?'submitted':g.status
   if(!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
