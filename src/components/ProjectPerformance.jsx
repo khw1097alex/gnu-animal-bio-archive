@@ -18,17 +18,16 @@ export function AnnualAchievementChart({project,onDetails}){
   const target=Math.max(0,Number(targets[key])||0),count=actual.filter(o=>o.type===key).length
   return {key,label,target,count,rate:target?Math.round(count/target*100):null}
  }).filter(r=>r.target>0||r.count>0)
- return <section className="rounded-xl border border-[#E6DDD0] bg-white p-4 sm:p-5 space-y-3" aria-label={year+'년 성과별 달성률 (Achievement by Output Type)'}>
-  <div className="flex flex-wrap items-center justify-between gap-2"><Heading ko={year+'년 성과별 달성률'} en={year+' Achievement by Output Type'}/>{onDetails&&<button type="button" className={outline} onClick={onDetails}>성과관리 상세 (Performance Details)</button>}</div>
-  {!rows.length?<p className="rounded-lg bg-[#FAF8F3] p-3 text-sm text-slate-600">해당 연도의 성과목표가 설정되지 않았습니다. 연차별 성과관리에서 목표를 설정하세요. (Set targets for this reporting year.)</p>:<div className="space-y-3">
-   <div className="grid grid-cols-[minmax(0,1fr)_68px_56px] gap-2 items-end text-xs text-slate-600 sm:grid-cols-[minmax(150px,1fr)_2fr_96px_64px]"><span>성과 유형 (Type)</span><span className="hidden sm:block">목표 대비 달성률 (Achievement)</span><span className="text-right">실적 / 목표</span><span className="text-right">달성률</span></div>
-   {rows.map(r=><div key={r.key} className="grid grid-cols-[minmax(0,1fr)_68px_56px] sm:grid-cols-[minmax(150px,1fr)_2fr_96px_64px] gap-x-2 gap-y-1 items-center border-t border-[#E6DDD0] pt-2">
-    <div className="min-w-0"><p className="text-sm font-medium break-words">{r.label.split(' (')[0]}</p><p className="text-xs text-slate-600 break-words">{r.label.slice(r.label.indexOf(' (')+2,-1)}</p></div>
-    <div className="order-last col-span-3 sm:order-none sm:col-span-1"><div className="h-3.5 rounded-full bg-[#F3EBDD] overflow-hidden" role="img" aria-label={r.rate===null?'목표 미설정 (No target)':r.rate+'%'}><div className="h-full rounded-full bg-[#A6864A] transition-all" style={{width:Math.min(100,r.rate||0)+'%'}}/></div></div>
-    <span className="text-right text-sm tabular-nums">{r.count} / {r.target||'—'}</span><span className="text-right text-sm font-semibold tabular-nums text-[#72582D]">{r.rate===null?'—':r.rate+'%'}</span>
+ return <section className="rounded-xl border border-[#E6DDD0] bg-white p-4 sm:p-5 space-y-4" aria-label={year+'년 성과별 달성률 (Achievement by Output Type)'}>
+  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-semibold text-[#72582D]">{year}년 성과별 달성률</h3><p className="text-xs text-slate-600">Annual Achievement by Output Type</p></div>{onDetails&&<button type="button" className={outline} onClick={onDetails}>성과관리 상세 (Performance Details)</button>}</div>
+  {!rows.length?<p className="rounded-lg bg-[#FAF8F3] p-3 text-sm text-slate-600">해당 연도의 성과목표가 설정되지 않았습니다. 연차별 성과관리에서 목표를 설정하세요. (Set targets for this reporting year.)</p>:<div className="space-y-4">
+   {rows.map(r=><div key={r.key} className="space-y-1.5">
+    <div className="flex items-center gap-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium break-words">{r.label.split(' (')[0]}</p><p className="text-xs text-[#6F675E] break-words">{r.label.slice(r.label.indexOf(' (')+2,-1)}</p></div><span className="shrink-0 text-xs text-[#6F675E] tabular-nums">{r.count} / {r.target||'—'}건</span><span className="w-16 shrink-0 text-right text-sm font-semibold tabular-nums text-[#72582D]">{r.rate===null?'—':r.rate+'%'}</span></div>
+    <div className="h-3.5 rounded bg-[#F3EBDD] overflow-hidden" role="img" aria-label={r.label+': '+(r.rate===null?'목표 미설정 (No target)':r.rate+'%')}><div className="h-full rounded bg-[#A6864A] transition-all" style={{width:Math.min(100,r.rate||0)+'%'}}/></div>
    </div>)}
+   <div className="flex justify-between text-[11px] tabular-nums text-[#6F675E]" aria-hidden="true">{[0,25,50,75,100].map(n=><span key={n}>{n}%</span>)}</div>
   </div>}
-  <p className="text-xs text-slate-600">해당 과제 기준연도의 확정 실적 ÷ 성과별 목표 × 100. 계획 실적은 제외하며, 초과 달성률은 실제 수치로 표시합니다. (Confirmed outputs only; rates above 100% are shown numerically.)</p>
+  <p className="border-t border-[#E6DDD0] pt-3 text-xs text-slate-600">달성률 = 해당 연도 확정 실적 / 해당 연도 목표 × 100 (Confirmed outputs / annual targets × 100). 초과 달성률은 실제 수치로 표시합니다.</p>
  </section>
 }
 export function AnnualPerformance({project,canEdit,onSave}){
