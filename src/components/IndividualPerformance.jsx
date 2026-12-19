@@ -2,20 +2,19 @@ import {AttendanceReference} from './Attendance'
 import {useEffect,useState,useRef} from 'react'
 import {collection,doc,onSnapshot,addDoc,updateDoc,setDoc,serverTimestamp,runTransaction} from 'firebase/firestore'
 import {db} from '../firebase'
-import {FlaskConical,FolderKanban,BookOpen,GraduationCap,Award,Brain,Users,ChevronRight,LayoutGrid,Plus} from 'lucide-react'
+import {FlaskConical,FolderKanban,BookOpen,GraduationCap,Award,Brain,ChevronRight,LayoutGrid,Plus} from 'lucide-react'
 import {confirmedOutputs,OUTPUT_TYPES,CONTRIBUTION_ROLES,outputKey,safeUrl} from '../services/performanceModel'
 const panel='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5 space-y-3'
 const field='block w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2 text-sm'
 const btn='workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm text-white disabled:opacity-40'
 const outline='rounded-lg border border-[#D9DEE6] px-3 py-2 text-sm text-[#72582D] disabled:opacity-40'
-const categories={thesis:'개인연구(학위논문 연구) (Thesis Research)',project:'핵심·세부 프로젝트 참여 (Project Research)',publication:'학술논문 (Publication)',academic:'학술활동 (Academic Activities)',ip:'지식재산권 (Intellectual Property)',skills:'연구역량 개발 (Research Skills)',service:'연구실 기여 (Lab Contribution)'}
+const categories={thesis:'개인연구(학위논문 연구) (Thesis Research)',project:'핵심·세부 프로젝트 참여 (Project Research)',publication:'학술논문 (Publication)',academic:'학술활동 (Academic Activities)',ip:'지식재산권 (Intellectual Property)',skills:'연구역량 개발 (Research Skills)'}
 const indicators={
  thesis:[['연구계획 수립','건','연구 주제와 계획서 완성일'],['실험 수행','회','실험명과 수행일, 주요 결과'],['데이터 분석','건','분석 대상과 주요 결과'],['학위논문 작성','장','완료한 장 제목과 원고 버전']],
  publication:['SCI','KCI'].map(index=>[index,'편','논문 진행 상황과 투고일 또는 게재일, DOI']),
  academic:['학술발표','구두발표'].map(name=>[name,'건','발표 내용과 주요 성과']),
  ip:[['특허 출원','건','발명명과 출원번호, 출원일'],['특허 등록','건','발명명과 등록번호, 등록일'],['기술이전','건','이전 기술명과 계약일']],
  skills:[['교육 이수','시간','과정명과 이수 기간, 총 이수 시간'],['분석기법 습득','종','기법명과 독립 수행 결과'],['자격 취득','개','자격명과 취득일']],
- service:[['멘토링','회','지도 주제와 진행일'],['장비 점검','회','장비명과 점검일, 조치 사항'],['연구실 운영 지원','시간','지원 내용과 활동일, 총 시간']]
 }
 // Keep publication details in the existing goal title so older clients and reports can read them.
 function paperTitle(f){
@@ -107,7 +106,7 @@ function GoalFields({area}){
 function resultHint(g){
  return indicators[g.category]?.find(([name,unit])=>g.title.startsWith('['+name+'] ')&&g.unit===unit)?.[2]||'수행 내용과 결과물'
 }
-const categoryIcons={thesis:FlaskConical,project:FolderKanban,publication:BookOpen,academic:GraduationCap,ip:Award,skills:Brain,service:Users}
+const categoryIcons={thesis:FlaskConical,project:FolderKanban,publication:BookOpen,academic:GraduationCap,ip:Award,skills:Brain}
 const statuses={planned:'계획 (Planned)',submitted:'검토 대기 (Submitted)',revision:'수정 요청 (Revision)',approved:'승인 (Approved)'}
 const now=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
 const val=(f,k)=>String(f.get(k)||'').trim()
@@ -134,7 +133,7 @@ function DeadlineField({initial=''}){
  </label>
 }
 function warningFor(g,today){
- if(g.category==='project'||!['planned','revision'].includes(g.status))return null
+ if(!Object.hasOwn(indicators,g.category)||!['planned','revision'].includes(g.status))return null
  const month=g.category==='academic'&&g.title?.match(/\n학회 일정: (\d{4}-(?:0[1-9]|1[0-2]))$/)?.[1]
  if(month){
   const [y,m]=month.split('-').map(Number)
@@ -341,12 +340,12 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,projects=
  const coreCount=rows.filter(row=>row.role).length
  const subCount=rows.reduce((n,row)=>n+row.subs.length,0)
  const legacy=gs.rows.filter(g=>g.category==='project')
- const goals=gs.rows.filter(g=>g.category!=='project'),reviews=rs.rows,summary=ss.rows.find(r=>r.id==='evaluation'),locked=Boolean(summary)
+ const goals=gs.rows.filter(g=>Object.hasOwn(indicators,g.category)),reviews=rs.rows,summary=ss.rows.find(r=>r.id==='evaluation'),locked=Boolean(summary)
  const ready=valid&&gs.ready&&rs.ready&&ss.ready
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
+ async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(!Object.hasOwn(indicators,val(f,'category'))||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
  return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">개인성과관리</h1><p className="text-sm text-slate-600">Individual Performance Management</p></div>
  {enabled&&!isAdmin&&userUid&&<PerformanceAlerts uid={userUid}/>}
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
