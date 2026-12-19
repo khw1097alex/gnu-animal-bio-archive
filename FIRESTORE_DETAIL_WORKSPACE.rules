@@ -1,0 +1,77 @@
+// ADDITIVE RULES ONLY. Insert inside match /databases/{database}/documents
+// of the existing version-1 project access rules. Do not replace existing rules.
+// Depends on existing verified(), admin(), validMeetingScope(), meetingParent(),
+// parentAttendeeIds(), validText(), optionalText(), attendanceValidTime(), attendanceMinutes().
+function detailWorkspaceScope(projectId,subId,index) {
+  return verified() && index.matches('[0-9]{1,6}')
+    && validMeetingScope(meetingParent(projectId),subId,int(index));
+}
+function detailWorkspaceRecord(d,projectId,index) {
+  return d.subIndex == int(index)
+    && validText(d.ownerUid,128) && d.createdAt is timestamp
+    && d.updatedAt == request.time
+    && (
+      (d.kind == 'folder'
+        && d.keys().hasOnly(['kind','driveId','title','subIndex','ownerUid','createdAt','updatedAt'])
+        && validText(d.title,300)
+        && d.driveId is string && d.driveId.matches('[A-Za-z0-9_-]{10,180}'))
+      ||
+      (d.kind == 'pdf'
+        && d.keys().hasOnly(['kind','driveId','title','summary','subIndex','ownerUid','createdAt','updatedAt'])
+        && validText(d.title,300) && optionalText(d.summary,2000)
+        && d.driveId is string && d.driveId.matches('[A-Za-z0-9_-]{10,180}'))
+      ||
+      (d.kind in ['meeting','experiment']
+        && d.keys().hasOnly(['kind','title','date','start','end','location','notes','status','attendeeIds','published','subIndex','ownerUid','createdAt','updatedAt'])
+        && validText(d.title,180) && d.date is string
+        && d.date.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && attendanceValidTime(d.start) && attendanceValidTime(d.end)
+        && attendanceMinutes(d.start) < attendanceMinutes(d.end)
+        && optionalText(d.location,200) && optionalText(d.notes,2000)
+        && d.status in ['planned','done','cancelled']
+        && d.published is bool && d.attendeeIds is list
+        && d.attendeeIds.toSet().size() == d.attendeeIds.size()
+        && ((d.kind == 'experiment' && d.attendeeIds.size() == 0)
+         || (d.kind == 'meeting' && d.published == false && d.attendeeIds.size() > 0
+            && d.attendeeIds.size() <= 52 && d.attendeeIds.hasOnly(parentAttendeeIds(meetingParent(projectId)))
+            && !('' in d.attendeeIds))))
+    );
+}
+function detailWorkspaceCalendarPath(d,recordId) {
+  let parts = d.date.split('-');
+  return /databases/$(database)/documents/lab_calendar/$(parts[0]+'-'+parts[1])/events/$(recordId);
+}
+function detailWorkspacePublished(d,recordId) {
+  return !d.get('published',false) || (
+    existsAfter(detailWorkspaceCalendarPath(d,recordId))
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.ownerUid == d.ownerUid
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.category == 'experiment'
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.date == d.date
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.start == d.start
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.end == d.end
+    && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.status == d.status);
+}
+match /research_projects/{projectId}/detail_records/{subId}/scope/{index}/records/{recordId} {
+  allow get, list: if detailWorkspaceScope(projectId,subId,index);
+  allow create: if detailWorkspaceScope(projectId,subId,index)
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.createdAt == request.time
+    && detailWorkspaceRecord(request.resource.data,projectId,index)
+    && ((request.resource.data.kind == 'folder' && recordId == 'folder-'+request.auth.uid)
+      || (request.resource.data.kind != 'folder' && recordId.matches('[a-f0-9-]{36}')))
+    && (!(request.resource.data.kind in ['experiment','meeting']) || request.resource.data.status == 'planned')
+    && detailWorkspacePublished(request.resource.data,recordId);
+  allow update: if detailWorkspaceScope(projectId,subId,index)
+    && detailWorkspaceRecord(request.resource.data,projectId,index)
+    && ((resource.data.kind == 'folder'
+        && resource.data.ownerUid == request.auth.uid
+        && recordId == 'folder-'+request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driveId','title','updatedAt']))
+      || (resource.data.kind in ['experiment','meeting']
+        && (admin() || resource.data.ownerUid == request.auth.uid)
+        && resource.data.status == 'planned'
+        && request.resource.data.status in ['done','cancelled']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+        && detailWorkspacePublished(request.resource.data,recordId)));
+  allow delete: if false;
+}
