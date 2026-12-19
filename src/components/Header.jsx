@@ -1,7 +1,50 @@
+import {useState,useRef,useEffect} from 'react'
 import { LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock } from 'lucide-react'
 const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['members','연구실원 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','근태관리 (Attendance Management)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['performance','전체성과관리 (Laboratory Performance)',ChartColumn]]
 const legacy=[['archive','연구 아카이브 (Research Archive)',BookOpen],['ideas','콘텐츠 아이디어 (Content Ideas)',Lightbulb],['image','AI 이미지 (AI Images)',Image]]
-export default function Header({activeTab,onTabChange,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
+function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,allowed}){
+ const [open,setOpen]=useState(false)
+ const [running,setRunning]=useState(false)
+ const [core,setCore]=useState('')
+ const timer=useRef()
+ const cancel=()=>clearTimeout(timer.current)
+ useEffect(()=>cancel,[])
+ const hover=(e,show)=>{cancel();if(e.pointerType==='mouse')timer.current=setTimeout(show,180)}
+ const close=()=>{cancel();setOpen(false);setRunning(false);setCore('')}
+ const row='w-full min-w-0 rounded-md px-2 py-2 text-left text-sm break-words hover:bg-[#38465A] focus-visible:outline focus-visible:outline-amber-300'
+ const arrow=(label,expanded,toggle)=><button type="button" aria-label={label} aria-expanded={expanded} onClick={()=>{cancel();toggle()}}
+  className="shrink-0 w-9 rounded-lg text-[#E5C681] hover:bg-[#38465A]"><span aria-hidden="true">{expanded?'▾':'▸'}</span></button>
+ return <div className="min-w-0" onPointerEnter={e=>{if(e.pointerType==='mouse')setOpen(true)}}
+  onPointerLeave={e=>{if(e.pointerType==='mouse'&&!e.currentTarget.contains(document.activeElement))close()}}
+  onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)&&!e.currentTarget.matches(':hover'))close()}}
+  onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.querySelector('button').focus();close()}
+   if(e.key==='ArrowDown'&&!open){e.preventDefault();setOpen(true)}}}>
+  <div className="flex items-stretch"><div className="flex-1 min-w-0" onClick={close}>{trigger}</div>{arrow('프로젝트 단계',open,()=>open?close():setOpen(true))}</div>
+  {open&&<div className="ml-3 border-l border-slate-600 pl-2 py-1">
+   {[['planning','기획'],['projects','수행'],['outputs','종료']].filter(([k])=>allowed.includes(k)).map(([key,label])=>
+    <div key={key}>
+     <div className="flex" onPointerEnter={e=>{if(key==='projects')hover(e,()=>setRunning(true))}} onPointerLeave={cancel}>
+      <button type="button" className={row+(key===activeTab?' bg-[#38465A] text-[#E5C681]':'')} onClick={()=>{close();onTabChange(key)}}>{label}</button>
+      {key==='projects'&&arrow('수행 프로젝트 목록',running,()=>setRunning(v=>!v))}
+     </div>
+     {key==='projects'&&running&&<div className="ml-2 border-l border-slate-600 pl-1">
+      {!projects.length&&<p className="p-2 text-xs text-slate-300">{hint||'수행 중인 프로젝트 없음'}</p>}
+      {projects.map(p=><div key={p.id}>
+       <div className="flex" onPointerEnter={e=>hover(e,()=>setCore(p.id))} onPointerLeave={cancel}>
+        <button type="button" className={row+' text-[#E5C681]'} onClick={()=>{close();onOpenProject(p.id)}}>{p.title}</button>
+        {arrow(p.title+' 세부 프로젝트',core===p.id,()=>setCore(core===p.id?'':p.id))}
+       </div>
+       {core===p.id&&<div className="pl-2">
+        {!p.subprojects?.length&&<p className="p-2 text-xs text-slate-300">세부 프로젝트 없음</p>}
+        {p.subprojects?.map(sub=><button key={sub.id} type="button" className={row+' text-slate-200'} onClick={()=>{close();onOpenProject(p.id,sub.id)}}>↳ {sub.title}</button>)}
+       </div>}
+      </div>)}
+     </div>}
+    </div>)}
+  </div>}
+ </div>
+}
+export default function Header({runningProjects=[],projectHint='',onOpenProject,activeTab,onTabChange,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
  const menu=([key,label,Icon])=>{const selected=activeTab===key||(key==='projects'&&['planning','outputs'].includes(activeTab));const split=label.indexOf(' (');const ko=split<0?label:label.slice(0,split);const en=split<0?'':label.slice(split+2,-1);return <button type="button" key={key} aria-current={selected?'page':undefined} onClick={()=>onTabChange(key)} className={'workspace-nav-item flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2.5 text-left transition '+(selected?'bg-[#38465A] text-white':'text-[#D3DAE5] hover:bg-[#2D3A4C]')}><Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]"><span lang="ko" className="block text-sm font-bold leading-snug break-keep text-[#E5C681]">{ko}</span>{en&&<span lang="en" className="mt-0.5 block text-[11px] font-normal leading-snug text-[#B4C0D0]">{en}</span>}</span></button>}
  return <><header className="workspace-dark-sidebar bg-[#202B3C] text-[#E4E9F1] border-r border-[#344257] lg:fixed lg:inset-y-0 lg:left-0 workspace-sidebar lg:w-64 lg:z-30 lg:overflow-y-auto">
  <div className="flex flex-col gap-5 p-4 lg:p-5 lg:min-h-full">
@@ -11,7 +54,7 @@ export default function Header({activeTab,onTabChange,user,isAdmin,authLoading,l
  <span lang="ko" className="block text-[15px] font-bold leading-relaxed tracking-tight text-white"><span className="block">식육과학가공기술</span><span className="block">연구실 관리시스템</span></span>
  <span lang="en" className="mt-2 block text-[11px] leading-relaxed text-[#B4C0D0]"><span className="block">Meat Science &amp; Processing</span><span className="block">Technology Lab.</span><span className="block">Management System</span></span>
  </button></div>
- <div className="px-2 text-[10px] font-semibold tracking-[.16em] text-[#9BA9BC]">WORKSPACE</div><nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>allowed.includes(key)).map(menu)}{allowed.includes('users')&&menu(['users','연구실원 승인관리 (Membership Approval)',ShieldCheck])}</nav>
+ <div className="px-2 text-[10px] font-semibold tracking-[.16em] text-[#9BA9BC]">WORKSPACE</div><nav aria-label="주요 메뉴 (Main Menu)" className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-1">{menus.filter(([key])=>allowed.includes(key)).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={runningProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}{allowed.includes('users')&&menu(['users','연구실원 승인관리 (Membership Approval)',ShieldCheck])}</nav>
  <details className="border-t border-[#3A4759] pt-3" open={legacy.some(([key])=>key===activeTab)||undefined}><summary className="cursor-pointer text-xs font-semibold text-[#B4C0D0]"><span className="inline-block align-top whitespace-normal"><span lang="ko" className="block font-bold text-[#E5C681]">기존 연구 도구</span><span lang="en" className="mt-0.5 block text-xs font-normal leading-snug text-[#B4C0D0]">Research Tools</span></span></summary><nav className="mt-2 space-y-1">{legacy.filter(([key])=>allowed.includes(key)).map(menu)}</nav></details>
  </div></header>
  <div className="sticky top-0 z-20 flex min-h-[68px] flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] bg-white/95 backdrop-blur px-4 py-3 sm:px-7">
