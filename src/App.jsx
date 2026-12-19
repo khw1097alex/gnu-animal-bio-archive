@@ -73,7 +73,7 @@ export default function App() {
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (key!=='performance' && approved && access.data.permissions?.[key]===true))
   if(isAdmin||approved)allowed.push('attendance')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
-  if(isAdmin) allowed.push('users','teamAttendance')
+  if(isAdmin) allowed.push('users','teamAttendance','groupNotice')
   if(allowed.includes('dashboard')) allowed.push('schedule')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
   const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
@@ -337,6 +337,7 @@ export default function App() {
         </section>}
         {effectiveTab==='schedule' && <><button type="button" className="mb-3 text-sm underline" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기</button><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
+        {isAdmin && effectiveTab==='groupNotice' && <GroupNotice key={user.uid}/>}
         {isAdmin && effectiveTab==='teamAttendance' && <Attendance key={'team-'+user.uid} userUid={user.uid} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다.':projectsFailed?'참여 내역을 불러오지 못했습니다.':!projectsLoaded?'참여 내역 조회 중…':''}/>}
         {isAdmin && effectiveTab==='performance' && <div>
@@ -415,3 +416,47 @@ export default function App() {
   )
 }
 
+
+function GroupNotice(){
+ const [title,setTitle]=useState(''),[body,setBody]=useState(''),[level,setLevel]=useState('공지')
+ const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
+ const message='[연구실 '+level+'] '+title.trim()+'\n\n'+body.trim()
+ const ready=!!title.trim()&&!!body.trim()&&!busy
+ const canShare=typeof navigator.share==='function'
+ async function deliver(copy){
+  if(!ready)return
+  setStatus('');setBusy(true)
+  try{
+   if(copy){
+    await navigator.clipboard.writeText(message)
+    setStatus('복사했습니다. 카카오톡 연구실 단톡방에 붙여넣고 전송하세요.')
+   }else{
+    await navigator.share({text:message})
+    setStatus('전송 여부는 카카오톡 대화방에서 확인하세요.')
+   }
+  }catch(err){
+   setStatus(copy?'미리보기에서 공지 전문을 선택해 복사하세요.':err.name==='AbortError'?'공유를 취소했습니다.':'공유 메뉴를 열지 못했습니다. 공지 복사를 이용하세요.')
+  }finally{setBusy(false)}
+ }
+ const field='mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3'
+ return <section className="workspace-card space-y-5 rounded-xl border bg-white p-5">
+  <h1 className="text-xl font-bold text-[#72582D]">연구실 단톡방 공지</h1>
+  <div className="grid gap-5 lg:grid-cols-2">
+   <fieldset disabled={busy} onChange={()=>setStatus('')} className="min-w-0 space-y-4 text-sm">
+    <label className="block">구분<select className={field} value={level} onChange={e=>setLevel(e.target.value)}>{['공지','중요','긴급'].map(v=><option key={v}>{v}</option>)}</select></label>
+    <label className="block">제목<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={80} placeholder="예) 주간 미팅 시간 변경"/></label>
+    <label className="block">내용<textarea rows={7} className={field} value={body} onChange={e=>setBody(e.target.value)} maxLength={3000} placeholder="전달할 내용을 입력하세요."/></label>
+   </fieldset>
+   <div className="min-w-0 space-y-4 text-sm">
+    <h2 className="font-semibold">메시지 미리보기</h2>
+    <div className="rounded-xl bg-[#B2C7D9] p-4"><p className="ml-auto w-fit max-w-full select-all whitespace-pre-wrap break-words rounded-xl rounded-tr-none bg-[#FEE500] p-3 leading-relaxed text-slate-900">{title.trim()||body.trim()?message:'공지 제목과 내용을 입력하면 여기에 표시됩니다.'}</p></div>
+    <div className="flex flex-wrap gap-2">
+     {canShare&&<button type="button" disabled={!ready} className="rounded-lg bg-[#FEE500] px-4 py-2 font-semibold text-slate-900 disabled:opacity-50" onClick={()=>deliver(false)}>공유 메뉴 열기</button>}
+     <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>공지 복사</button>
+    </div>
+    <p className="text-slate-600">{canShare?'공유 메뉴에서 카카오톡과 연구실 단톡방을 선택해 전송하세요. 카카오톡이 보이지 않으면 공지를 복사해 붙여넣으세요.':'공지를 복사한 뒤 카카오톡 연구실 단톡방에 붙여넣고 전송하세요.'} 작성 내용은 화면을 벗어나면 저장되지 않습니다.</p>
+    <p role="status" className="font-semibold">{status}</p>
+   </div>
+  </div>
+ </section>
+}
