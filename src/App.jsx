@@ -247,11 +247,12 @@ export default function App() {
       <Header
         activeTab={effectiveTab}
         onTabChange={navigateRoot}
-        runningProjects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects.filter(p=>stageOf(p)==='projects'):[]}
-        projectHint={projectsFailed?'목록 조회 실패':!projectsLoaded?'조회 중…':isProjectsSamplePreview?'실제 수행 과제 없음':''}
+        menuProjects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
+        projectHint={projectsFailed?'목록 조회 실패':!projectsLoaded?'조회 중…':isProjectsSamplePreview?'등록된 과제 없음':''}
         onOpenProject={(projectId,subId)=>{
-          if(!canProjects)return
-          navigateRoot('projects')
+          const project=firestoreProjects.find(p=>p.id===projectId)
+          if(!canProjects||!project)return
+          navigateRoot(stageOf(project))
           setMeetingRoute({projectId,subId,tab:'design'})
         }}
         allowed={allowed}
