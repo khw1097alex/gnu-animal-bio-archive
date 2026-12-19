@@ -407,7 +407,7 @@ service cloud.firestore {
   }
   match /lab_performance/{uid}/periods/{period}/goals/{goalId} {
    allow read: if performanceAccess(uid);
-   allow create: if performanceAccess(uid) && performanceUnlocked(uid,period)
+   allow create: if owner(uid) && !admin() && performanceAccess(uid) && performanceUnlocked(uid,period)
     && request.resource.data.keys().hasOnly(['category','title','target','unit','status','actual','summary','evidence','reason','linkedKey','feedback','createdBy','createdAt'])
     && period.matches('20[0-9]{2}-H[12]')
     && request.resource.data.category in ['thesis','project','publication','academic','ip','skills','service']
@@ -419,7 +419,9 @@ service cloud.firestore {
     && request.resource.data.reason == '' && request.resource.data.linkedKey == '' && request.resource.data.feedback == ''
     && request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time;
    allow update: if performanceAccess(uid) && performanceUnlocked(uid,period) && (
-    (owner(uid) && granted('individual') && resource.data.status in ['planned','revision']
+    (owner(uid) && !admin() && granted('individual') && resource.data.status in ['planned','revision']
+     && resource.data.get('piEditCount',0) > 0 && resource.data.get('piEditReason','') == 'PI 목표 승인'
+     && request.resource.data.actual > 0
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['actual','summary','evidence','reason','linkedKey','status','submittedAt'])
      && request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time
      && performanceCount(request.resource.data.actual)
@@ -430,6 +432,7 @@ service cloud.firestore {
      && (request.resource.data.actual == 0 || request.resource.data.evidence.size() > 0 || request.resource.data.linkedKey.size() > 0)
      && (request.resource.data.actual >= resource.data.target || request.resource.data.reason.size() > 0))
     || (admin() && resource.data.status == 'submitted'
+     && resource.data.get('piEditCount',0) > 0 && resource.data.get('piEditReason','') == 'PI 목표 승인'
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedAt'])
      && request.resource.data.status in ['approved','revision'] && request.resource.data.reviewedAt == request.time
      && performanceText(request.resource.data.feedback,10000)
