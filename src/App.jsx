@@ -17,6 +17,7 @@ import ImageStudio from './components/ImageStudio'
 import GeminiKeyModal from './components/GeminiKeyModal'
 import { auth, googleProvider, db } from './firebase'
 import { doc, onSnapshot } from 'firebase/firestore'
+import { useAccess, Onboarding, UserManagement, ApprovedMembers, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 import { getStoredGeminiApiKey } from './services/geminiService'
 import {
@@ -51,15 +52,20 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [loggingIn, setLoggingIn] = useState(false)
   const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
-  const [directoryConfig,setDirectoryConfig]=useState({uid:null,enabled:false})
-  useEffect(()=>{if(!user?.emailVerified)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setDirectoryConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setDirectoryConfig({uid,enabled:false}))},[isAdmin,user?.uid,user?.emailVerified])
+  const access = useAccess(user, isAdmin)
+  const [config, setConfig] = useState({uid:null,enabled:false})
+  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
   const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
-  const [plAccess,setPlAccess]=useState({uid:null,approved:false})
-  useEffect(()=>{if(!user?.uid||!user.emailVerified||isAdmin)return;const uid=user.uid;return onSnapshot(doc(db,'lab_users',uid),{includeMetadataChanges:true},snap=>{const a=snap.data();setPlAccess({uid,approved:!snap.metadata.fromCache&&a?.status==='active'&&a.role==='PL'&&a.permissions?.projects===true,member:!snap.metadata.fromCache&&a?.status==='active'&&['PL','PM'].includes(a.role)&&a.permissions?.projects===true})},()=>setPlAccess({uid,approved:false}))},[user?.uid,user?.emailVerified,isAdmin])
-  const approvedPL=Boolean(user?.emailVerified&&plAccess.uid===user.uid&&plAccess.approved)
-  const directoryEnabled=Boolean(isAdmin&&directoryConfig.uid===user?.uid&&directoryConfig.enabled)
+  const enabled=Boolean(user && config.uid===user.uid && config.enabled)
+  const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
+  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
+  if(allowed.includes('projects')) allowed.push('planning','outputs')
+  if(isAdmin) allowed.push('users')
+  const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
+  const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
+  const navigate=key=>{if(allowed.includes(key))setActiveTab(key)}
 
   // Firestore 데이터 상태
   const [firestoreProjects, setFirestoreProjects] = useState([])
@@ -90,7 +96,8 @@ export default function App() {
 
   // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
   useEffect(() => {
-    const unsubProjects = subscribeProjects(
+    setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
+    const unsubProjects = canProjects ? subscribeProjects(
       (list) => {
         setFirestoreProjects(list)
         setProjectsLoaded(true)
@@ -99,9 +106,9 @@ export default function App() {
         setErrorBanner(msg)
         setProjectsLoaded(true)
       },
-    )
+    ) : ()=>{}
 
-    const unsubArchive = subscribeResearchArchive(
+    const unsubArchive = canArchive ? subscribeResearchArchive(
       (list) => {
         setFirestoreArchive(list)
         setArchiveLoaded(true)
@@ -110,9 +117,9 @@ export default function App() {
         setErrorBanner(msg)
         setArchiveLoaded(true)
       },
-    )
+    ) : ()=>{}
 
-    const unsubIdeas = subscribeContentIdeas(
+    const unsubIdeas = canIdeas ? subscribeContentIdeas(
       (list) => {
         setFirestoreIdeas(list)
         setIdeasLoaded(true)
@@ -121,14 +128,14 @@ export default function App() {
         setErrorBanner(msg)
         setIdeasLoaded(true)
       },
-    )
+    ) : ()=>{}
 
     return () => {
       unsubProjects()
       unsubArchive()
       unsubIdeas()
     }
-  }, [])
+  }, [user?.uid,canProjects,canArchive,canIdeas])
 
   // Firestore가 아직 비어 있을 때는 샘플 데이터를 미리보기로 표시
   const isProjectsSamplePreview = projectsLoaded && firestoreProjects.length === 0
@@ -138,13 +145,13 @@ export default function App() {
     firestoreArchive.length === 0 &&
     firestoreIdeas.length === 0
 
-  const displayProjects = isProjectsSamplePreview
+  const displayProjects = !canProjects ? [] : isProjectsSamplePreview
     ? initialProjects
     : firestoreProjects
-  const displayArchive = isArchiveSamplePreview
+  const displayArchive = !canArchive ? [] : isArchiveSamplePreview
     ? initialResearchArchive
     : firestoreArchive
-  const displayIdeas = isArchiveSamplePreview
+  const displayIdeas = !canIdeas ? [] : isArchiveSamplePreview
     ? initialContentIdeas
     : firestoreIdeas
 
@@ -211,10 +218,13 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF9F6] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF8F3] text-slate-900">
       <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
+        activeTab={effectiveTab}
+        onTabChange={navigate}
+        allowed={allowed}
+        approved={approved}
+        researchRole={isAdmin?'PI':approved?(access.data.role==='PL'?'PL':'PM'):null}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
@@ -248,7 +258,7 @@ export default function App() {
         )}
 
         {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {showSampleBanner && ['planning','projects','outputs','archive','ideas'].includes(activeTab) && (
+        {showSampleBanner && ['planning','projects','outputs','archive','ideas'].includes(effectiveTab) && (
           <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
               <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
@@ -276,21 +286,25 @@ export default function App() {
           </div>
         )}
 
-        {activeTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={setActiveTab} />}
-        <div hidden={!['dashboard','members','individual','performance'].includes(activeTab)}>
-          <LabManagement tab={activeTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={setActiveTab} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={directoryEnabled} />
-        </div>
-        {['dashboard','members','individual','performance'].includes(activeTab) ? null : ['planning','projects','outputs'].includes(activeTab) ? (
+        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
+        {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
+        {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
+        {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
+        {allowed.length>0 && <div hidden={!['dashboard','individual','performance'].includes(effectiveTab)}>
+          <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
+        </div>}
+        {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>navigate('users')}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
           <ResearchProjects
-            key={activeTab}
-            workflowStage={activeTab}
-            directoryEnabled={directoryEnabled}
-            approvedMember={Boolean(user?.emailVerified&&plAccess.uid===user.uid&&plAccess.member&&directoryConfig.uid===user.uid&&directoryConfig.enabled)}
-            approvedPL={approvedPL&&directoryConfig.uid===user?.uid&&directoryConfig.enabled}
+            key={effectiveTab}
+            workflowStage={effectiveTab}
+            directoryEnabled={isAdmin && enabled}
+            approvedMember={Boolean(approved&&['PL','PM'].includes(access.data?.role)&&canProjects)}
+            approvedPL={Boolean(approved&&access.data?.role==='PL'&&canProjects)}
             userUid={user?.uid||''}
             planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
+            researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
@@ -302,7 +316,7 @@ export default function App() {
               runAdminAction(() => deleteProject(id))
             }
           />
-        ) : activeTab === 'archive' ? (
+        ) : effectiveTab === 'archive' ? (
           <ResearchArchive
             items={displayArchive}
             isAdmin={isAdmin}
@@ -312,7 +326,7 @@ export default function App() {
               runAdminAction(() => deleteResearchItem(id))
             }
           />
-        ) : activeTab === 'ideas' ? (
+        ) : effectiveTab === 'ideas' ? (
           <ContentIdeas
             ideas={displayIdeas}
             archiveItems={displayArchive}
@@ -326,12 +340,12 @@ export default function App() {
             }
             onDeleteIdea={(id) => runAdminAction(() => deleteContentIdea(id))}
           />
-        ) : (
+        ) : effectiveTab === 'image' ? (
           <ImageStudio />
-        )}
+        ) : null}
       </main>
 
-      <footer className="border-t border-[#E7D9B9] bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-[#E6DDD0] bg-white py-4 text-center text-xs text-slate-500">
         식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 
