@@ -12,7 +12,7 @@ const categories={thesis:'개인연구(학위논문 연구) (Thesis Research)',p
 const indicators={
  thesis:[['연구계획 수립','건','연구 주제와 계획서 완성일'],['실험 수행','회','실험명과 수행일, 주요 결과'],['데이터 분석','건','분석 대상과 주요 결과'],['학위논문 작성','장','완료한 장 제목과 원고 버전']],
  publication:['SCI','KCI'].map(index=>[index,'편','논문 진행 상황과 투고일 또는 게재일, DOI']),
- academic:[['구두 발표','건','학회명과 발표 제목, 발표일'],['포스터 발표','건','학회명과 포스터 제목, 발표일'],['학술대회 참가','회','행사명과 참가일'],['학술상 수상','건','상명과 수여 기관, 수상일']],
+ academic:['학술발표','구두발표'].map(name=>[name,'건','발표 내용과 주요 성과']),
  ip:[['특허 출원','건','발명명과 출원번호, 출원일'],['특허 등록','건','발명명과 등록번호, 등록일'],['기술이전','건','이전 기술명과 계약일']],
  skills:[['교육 이수','시간','과정명과 이수 기간, 총 이수 시간'],['분석기법 습득','종','기법명과 독립 수행 결과'],['자격 취득','개','자격명과 취득일']],
  service:[['멘토링','회','지도 주제와 진행일'],['장비 점검','회','장비명과 점검일, 조치 사항'],['연구실 운영 지원','시간','지원 내용과 활동일, 총 시간']]
@@ -47,22 +47,48 @@ function PaperFields({initial=''}){
   </label>
  </div>
 }
+function AcademicFields({initial=''}){
+ const saved=initial.match(/^\[(학술발표|구두발표)\] (.+)\n학회명: (.+)\n학회 일정: (\d{4}-\d{2})$/)
+ const kind=saved?.[1]||(initial.startsWith('[구두 발표] ')?'구두발표':'')
+ const title=saved?.[2]??initial.replace(deadlinePattern,'').replace(/^\[구두 발표\] /,'')
+ const month=saved?.[4]||initial.match(deadlinePattern)?.[1]?.slice(0,7)||''
+ return <div className="grid gap-3 sm:grid-cols-2 sm:col-span-2">
+  <label className="text-sm">성과 지표 (Indicator)
+   <select className={field} name="indicator" required defaultValue={kind}>
+    <option value="" disabled>발표 유형 선택</option>
+    {indicators.academic.map(([name])=><option key={name}>{name}</option>)}
+   </select>
+  </label>
+  <label className="text-sm">학회 일정 (연도-월)
+   <input className={field} name="conferenceMonth" type="month" min="1000-01" max="9999-12" pattern="[1-9][0-9]{3}-(0[1-9]|1[0-2])" placeholder="YYYY-MM" required defaultValue={month}/>
+  </label>
+  <label className="text-sm sm:col-span-2">학회명 (Conference)
+   <input className={field} name="conference" required pattern=".*\S.*" maxLength={150} defaultValue={saved?.[3]||''}/>
+  </label>
+  <label className="text-sm sm:col-span-2">발표제목 (Presentation Title)
+   <input className={field} name="title" required pattern=".*\S.*" maxLength={310} defaultValue={title}/>
+  </label>
+ </div>
+}
+function academicTitle(f){
+ return val(f,'title')+'\n학회명: '+val(f,'conference')+'\n학회 일정: '+val(f,'conferenceMonth')
+}
 function GoalFields({area}){
  const [name,choose]=useState(indicators[area][0][0])
  const metric=indicators[area].find(m=>m[0]===name)
  return <>
-  {area!=='publication'&&<label className="text-sm">성과 지표 (Indicator)
+  {area!=='publication'&&area!=='academic'&&<label className="text-sm">성과 지표 (Indicator)
    <select className={field} name="indicator" value={name} onChange={e=>choose(e.target.value)}>
     {indicators[area].map(([label,unit])=><option key={label} value={label}>{label} ({unit})</option>)}
     <option value="">직접 입력 (Custom)</option>
    </select>
   </label>}
-  {area==='publication'?<PaperFields/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
+  {area==='publication'?<PaperFields/>:area==='academic'?<AcademicFields/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
    <input name="title" className={field} required pattern=".*\S.*" maxLength={name?481-name.length:484} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요':'지표명과 목표를 입력하세요'}/>
   </label>}
-  {area!=='publication'&&<DeadlineField/>}
+  {area!=='publication'&&area!=='academic'&&<DeadlineField/>}
   <label key={'target'+name} className="text-sm">반기 목표 (Target)
-   <input name="target" defaultValue={area==="publication"?1:undefined} className={field} required type="number" min="1" max="100000" step="1"/>
+   <input name="target" defaultValue={(area==="publication"||area==="academic")?1:undefined} className={field} required type="number" min="1" max="100000" step="1"/>
   </label>
   <label className="text-sm">단위 (Unit)
    <input key={name} name="unit" className={field+' read-only:bg-slate-50'} required pattern=".*\S.*" readOnly={!!metric} defaultValue={metric?.[1]||''} maxLength={50} placeholder="건, 편, 회"/>
@@ -100,6 +126,12 @@ function DeadlineField({initial=''}){
 }
 function warningFor(g,today){
  if(g.category==='project'||!['planned','revision'].includes(g.status))return null
+ const month=g.category==='academic'&&g.title?.match(/\n학회 일정: (\d{4}-(?:0[1-9]|1[0-2]))$/)?.[1]
+ if(month){
+  const [y,m]=month.split('-').map(Number)
+  const delta=(y-Number(today.slice(0,4)))*12+m-Number(today.slice(5,7))
+  return delta===0||delta===1?{due:month,left:32+delta,tier:delta?3:2,label:'학회 예정',monthly:delta?'다음 달':'이번 달'}:null
+ }
  const due=g.title?.match(deadlinePattern)?.[1]
  if(!due)return null
  const [y,m,d]=due.split('-').map(Number)
@@ -146,8 +178,8 @@ export function PerformanceAlerts({uid,onOpen}){
    {onOpen&&<button type="button" className={outline} onClick={onOpen}>개인 성과 관리</button>}
   </div>
   {failed&&<p className="text-sm text-red-700">일부 반기의 예정일을 불러오지 못했습니다.</p>}
-  {items.map(({g,period,due,left,tier,label})=><div key={period+'/'+g.id} className={'rounded-lg border-l-4 p-3 text-sm '+alertColors[tier]}>
-   <div className="flex flex-wrap items-center gap-2"><b>{left?'D-'+left:'오늘 마감'}</b><span>{label} · {due}</span></div>
+  {items.map(({g,period,due,left,tier,label,monthly})=><div key={period+'/'+g.id} className={'rounded-lg border-l-4 p-3 text-sm '+alertColors[tier]}>
+   <div className="flex flex-wrap items-center gap-2"><b>{monthly||(left?'D-'+left:'오늘 마감')}</b><span>{label} · {due}</span></div>
    <p className="mt-1 break-words font-semibold">{g.title.split('\n')[0]}</p>
    <p className="text-xs">{period.replace('-H1','년 상반기').replace('-H2','년 하반기')} · {categories[g.category]?.split(' (')[0]} · {statuses[g.status]}</p>
   </div>)}
@@ -157,7 +189,7 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  const [category,setCategory]=useState(g.category)
  async function save(e){
   e.preventDefault();const f=new FormData(e.currentTarget),target=Number(f.get('target')),actual=Number(f.get('actual'))
-  const next={category,title:category==='publication'?'['+val(f,'indicator')+'] '+paperTitle(f):datedTitle(f),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
+  const next={category,title:category==='publication'?'['+val(f,'indicator')+'] '+paperTitle(f):category==='academic'?'['+val(f,'indicator')+'] '+academicTitle(f):datedTitle(f),target,unit:val(f,'unit'),actual,summary:val(f,'summary'),evidence:val(f,'evidence'),reason:val(f,'reason'),linkedKey:val(f,'linkedKey'),feedback:val(f,'feedback')}
   const editReason=val(f,'editReason')
   const status=g.status==='approved'?'submitted':g.status
   if(next.title.length>500||!val(f,"title")||!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
@@ -178,8 +210,8 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  <div className="flex justify-between items-center gap-2"><h4 className="font-semibold text-[#72582D]">PI 성과 수정 (Edit Performance)</h4><button type="button" className={outline} onClick={onCancel}>취소 (Cancel)</button></div>
  {g.status==='approved'&&<p className="text-xs text-red-700">승인된 성과를 수정하면 검토 대기 상태로 전환됩니다. 저장 후 다시 승인하세요. (Approved results require reapproval after editing.)</p>}
  <label className="text-sm">성과 영역 (Category)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
- {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title.replace(deadlinePattern,'')} className={field}/></label>}
- {category!=='publication'&&<DeadlineField initial={g.title}/>}
+ {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>:category==='academic'?<AcademicFields initial={g.category==='academic'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title.replace(deadlinePattern,'')} className={field}/></label>}
+ {category!=='publication'&&category!=='academic'&&<DeadlineField initial={g.title}/>}
  <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">목표 수량 (Target)<input name="target" type="number" min="1" max="100000" step="1" required defaultValue={g.target} className={field}/></label><label className="text-sm">실제 수량 (Actual)<input name="actual" type="number" min="0" max="100000" step="1" required defaultValue={g.actual||0} className={field}/></label><label className="text-sm">단위 (Unit)<input name="unit" required maxLength={50} defaultValue={g.unit} className={field}/></label></div>
  { [['summary','실제 성과 및 결과물 (Results)',20000],['evidence','증빙자료 / 링크 (Evidence)',4000],['reason','미달성 원인 / 개선계획 (Reason & Improvement)',10000],['feedback','PI 의견 (PI Feedback)',10000]].map(([k,l,max])=><label key={k} className="block text-sm">{l}<textarea name={k} className={field} rows={2} maxLength={max} defaultValue={g[k]||''}/></label>)}
  <label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} name="linkedKey" defaultValue={g.linkedKey||''}><option value="">없음 (None)</option>{g.linkedKey&&!linked.some(o=>outputKey(o)===g.linkedKey)&&<option value={g.linkedKey}>기존 연계 성과 (Existing link)</option>}{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label>
@@ -304,7 +336,7 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,projects=
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
+ async function addGoal(e){e.preventDefault();const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(val(f,'category')==='project'||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
  return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">개인성과관리</h1><p className="text-sm text-slate-600">Individual Performance Management</p></div>
  {enabled&&!isAdmin&&userUid&&<PerformanceAlerts uid={userUid}/>}
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
