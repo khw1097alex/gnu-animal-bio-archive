@@ -117,6 +117,7 @@ export default function ResearchProjects({
   projects,
   workflowStage='projects',
   initialMeetingRoute=null,
+  onStageChange,
   directoryEnabled=false,
   approvedPL=false,
   approvedMember=false,
@@ -140,7 +141,8 @@ export default function ResearchProjects({
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
-  const [detailTab, setDetailTab] = useState(initialMeetingRoute?'subprojects':'info')
+  const entryTab=workflowStage==='projects'?'subprojects':'workflow'
+  const [detailTab, setDetailTab] = useState(initialMeetingRoute?.subId?'subprojects':entryTab)
 
   // 새 핵심 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -242,6 +244,7 @@ export default function ResearchProjects({
         isSamplePreview={isSamplePreview}
         detailTab={detailTab}
         onDetailTabChange={setDetailTab}
+        onStageChange={onStageChange}
         onBack={() => setSelectedProjectId(null)}
         onUpdateProject={onUpdateProject}
         onDeleteProject={async (id) => {
@@ -261,11 +264,11 @@ export default function ResearchProjects({
             <div className="flex items-center gap-2">
               <FolderTree className="h-5 w-5 text-emerald-700" />
               <h2 className="text-base font-bold text-slate-900">
-                {stageConfig[1]} ({stageConfig[2]})
+                {workflowStage==='projects'?'수행 중인 핵심 프로젝트':workflowStage==='planning'?'기획 중인 프로젝트':'종료된 프로젝트'}
               </h2>
             </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              개시연도 → 핵심 프로젝트명 → 연차 순으로 탐색하고 연구자료 및 성과를 관리합니다. (Browse by start year, project title and project year.)
+              {workflowStage==='projects'?'핵심 프로젝트를 열고 세부 프로젝트를 선택해 실험을 설계하고 결과를 기록하세요.':workflowStage==='planning'?'제안서와 관련 자료를 정리하고, 과제가 선정되면 수행 단계로 이동하세요.':'종료된 프로젝트의 발표, 특허, 논문과 기술이전 실적을 관리하세요.'}
             </p>
           </div>
 
@@ -283,7 +286,7 @@ export default function ResearchProjects({
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
-                  <span>새 핵심 프로젝트 등록 (New Core Project)</span>
+                  <span>{stageConfig[1]} 단계 프로젝트 등록</span>
                 </>
               )}
             </button>
@@ -297,7 +300,7 @@ export default function ResearchProjects({
             className="rounded-xl border border-[#E4E7EC] bg-[#F6F7F9] p-4 space-y-3"
           >
             <div className="text-sm font-semibold text-[#8B6F3D]">
-              새 핵심 프로젝트 생성 (연구책임자 전용) (Create Core Project — PI Only)
+              프로젝트 등록 · {stageConfig[1]} 단계 (PI)
             </div><p className="text-xs text-slate-600">PI는 미입력 항목이 있어도 등록할 수 있으며 추후 보완할 수 있습니다. (PI may register incomplete projects.)</p>
             {createError && (
               <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 border border-rose-200">
@@ -339,7 +342,7 @@ export default function ResearchProjects({
                 disabled={saving}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
-                {saving ? '저장 중 (Saving)...' : '핵심 프로젝트 생성 (Create Core Project)'}
+                {saving ? '저장 중 (Saving)...' : '프로젝트 등록 (Create Project)'}
               </button>
             </div>
           </form>
@@ -349,7 +352,7 @@ export default function ResearchProjects({
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1.55fr)] items-end pt-1">
           <div className="min-w-0 flex flex-col justify-end">
             <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">1단계 · 개시연도</span><span className="block font-normal text-slate-500">Start Year</span>
+              <span className="block break-keep">개시연도</span><span className="block font-normal text-slate-500">Start Year</span>
             </label>
             <select
               value={selectedMajor}
@@ -365,7 +368,7 @@ export default function ResearchProjects({
           </div>
           <div className="min-w-0 flex flex-col justify-end">
             <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">2단계 · 핵심 프로젝트명</span><span className="block font-normal text-slate-500">Core Project Title</span>
+              <span className="block break-keep">핵심 프로젝트명</span><span className="block font-normal text-slate-500">Core Project Title</span>
             </label>
             <select
               value={selectedMiddle}
@@ -381,7 +384,7 @@ export default function ResearchProjects({
           </div>
           <div className="min-w-0 flex flex-col justify-end">
             <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">3단계 · 연차</span><span className="block font-normal text-slate-500">Project Year</span>
+              <span className="block break-keep">연차</span><span className="block font-normal text-slate-500">Project Year</span>
             </label>
             <select
               value={selectedMinor}
@@ -404,7 +407,7 @@ export default function ResearchProjects({
               onChange={(e) => {
                 if (e.target.value) {
                   setSelectedProjectId(e.target.value)
-                  setDetailTab('info')
+                  setDetailTab(entryTab)
                 }
               }}
               className="w-full min-w-0 h-11 rounded-xl border border-[#CBB78E] bg-[#FAF8F3] px-3 text-sm text-[#72582D] focus:border-[#A6864A] focus:bg-white focus:outline-none"
@@ -440,7 +443,7 @@ export default function ResearchProjects({
               key={proj.id}
               onClick={() => {
                 setSelectedProjectId(proj.id)
-                setDetailTab('info')
+                setDetailTab(entryTab)
               }}
               className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-400 hover:shadow-sm cursor-pointer"
             >
@@ -487,7 +490,7 @@ export default function ResearchProjects({
                     <span>실적 {(proj.achievements || []).length}건</span>
                   </div>
                   <span className="font-semibold text-emerald-700">
-                    상세 보기 →
+                    {workflowStage==='projects'?'세부 프로젝트 '+(proj.subprojects||[]).length+'건 · 실험 보기':workflowStage==='planning'?'기획 기록 보기':'후속 성과 보기'} →
                   </span>
                 </div>
               </div>
@@ -501,6 +504,7 @@ export default function ResearchProjects({
 
 // 개별 핵심 프로젝트 상세 화면 (참여자·메일알림 / 문헌조사 / 회의·체크리스트 / 실험실 실적)
 function ProjectDetailView({
+  onStageChange,
   project,
   initialMeetingSubId='',
   workflowStage='projects',
@@ -809,7 +813,7 @@ function ProjectDetailView({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>핵심 프로젝트 목록으로 (Back to Core Projects)</span>
+            <span>{WORKFLOW.find(([key])=>key===workflowStage)?.[1]} 단계 목록으로</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -839,15 +843,17 @@ function ProjectDetailView({
         {project.englishTitle&&<p className="text-sm text-slate-500">{project.englishTitle}</p>}
         <p className="text-sm text-slate-600">{project.description}</p>
 
-        <AnnualAchievementChart key={project.id} project={project} onDetails={()=>onDetailTabChange('annual')}/>
+        {detailTab==='annual'&&<AnnualAchievementChart key={project.id} project={project} onDetails={()=>onDetailTabChange('annual')}/>}
+        <p className="text-sm font-medium text-[#72582D]">{workflowStage==='projects'?'수행 단계 · 핵심 프로젝트 → 세부 프로젝트 → 실험 설계 및 결과':workflowStage==='planning'?'기획 단계 · 제안서와 관련 자료':'종료 단계 · 후속 성과 관리'}</p>
         {/* 프로젝트 상세 기능 탐색 */}
         <nav aria-label="핵심 프로젝트 기능 (Core Project Navigation)" className="border-t border-[#E4E7EC] pt-4">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className={'grid grid-cols-1 gap-2 '+(workflowStage==='projects'?'sm:grid-cols-3':'sm:grid-cols-2 xl:grid-cols-4')}>
             {[
-              {id:'info',ko:'핵심 프로젝트 기본정보',en:'Core Project Information',icon:FolderTree},
+              ...(workflowStage==='projects'?[]:[{id:'workflow',ko:workflowStage==='planning'?'기획 기록':'후속 성과',en:workflowStage==='planning'?'Planning Records':'Follow-up Outputs',icon:FolderTree}]),
+              {id:'info',ko:isAdmin&&!isSamplePreview?'기본정보 · 단계 변경':'기본정보',en:'Project Information',icon:FolderTree},
               {id:'annual',ko:'연차별 성과관리',en:'Annual Performance',icon:Target},
-              {id:'subprojects',ko:'세부 프로젝트',en:'Detailed Projects',icon:FlaskConical,count:(project.subprojects||[]).length},
-            ].map(tab=>{
+              {id:'subprojects',ko:workflowStage==='projects'?'세부 프로젝트 · 실험':'세부 프로젝트 기록',en:'Subprojects & Experiments',icon:FlaskConical,count:(project.subprojects||[]).length},
+            ].sort((a,b)=>workflowStage==='projects'?Number(b.id==='subprojects')-Number(a.id==='subprojects'):0).map(tab=>{
               const Icon=tab.icon
               const active=detailTab===tab.id
               return <button key={tab.id} type="button" aria-current={active?'page':undefined} onClick={()=>{if(!active){setEditingProjectInfo(false);onDetailTabChange(tab.id)}}} className={'relative min-w-0 flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-3 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(active?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-[#E4E7EC] text-[#6F675E] hover:bg-[#F6F7F9] hover:text-[#2E2A26]')}>
@@ -860,7 +866,7 @@ function ProjectDetailView({
         </nav>
         {detailTab==='subprojects'&&(
         <section className="rounded-xl border border-[#E4E7EC] bg-[#F6F7F9] p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">Detailed Projects</p></div>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">실험 설계 · 수행 · 결과 기록</p></div>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visibleSubprojects.map((sub,index)=><button key={sub.id} type="button" onClick={()=>openDetail(sub.id)} className={'min-w-0 rounded-lg border p-3 text-left transition '+(detailTab==='subprojects'&&detailSelection.id===sub.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white hover:border-[#A6864A]')}><span className="block text-xs text-[#8B6F3D]">SP-{String(index+1).padStart(2,'0')}</span><span className="block break-words text-sm font-semibold">{sub.title}</span>{sub.englishTitle&&<span className="block break-words text-xs text-slate-600">{sub.englishTitle}</span>}<span className="mt-2 block text-xs text-slate-600">성과 (Outputs): {(sub.outputs||[]).length} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</span></button>)}</div>
           {!(project.subprojects||[]).length&&<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><p>{previewExamples?'예시 3건 · 미리보기 전용 · 실제 저장 및 성과 집계 제외 (3 examples; preview only; not saved or counted)':'등록된 세부 프로젝트가 없습니다. (No detailed projects yet.)'}</p>{isAdmin&&<button type="button" className="rounded border border-[#D9DEE6] px-2 py-1 text-[#8B6F3D]" onClick={()=>{setShowExamples(v=>!v);setDetailSelection(x=>({id:'',create:false,revision:x.revision+1}))}}>{previewExamples?'예시 숨기기 (Hide Examples)':'예시 보기 (Show Examples)'}</button>}</div>}
           {!canCreateDetail&&isAdmin&&!performanceEnabled&&<p className="text-xs text-slate-600">보안 설정 활성화 후 등록할 수 있습니다. (Registration requires access activation.)</p>}
@@ -899,11 +905,12 @@ function ProjectDetailView({
       )}
 
       {/* 탭 1: 참여자(PL / Member) 지정 및 메일 알림 */}
-      {detailTab==='info'&&<details className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#8B6F3D]">핵심 프로젝트 참여자 및 기존 기록 (Core Project Team & Legacy Records)</summary><p className="mt-2 text-xs text-slate-600">핵심 프로젝트 참여자 지정 및 이전 기록 열람용입니다. 신규 세부 연구활동은 세부 프로젝트에서 관리하세요. (Manage new research activities within detailed projects.)</p><div className="mt-3 flex flex-wrap gap-2">{[['overview','핵심 프로젝트 참여자 (Core Project Team)'],['workflow','기존 수행 기록 (Legacy Workflow)'],['literature','기존 문헌 (Legacy Literature)'],['meetings','기존 회의 (Legacy Meetings)'],['achievements','기존 성과 (Legacy Outputs)']].map(([key,label])=><button key={key} type="button" onClick={()=>onDetailTabChange(key)} className="rounded-lg border border-[#E4E7EC] px-3 py-2 text-xs text-slate-600">{label}</button>)}</div></details>}
-      {['overview','workflow','literature','meetings','achievements'].includes(detailTab)&&<div className="rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3 text-sm"><button type="button" onClick={()=>onDetailTabChange('info')} className="font-medium text-[#8B6F3D]">← 핵심 프로젝트 기본정보 (Core Project Information)</button><p className="mt-1 text-xs text-slate-600">핵심 프로젝트의 기존 기록입니다. 신규 세부 활동은 세부 프로젝트를 이용하세요. (Legacy core project records; use detailed projects for new activities.)</p></div>}
+      {detailTab==='info'&&WORKFLOW.filter(([key])=>key!==workflowStage&&project.workflowRecords?.some(row=>row.stage===key)).map(([key,label])=><details key={key} className="rounded-xl border bg-white p-4"><summary className="cursor-pointer font-semibold">{label} 단계 기록 보기</summary><WorkflowRecords project={project} stage={key} canEdit={false}/></details>)}
+      {detailTab==='info'&&<details className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#8B6F3D]">핵심 프로젝트 참여자 및 기존 기록 (Core Project Team & Legacy Records)</summary><p className="mt-2 text-xs text-slate-600">핵심 프로젝트 참여자 지정 및 이전 기록 열람용입니다. 신규 세부 연구활동은 세부 프로젝트에서 관리하세요. (Manage new research activities within detailed projects.)</p><div className="mt-3 flex flex-wrap gap-2">{[['overview','핵심 프로젝트 참여자 (Core Project Team)'],...(workflowStage==='projects'?[['workflow','기존 수행 기록 (Legacy Workflow)']]:[]),['literature','기존 문헌 (Legacy Literature)'],['meetings','기존 회의 (Legacy Meetings)'],['achievements','기존 성과 (Legacy Outputs)']].map(([key,label])=><button key={key} type="button" onClick={()=>onDetailTabChange(key)} className="rounded-lg border border-[#E4E7EC] px-3 py-2 text-xs text-slate-600">{label}</button>)}</div></details>}
+      {(detailTab==='workflow'&&workflowStage==='projects'||['overview','literature','meetings','achievements'].includes(detailTab))&&<div className="rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3 text-sm"><button type="button" onClick={()=>onDetailTabChange('info')} className="font-medium text-[#8B6F3D]">← 핵심 프로젝트 기본정보 (Core Project Information)</button><p className="mt-1 text-xs text-slate-600">핵심 프로젝트의 기존 기록입니다. 신규 세부 활동은 세부 프로젝트를 이용하세요. (Legacy core project records; use detailed projects for new activities.)</p></div>}
       {detailTab==='info'&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">핵심 프로젝트 참여자 (Core Project Team)</h3><p className="text-xs text-slate-600">세부 프로젝트의 등록 권한과 참여자 선택 기준 (Detailed project permissions and eligible participants)</p></div>{isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingTeam(true);onDetailTabChange('overview')}} className="rounded-lg border border-[#D9DEE6] px-3 py-2 text-sm text-[#8B6F3D]">참여자 지정/수정 (Edit Team)</button>}</div><div className="grid gap-2 sm:grid-cols-3"><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구책임자 (PI)</p><p className="text-sm break-words">{project.pi?.name||'김현욱'}</p></div><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구관리자 (PL)</p><p className="text-sm break-words">{project.pl?.uid?project.pl.name:'미지정 · 재지정 필요 (Unassigned)'}</p></div><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구원 (PM) · {(project.members||[]).length}</p><p className="text-sm break-words">{(project.members||[]).map(m=>m.name).join(', ')||'미지정 (Unassigned)'}</p></div></div></section>}
       {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
-      {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">핵심 프로젝트 진행 단계 <span className="block text-xs font-normal text-slate-600">Core Project Lifecycle</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;try{await saveProjectUpdate({workflowStage:stage},'핵심 프로젝트 진행 단계 변경 (Lifecycle updated)')}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제 선정 후 핵심 프로젝트로 변경하고, 연구 수행 종료 시 프로젝트 종료로 변경하세요. 종료 이후에도 성과 계획 및 확정 실적을 계속 등록할 수 있습니다. (Closing a project does not lock research outputs.)</p></section>}
+      {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">프로젝트 진행 단계 <span className="block text-xs font-normal text-slate-600">Core Project Lifecycle</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;if(!window.confirm(project.title+' 프로젝트를 '+WORKFLOW.find(x=>x[0]===stage)[1]+' 단계로 옮길까요? 기존 기록은 유지됩니다.'))return;try{await saveProjectUpdate({workflowStage:stage},'프로젝트 단계 변경 (Lifecycle updated)');onStageChange?.(stage,project.id)}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제가 선정되면 수행으로, 실험과 연구가 마무리되면 종료로 변경하세요. 종료 이후에도 성과 계획 및 확정 실적을 계속 등록할 수 있습니다. (Closing a project does not lock research outputs.)</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!exampleSelected&&!isSamplePreview} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
