@@ -10,6 +10,8 @@ import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import DashboardMeetings from './components/DashboardMeetings'
 import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
+import {ScopeMigrationPanel} from './components/ScopePermissions'
+import {subscribeScopedProjects,addScopedProject,updateScopedProject,createScopedSubproject} from './services/scopedProjects'
 import LabManagement from './components/LabManagement'
 import IndividualPerformance from './components/IndividualPerformance'
 import ResearchProjects from './components/ResearchProjects'
@@ -63,7 +65,11 @@ export default function App() {
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const enabled=Boolean(user && config.uid===user.uid && config.enabled)
   const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
-  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
+  const [scope,setScope]=useState({uid:null,ready:false,state:''})
+  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','projectAccess'),{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache)setScope({uid,ready:true,state:snap.data()?.version===2?snap.data()?.state:''})},()=>setScope({uid,ready:false,state:''}))},[user?.uid])
+  const scopeState=scope.uid===user?.uid&&scope.ready?scope.state:''
+  const scoped=scopeState==='active'
+  const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin ? (key!=='projects'||scopeState!=='staging') : approved&&(['dashboard','members','individual'].includes(key)||(key==='projects'&&scoped)))
   if(allowed.includes('projects')) allowed.push('planning','outputs')
   if(isAdmin) allowed.push('users')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
@@ -101,7 +107,8 @@ export default function App() {
   // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
   useEffect(() => {
     setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
-    const unsubProjects = canProjects ? subscribeProjects(
+    const subscribe= (data,error)=>scoped?subscribeScopedProjects(user.uid,isAdmin,data,error):isAdmin?subscribeProjects(data,error):()=>{}
+    const unsubProjects = canProjects ? subscribe(
       (list) => {
         setFirestoreProjects(list)
         setProjectsLoaded(true)
@@ -139,10 +146,10 @@ export default function App() {
       unsubArchive()
       unsubIdeas()
     }
-  }, [user?.uid,canProjects,canArchive,canIdeas])
+  }, [user?.uid,canProjects,canArchive,canIdeas,scoped,isAdmin])
 
   // Firestore가 아직 비어 있을 때는 샘플 데이터를 미리보기로 표시
-  const isProjectsSamplePreview = projectsLoaded && firestoreProjects.length === 0
+  const isProjectsSamplePreview = isAdmin && !scoped && scopeState!=='staging' && projectsLoaded && firestoreProjects.length === 0
   const isArchiveSamplePreview =
     archiveLoaded &&
     ideasLoaded &&
@@ -228,7 +235,7 @@ export default function App() {
         onTabChange={navigate}
         allowed={allowed}
         approved={approved}
-        researchRole={isAdmin?'PI':approved?(access.data.role==='PL'?'PL':'PM'):null}
+        researchRole={isAdmin?'PI':null}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
         ideasCount={displayIdeas.length}
@@ -293,6 +300,7 @@ export default function App() {
         {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
+        {effectiveTab==='dashboard' && isAdmin && <ScopeMigrationPanel state={scopeState}/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
         {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
@@ -305,22 +313,22 @@ export default function App() {
             initialMeetingRoute={meetingRoute}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
-            approvedMember={Boolean(approved&&['PL','PM'].includes(access.data?.role)&&canProjects)}
-            approvedPL={Boolean(approved&&access.data?.role==='PL'&&canProjects)}
+            approvedMember={Boolean(approved&&canProjects)}
+            approvedPL={Boolean(approved&&canProjects)}
             userUid={user?.uid||''}
             planEnabled={planEnabled}
             projects={displayProjects}
             userEmail={user?.email}
-            researchRole={isAdmin?'PI':access.data?.role==='PL'?'PL':'PM'}
+            researchRole={isAdmin?'PI':null}
             isAdmin={isAdmin}
             isSamplePreview={isProjectsSamplePreview}
-            onAddProject={(proj) => runAdminAction(() => addProject(proj))}
-            onCreateSubproject={(id,sub)=>runAdminAction(()=>createExperimentalSubproject(id,sub))}
+            onAddProject={(proj) => runAdminAction(() => scoped?addScopedProject(proj):addProject(proj))}
+            onCreateSubproject={(id,sub)=>runAdminAction(()=>scoped?createScopedSubproject(displayProjects.find(p=>p.id===id),sub):createExperimentalSubproject(id,sub))}
             onUpdateProject={(id, fields) =>
-              runAdminAction(() => updateProject(id, fields))
+              runAdminAction(() => scoped?updateScopedProject(displayProjects.find(p=>p.id===id),fields):updateProject(id,fields))
             }
             onDeleteProject={(id) =>
-              runAdminAction(() => deleteProject(id))
+              runAdminAction(() => scoped?Promise.reject(Error('권한 전환 후 프로젝트 삭제는 보존 정책에 따라 제한됩니다. (Deletion is disabled in scoped mode.)')):deleteProject(id))
             }
           />
         ) : effectiveTab === 'archive' ? (
