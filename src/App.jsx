@@ -227,7 +227,7 @@ export default function App() {
   const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
 
   return (
-    <div className="min-h-screen flex flex-col lg:pl-60 bg-[#FAF8F3] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:pl-64 bg-[#F5F6F8] text-slate-900">
       <Header
         activeTab={effectiveTab}
         onTabChange={navigate}
@@ -247,7 +247,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 space-y-5">
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8 space-y-6">
         {/* 인증/권한 오류 안내 배너 */}
         {errorBanner && (
           <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -295,10 +295,11 @@ export default function App() {
           </div>
         )}
 
-        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="rounded-xl border border-[#E6DDD0] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
+        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="workspace-button rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
-        {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-5">
+        {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
+          <div className="mb-1"><p className="text-[11px] font-semibold tracking-[.15em] text-[#8B6F3D]">LABORATORY WORKSPACE</p><h1 className="mt-1 text-3xl font-bold text-slate-900">대시보드</h1><p className="text-sm text-slate-500">Laboratory Overview</p></div>
           <LabCalendar key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('attendance')}}/>
           <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>
           {canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
@@ -362,7 +363,7 @@ export default function App() {
         ) : null}
       </main>
 
-      <footer className="border-t border-[#E6DDD0] bg-white py-4 text-center text-xs text-slate-500">
+      <footer className="border-t border-[#E4E7EC] bg-white py-4 text-center text-xs text-slate-500">
         식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 

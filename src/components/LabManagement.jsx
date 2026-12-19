@@ -4,8 +4,8 @@ import { LayoutDashboard, Users, FolderKanban, Target, Award, ChartColumn, Clipb
 function VisualIcon({icon:Icon,large=false}) { return <span aria-hidden="true" className={'inline-flex shrink-0 items-center justify-center rounded-xl bg-[#F4EBD7] text-[#88651F] '+(large?'h-12 w-12':'h-8 w-8')}><Icon className={large?'h-6 w-6':'h-4 w-4'} strokeWidth={1.8}/></span> }
 function SectionTitle({icon,title}) { return <h2 className="flex items-center gap-2 font-bold"><VisualIcon icon={icon}/>{title}</h2> }
 const outputIcons={'논문':BookOpen,'특허':Award,'학술발표':GraduationCap,'기술이전':Handshake,'보고서':FileText,'실험':FlaskConical,'기타':CircleHelp}
-const panel='rounded-xl border border-[#E7D9B9] bg-white p-5'
-const field='w-full rounded-lg border border-[#D9C79D] bg-white px-3 py-2 text-sm'
+const panel='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-5'
+const field='w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm'
 const btn='rounded-lg bg-[#88651F] px-4 py-2 text-sm text-white hover:bg-[#725218]'
 const types=['논문','특허','학술발표','기술이전','보고서','실험','기타']
 const categories=['개인연구(학위논문 연구)','참여 프로젝트','학술논문','학술활동','연구역량 개발','공동업무']
