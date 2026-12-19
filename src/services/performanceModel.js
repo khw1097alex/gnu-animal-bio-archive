@@ -14,3 +14,9 @@ export function confirmedOutputs(projects,year){
 export const yearNow=()=>new Date().getFullYear()
 export const reportingYear=p=>Number.isInteger(p.reportingYear)?p.reportingYear:(Number(p.year)||yearNow())+Math.max(0,(Number(p.projectYear)||1)-1)
 export const safeUrl=s=>{try{return ['https:','http:'].includes(new URL(s).protocol)}catch{return false}}
+
+// Core targets are independent benchmarks; every confirmed detailed output is eligible.
+export function annualOutputSummary(project,year){
+ const targets=project.annualTargets?.[year]||{},actual=confirmedOutputs([project],year),planned=projectOutputs(project).filter(o=>o.status!=='completed'&&String(o.targetDate||'').slice(0,4)===String(year))
+ return Object.entries(OUTPUT_TYPES).map(([key,label])=>{const target=Math.max(0,Number(targets[key])||0),count=actual.filter(o=>o.type===key).length,pipeline=planned.filter(o=>o.type===key).length;return {key,label,target,count,pipeline,rate:target?Math.round(count/target*100):null,extra:Math.max(0,count-target),untargeted:target===0&&(count>0||pipeline>0)}})
+}

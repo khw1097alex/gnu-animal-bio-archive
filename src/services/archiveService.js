@@ -210,13 +210,13 @@ export async function createExperimentalSubproject(projectId,subproject) {
  const participantIds=[...new Set(subproject.participantIds||[])]
  const goals=subproject.outputs||[]
  if(!participantIds.length||participantIds.length>100||!goals.length||goals.length>10)throw Error('참여자와 목표성과를 확인하세요. (Check participants and target outputs.)')
- const outputs=goals.map(g=>{if(!Object.hasOwn(OUTPUT_TYPES,g.type)||typeof g.title!=='string'||!g.title.trim()||g.title.length>500||!/^\\d{4}-\\d{2}-\\d{2}$/.test(g.targetDate)||typeof g.id!=='string'||g.id.length!==36)throw Error('목표성과 정보 확인 필요 (Check target output information)');return {id:g.id,type:g.type,title:g.title.trim(),targetDate:g.targetDate,status:'planned',actualDate:'',identifier:'',evidence:'',contributors:[],notes:''}})
+ const outputs=goals.map(g=>{if(!Object.hasOwn(OUTPUT_TYPES,g.type)||typeof g.title!=='string'||!g.title.trim()||g.title.length>500||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(g.targetDate)||typeof g.id!=='string'||g.id.length!==36)throw Error('목표성과 정보 확인 필요 (Check target output information)');return {id:g.id,type:g.type,title:g.title.trim(),targetDate:g.targetDate,status:'planned',actualDate:'',identifier:'',evidence:'',contributors:[],notes:''}})
  const clean={id:subproject.id,title:subproject.title,englishTitle:subproject.englishTitle||'',status:subproject.status,startDate:subproject.startDate||'',dueDate:subproject.dueDate||'',objective:subproject.objective||'',design:subproject.design||'',participantIds,results:[],outputs}
  await runTransaction(db,async tx=>{
   const projectRef=doc(db,PROJECTS_COLLECTION,projectId)
   const configRef=doc(db,'lab_config','access')
   const projectSnap=await tx.get(projectRef),config=await tx.get(configRef)
-  if(!projectSnap.exists()||config.data()?.version!==1)throw Error('보안 설정 확인 필요 (Access activation required)')
+  if(!projectSnap.exists()||(!isAdminEmail(user.email)&&config.data()?.version!==1))throw Error('보안 설정 확인 필요 (Access activation required)')
   const project=projectSnap.data()
   if(!isAdminEmail(user.email)){
    const access=await tx.get(doc(db,'lab_users',user.uid))
