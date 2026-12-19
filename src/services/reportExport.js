@@ -1,0 +1,54 @@
+// Local export only: no upload, no new Firestore reads, no external dependencies.
+const enc=new TextEncoder()
+const xml=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')
+const text=s=>String(s??'').trim()
+const crcTable=Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;return c>>>0})
+function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0}
+export function zipStore(files){
+ const chunks=[],central=[];let offset=0,size=0
+ for(const [name,content] of Object.entries(files)){const n=enc.encode(name),d=enc.encode(content),crc=crc32(d),h=new Uint8Array(30+n.length),v=new DataView(h.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,d.length,true);v.setUint32(22,d.length,true);v.setUint16(26,n.length,true);h.set(n,30);chunks.push(h,d)
+ const c=new Uint8Array(46+n.length),w=new DataView(c.buffer);w.setUint32(0,0x02014b50,true);w.setUint16(4,20,true);w.setUint16(6,20,true);w.setUint16(8,0x800,true);w.setUint16(14,33,true);w.setUint32(16,crc,true);w.setUint32(20,d.length,true);w.setUint32(24,d.length,true);w.setUint16(28,n.length,true);w.setUint32(42,offset,true);c.set(n,46);central.push(c);size+=c.length;offset+=h.length+d.length}
+ const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,central.length,true);v.setUint16(10,central.length,true);v.setUint32(12,size,true);v.setUint32(16,offset,true);return new Blob([...chunks,...central,end])
+}
+const declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+const pkgRel='http://schemas.openxmlformats.org/package/2006/relationships',officeRel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',ct='http://schemas.openxmlformats.org/package/2006/content-types'
+const rel=(target,type)=>declaration+'<Relationships xmlns="'+pkgRel+'"><Relationship Id="rId1" Type="'+officeRel+'/'+type+'" Target="'+target+'"/></Relationships>'
+const types=(parts)=>declaration+'<Types xmlns="'+ct+'"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+parts.map(([p,t])=>'<Override PartName="'+p+'" ContentType="'+t+'"/>').join('')+'</Types>'
+export const labName='식육과학가공기술연구실 | Meat Science & Processing Technology Lab.'
+export function reportRows(report){return [[labName],[report.title],[report.date],[report.scope],...report.sections.flatMap(s=>[[],[s.title],...s.rows])]}
+function colName(i){let s='';for(i++;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
+export function xlsx(report){
+ const sheets=[{title:'보고서',rows:[[labName],[report.title],[report.date],[report.scope]]},...report.sections.map((s,i)=>({title:(i+1)+'. '+s.title.replace(/[:\\/?*\[\]]/g,' ').slice(0,24),rows:s.rows}))]
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+ const files={'[Content_Types].xml':types([['/xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml'],...sheets.map((_,i)=>['/xl/worksheets/sheet'+(i+1)+'.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'])]),'_rels/.rels':rel('xl/workbook.xml','officeDocument'),'xl/workbook.xml':declaration+'<workbook xmlns="'+ns+'" xmlns:r="'+officeRel+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xml(s.title)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>','xl/_rels/workbook.xml.rels':declaration+'<Relationships xmlns="'+pkgRel+'">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+officeRel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'</Relationships>'}
+ sheets.forEach((s,i)=>{const max=Math.max(1,...s.rows.map(r=>r.length));files['xl/worksheets/sheet'+(i+1)+'.xml']=declaration+'<worksheet xmlns="'+ns+'"><cols>'+Array.from({length:max},(_,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(j===0?38:25)+'" customWidth="1"/>').join('')+'</cols><sheetData>'+s.rows.map((r,k)=>'<row r="'+(k+1)+'">'+r.map((v,j)=>{const ref=colName(j)+(k+1);return typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(String(v??'').slice(0,32767))+'</t></is></c>'}).join('')+'</row>').join('')+'</sheetData></worksheet>'})
+ return zipStore(files)
+}
+export function docx(report){
+ const p=(s,b=false,size=22)=>'<w:p><w:pPr><w:spacing w:after="100"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="맑은 고딕"/>'+(b?'<w:b/>':'')+'<w:sz w:val="'+size+'"/></w:rPr><w:t xml:space="preserve">'+xml(s)+'</w:t></w:r></w:p>'
+ const table=rows=>'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="D5DAE0"/>').join('')+'</w:tblBorders></w:tblPr>'+rows.map((r,i)=>'<w:tr>'+r.map(v=>'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>'+String(v??'').split('\n').map(l=>p(l,i===0,20)).join('')+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>'
+ const body=p(labName,true,19)+p(report.title,true,36)+p(report.date)+p(report.scope)+report.sections.map(s=>p(s.title,true,27)+(s.rows.every(r=>r.length===1)?s.rows.map(r=>p(r[0])).join(''):table(s.rows))).join('')
+ return zipStore({'[Content_Types].xml':types([['/word/document.xml','application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml']]),'_rels/.rels':rel('word/document.xml','officeDocument'),'word/document.xml':declaration+'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850"/></w:sectPr></w:body></w:document>'})
+}
+export function markdown(report){const cell=v=>String(v??'').replace(/\|/g,'\\|').replace(/\r?\n/g,' / ');return '# '+report.title+'\n\n'+labName+'\n\n'+report.date+'\n\n'+report.scope+'\n\n'+report.sections.map(s=>'## '+s.title+'\n\n'+(s.rows.every(r=>r.length===1)?s.rows.map(r=>r[0]).join('\n\n'):(()=>{const n=Math.max(1,...s.rows.map(r=>r.length)),line=r=>'| '+Array.from({length:n},(_,i)=>cell(r[i])).join(' | ')+' |';return [line(s.rows[0]||[]),line(Array(n).fill('---')),...s.rows.slice(1).map(line)].join('\n')})())).join('\n\n')}
+export function downloadReport(report,format){const name=report.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'_'+report.date.slice(0,10);const mime=format==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':format==='docx'?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'text/markdown;charset=utf-8';const data=format==='xlsx'?xlsx(report):format==='docx'?docx(report):markdown(report);const url=URL.createObjectURL(new Blob([data],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name+'.'+(format==='markdown'?'md':format);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+// Capture rendered information, not edit fields, hidden data, or application configuration.
+export function visibleSections(root){
+ if(!root)return []
+ const blocks=[];const excluded='form, [data-no-export], script, style, svg, img, textarea, [role="dialog"], [role="alert"], [aria-hidden="true"], input[type="password"], input[type="file"]'
+ function walk(node,section){
+  if(node.nodeType===3){const t=text(node.textContent);if(t)section.rows.push([t]);return}
+  if(node.nodeType!==1||node.matches(excluded)||node.hidden||getComputedStyle(node).display==='none'||getComputedStyle(node).visibility==='hidden')return
+  const tag=node.tagName
+  if(tag==='BUTTON'){if(node.classList.contains('workspace-kpi'))section.rows.push([text(node.innerText)]);return}
+  if(tag==='DETAILS'&&!node.open)return
+  if(tag==='INPUT'||tag==='SELECT'){if(node.type==='checkbox'||node.type==='radio'||node.type==='hidden')return;const v=tag==='SELECT'?node.selectedOptions[0]?.textContent:node.value;if(['date','month','number'].includes(node.type)||tag==='SELECT'){const label=node.closest('label');if(label&&v)section.rows.push([text(v)])}return}
+  if(tag==='TABLE'){const rows=Array.from(node.rows,r=>Array.from(r.cells,c=>text(c.innerText)));if(rows.length){const t={title:section.title+' · 표 (Table)',rows};blocks.push(t)}return}
+  if(/^H[1-4]$/.test(tag)){const t=text(node.innerText);if(t){section={title:t,rows:[]};blocks.push(section)}return section}
+  if(['P','LI','DT','DD','SUMMARY','B','STRONG','A'].includes(tag)){const t=text(node.innerText);if(t)section.rows.push([t]);if(tag==='A'&&/^https?:\/\//i.test(node.getAttribute('href')||'')&&!/mail\.google\.com|calendar\.google\.com\/calendar\/render/.test(node.href))section.rows.push([node.href]);return}
+  for(const child of node.childNodes){const next=walk(child,section);if(next)section=next}return section
+ }
+ const first={title:'조회 내용 (Current View)',rows:[]};blocks.push(first);walk(root,first)
+ return blocks.filter(s=>s.rows.some(r=>r.some(v=>text(v))))
+}
+export function printReport(report){const w=window.open('','_blank','width=960,height=900');if(!w)throw Error('팝업 차단을 해제하세요. (Allow popups.)');w.opener=null;const body=report.sections.map(s=>'<section><h2>'+xml(s.title)+'</h2>'+(s.rows.every(r=>r.length===1)?s.rows.map(r=>'<p>'+xml(r[0])+'</p>').join(''):'<table>'+s.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i?'td':'th')+'>'+xml(v)+'</'+(i?'td':'th')+'>').join('')+'</tr>').join('')+'</table>')+'</section>').join('');w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>'+xml(report.title)+'</title><style>@page{size:A4;margin:16mm}body{font:11pt/1.6 "Malgun Gothic","Noto Sans KR",Arial,sans-serif;color:#202b3c;margin:24px}header{border-bottom:2px solid #8b6f3d;padding-bottom:12px}h1{font-size:22pt;margin:8px 0}h2{font-size:13pt;color:#72582d;border-bottom:1px solid #ddd;padding-bottom:5px;break-after:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0}table{width:100%;border-collapse:collapse;font-size:10pt;table-layout:auto}th,td{border:1px solid #d5dae0;padding:6px;overflow-wrap:anywhere;vertical-align:top}th{background:#f2eee5;text-align:left}tr{break-inside:avoid}small{color:#64748b}button{padding:10px 16px;cursor:pointer}@media print{body{margin:0}.no-print{display:none}}</style></head><body><div class="no-print"><button onclick="window.print()">인쇄 / PDF 저장 (Print / Save PDF)</button></div><header><small>'+xml(labName)+'</small><h1>'+xml(report.title)+'</h1><p>'+xml(report.date)+'</p><p>'+xml(report.scope)+'</p></header>'+body+'</body></html>');w.document.close();w.focus()}

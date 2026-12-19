@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { AnnualAchievementChart, AnnualPerformance, Subprojects } from './ProjectPerformance'
 import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
 import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
+import ReportExport from './ReportExport'
+import {annualOutputSummary,OUTPUT_TYPES,OUTPUT_STATUS} from '../services/performanceModel'
 import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
@@ -539,6 +541,20 @@ function ProjectDetailView({
   const exampleSelected=previewExamples&&examples.some(s=>s.id===detailSelection.id)
   const detailProject=exampleSelected?{...project,subprojects:examples}:project
 
+  const reportAllowed=isAdmin||role==='PL'||role==='MEMBER'
+  const projectReport=()=>{
+   const subs=(project.subprojects||[]).filter(s=>isAdmin||role==='PL'||(s.participantIds||[]).includes(userUid))
+   const clean={...project,subprojects:subs}
+   const years=[...new Set([...Object.keys(project.annualTargets||{}),...subs.flatMap(s=>(s.outputs||[]).flatMap(o=>[o.actualDate?.slice(0,4),o.targetDate?.slice(0,4)]))].filter(y=>/^\d{4}$/.test(y||'')))].sort()
+   return [
+    {title:'핵심 프로젝트 기본정보',rows:[['항목','내용'],...Object.entries({과제명:project.title,영문명:project.englishTitle,개시연도:project.year,연차:project.projectYear,과제번호:project.projectNumber,지원기관:project.fundingAgency,연구기간:(project.startDate||'—')+' ~ '+(project.endDate||'—'),개요:project.description})]},
+    {title:'연구 참여자',rows:[['역할','이름'],['PI',project.pi?.name||'김현욱'],['PL',project.pl?.name||'미지정'],...(project.members||[]).map(m=>['PM',m.name])]},
+    {title:'세부 프로젝트 및 실험 설계',rows:[['세부 프로젝트','연구목표','실험 설계','시작일','목표일','상태'],...subs.map(s=>[s.title,s.objective,s.design,s.startDate,s.dueDate,s.status])]},
+    ...years.map(y=>({title:y+'년 목표 및 달성성과',rows:[['유형','핵심 목표','세부 계획','달성','추가·초과','달성률'],...annualOutputSummary(clean,y).map(r=>[r.label,r.target,r.pipeline,r.count,r.extra,r.rate===null?'—':r.rate+'%'])]})),
+    {title:'성과 계획 및 확정 실적',rows:[['세부 프로젝트','유형','제목','상태','목표일','실제일','식별번호','증빙','기여자'],...subs.flatMap(s=>(s.outputs||[]).map(o=>[s.title,OUTPUT_TYPES[o.type]||o.type,o.title,OUTPUT_STATUS[o.status]||o.status,o.targetDate,o.actualDate,o.identifier,o.evidence,(o.contributors||[]).map(c=>c.name).join(', ')]))]},
+    {title:'저장된 실험 결과',rows:[['세부 프로젝트','제목','날짜','결과','링크'],...subs.flatMap(s=>(s.results||[]).map(r=>[s.title,r.title,r.date,r.notes,r.url]))]}
+   ]
+  }
   const assignedPL=Boolean(approvedPL&&userUid&&project.pl?.uid===userUid&&project.pl?.email===userEmail)
   const canDraftDetail=Boolean(isAdmin||assignedPL)
   const canCreateDetail=!isSamplePreview&&(isAdmin||assignedPL)
@@ -781,6 +797,7 @@ function ProjectDetailView({
 
   return (
     <section className="space-y-5">
+      {reportAllowed&&!isSamplePreview&&<ReportExport title={(project.title||'핵심 프로젝트')+' · 연구보고서'} scope="저장된 핵심 및 접근 가능한 세부 프로젝트 정보 (Saved project records); 별도 일정·회의·Drive 기록은 해당 탭에서 출력" getSections={projectReport}/>}
       {/* 상단 뒤로가기 및 과제 헤더 */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
