@@ -3,7 +3,7 @@ import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from 'firebase
 import {db,auth} from '../firebase'
 import MeetingTracker from './MeetingTracker'
 import {isAdminEmail} from '../config/admin'
-export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave}){
+export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave,schedule}){
  const [records,setRecords]=useState([]),[ready,setReady]=useState(false),[error,setError]=useState(''),[saving,setSaving]=useState(false)
  const subIndex=(project.subprojects||[]).findIndex(s=>s.id===sub.id)
  const legacy=sub.meetings||[]
@@ -49,5 +49,5 @@ export default function MeetingRecords({project,sub,people,canEdit,canManage,app
    return true
   }catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setSaving(false)}
  }
- return <><MeetingTracker sub={{...sub,meetings:all}} people={people} attendeePeople={attendeePeople} canEdit={mayRegister&&ready} canRegister={canOpenForm} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
+ return <><MeetingTracker sub={{...sub,meetings:all}} people={people} attendeePeople={attendeePeople} canEdit={mayRegister&&ready} canRegister={canOpenForm} preview={preview} canManage={canManage} userUid={userUid} legacyEditable={canEdit} busy={busy||saving} onSave={persist} schedule={schedule}/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{!preview&&!ready&&<p className="text-xs text-slate-600">회의 저장 권한 및 Firebase 연결 확인 필요 (Check Firebase rules and connection).</p>}</>
 }
