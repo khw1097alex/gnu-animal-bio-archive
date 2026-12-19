@@ -347,15 +347,15 @@ export default function ResearchProjects({
         )}
 
         {/* 3단 분류 체계 + 과제 바로가기 드롭다운 필터 */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-500">
-              1단계 · 개시연도 (Start Year)
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1.55fr)] items-end pt-1">
+          <div className="min-w-0 flex flex-col justify-end">
+            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
+              <span className="block break-keep">1단계 · 개시연도</span><span className="block font-normal text-slate-500">Start Year</span>
             </label>
             <select
               value={selectedMajor}
               onChange={(e) => handleMajorChange(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="w-full min-w-0 h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm focus:border-[#A6864A] focus:bg-white focus:outline-none"
             >
               {majorOptions.map((m) => (
                 <option key={m} value={m}>
@@ -364,14 +364,14 @@ export default function ResearchProjects({
               ))}
             </select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-500">
-              2단계 · 핵심 프로젝트명 (Core Project Title)
+          <div className="min-w-0 flex flex-col justify-end">
+            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
+              <span className="block break-keep">2단계 · 핵심 프로젝트명</span><span className="block font-normal text-slate-500">Core Project Title</span>
             </label>
             <select
               value={selectedMiddle}
               onChange={(e) => handleMiddleChange(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="w-full min-w-0 h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm focus:border-[#A6864A] focus:bg-white focus:outline-none"
             >
               {middleOptions.map((m) => (
                 <option key={m} value={m}>
@@ -380,14 +380,14 @@ export default function ResearchProjects({
               ))}
             </select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-500">
-              3단계 · 연차 (Project Year)
+          <div className="min-w-0 flex flex-col justify-end">
+            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
+              <span className="block break-keep">3단계 · 연차</span><span className="block font-normal text-slate-500">Project Year</span>
             </label>
             <select
               value={selectedMinor}
               onChange={(e) => setSelectedMinor(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="w-full min-w-0 h-11 rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm focus:border-[#A6864A] focus:bg-white focus:outline-none"
             >
               {minorOptions.map((m) => (
                 <option key={m} value={m}>
@@ -396,9 +396,9 @@ export default function ResearchProjects({
               ))}
             </select>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-emerald-700">
-              핵심 프로젝트 바로 열기 (선택) (Open Core Project)
+          <div className="min-w-0 flex flex-col justify-end">
+            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-[#8B6F3D]">
+              <span className="block break-keep">핵심 프로젝트 바로 열기 (선택)</span><span className="block font-normal text-slate-500">Open Core Project</span>
             </label>
             <select
               value=""
@@ -408,9 +408,9 @@ export default function ResearchProjects({
                   setDetailTab('info')
                 }
               }}
-              className="w-full rounded-xl border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm text-emerald-950 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="w-full min-w-0 h-11 rounded-xl border border-[#CBB78E] bg-[#FAF8F3] px-3 text-sm text-[#72582D] focus:border-[#A6864A] focus:bg-white focus:outline-none"
             >
-              <option value="">핵심 프로젝트를 선택해 바로 이동... (Select Core Project)</option>
+              <option value="">프로젝트 선택 (Select Project)</option>
               {filteredProjects.map((p) => (
                 <option key={p.id} value={p.id}>
                   [{p.year}] {p.title} · {phaseLabel(p)}
