@@ -12,6 +12,7 @@ import DashboardMeetings from './components/DashboardMeetings'
 import { stageOf, WorkflowOverview } from './components/ResearchWorkflow'
 import LabManagement from './components/LabManagement'
 import IndividualPerformance from './components/IndividualPerformance'
+import Attendance from './components/Attendance'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
 import ContentIdeas from './components/ContentIdeas'
@@ -64,6 +65,7 @@ export default function App() {
   const enabled=Boolean(user && config.uid===user.uid && config.enabled)
   const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (approved && access.data.permissions?.[key]===true))
+  if(isAdmin||approved)allowed.push('attendance')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
   if(isAdmin) allowed.push('users')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
@@ -295,6 +297,7 @@ export default function App() {
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <WorkflowOverview projects={displayProjects} onNavigate={navigate} allowed={allowed}/>}
         {effectiveTab==='dashboard' && canProjects && <DashboardMeetings key={user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
+        {effectiveTab==='attendance' && <Attendance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={displayProjects} sample={isProjectsSamplePreview}/>}
         {['dashboard','performance'].includes(effectiveTab) && <div>
           <LabManagement key={user?.uid} tab={effectiveTab} projects={displayProjects} sample={isProjectsSamplePreview} onTabChange={navigate} allowed={allowed} isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} linkedEnabled={enabled && canProjects} />
