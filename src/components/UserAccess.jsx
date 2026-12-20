@@ -1,3 +1,4 @@
+import {Hint} from './Guide'
 import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, runTransaction } from 'firebase/firestore'
 import { db, auth } from '../firebase'
@@ -62,7 +63,7 @@ export function Onboarding({user}){
  <div className="grid gap-3 sm:grid-cols-2">
  { [['name','성명 (Full Name)',true],['englishName','영문 성명 (English Name)',true],['affiliation','소속기관 (Affiliation)',true],['englishAffiliation','소속기관 영문명 (English Affiliation)',true],['researchArea','연구 분야 (Research Area)',false],['englishResearchArea','연구 분야 영문명 (Research Area in English)',false],['researcherNumber','국가연구자번호 (National Researcher ID)',false],['orcid','ORCID iD',false]].map(([key,label,required])=><label key={key}>{label}{required?' *':''}<input className={field} name={key} required={required} maxLength={key==='orcid'?19:200} defaultValue={key==='englishName'?user.displayName||'':''} placeholder={key==='orcid'?'0000-0000-0000-0000':undefined}/></label>)}
  <label>소속 과정 (Position) *<select name="degree" required className={field}><option value="">선택 (Select)</option>{['석사과정 (Master’s)','박사과정 (PhD)','학부연구생 (Undergraduate)','연구원 (Researcher)','교원 (Faculty)','외부 공동연구자 (Collaborator)'].map(x=><option key={x}>{x}</option>)}</select></label>
- <label>프로필 사진 (Profile Photo) *<input className={field} type="file" accept="image/jpeg,image/png,image/webp" onChange={readPhoto} required/></label></div>
+ <label>프로필 사진 (Profile Photo) *<Hint id="photo"/><input className={field} type="file" accept="image/jpeg,image/png,image/webp" onChange={readPhoto} required/></label></div>
  {photo&&<img src={photo} alt="프로필 미리보기 (Profile preview)" className="h-24 w-24 rounded-lg object-cover"/>}
  <p className="text-sm text-slate-600">국가연구자번호 및 ORCID는 보유한 경우 입력하세요. (Enter researcher identifiers if available.)</p>
  <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="consent" required/>접근 승인 및 연구실원 관리를 위해 위 개인정보를 수집·이용하는 데 동의합니다. 본인과 연구책임자만 조회할 수 있습니다. 필수 항목의 동의를 거부하면 가입 신청을 완료할 수 없습니다. (I consent to the collection and use of the above profile information for access approval and laboratory administration. Only I and the PI may view it. Refusing required consent prevents registration.)</label>

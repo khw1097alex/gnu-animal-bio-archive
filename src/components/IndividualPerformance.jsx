@@ -1,3 +1,4 @@
+import {Hint} from './Guide'
 import {displayTerm} from '../services/displayTerm'
 import {AttendanceReference} from './Attendance'
 import {useEffect,useState,useRef} from 'react'
@@ -36,13 +37,13 @@ function PaperFields({initial=''}){
   <label className="text-sm sm:col-span-2">학술지 (Journal)
    <input className={field} name="journal" defaultValue={journal} required pattern=".*\S.*" maxLength={140}/>
   </label>
-  <label className="text-sm">저자 역할 (Author Role)
+  <label className="text-sm">저자 역할 (Author Role)<Hint id="author"/>
    <select name="authorRole" className={field} defaultValue={role} required>
     <option value="">역할 선택 (Select author role)</option>
     {['주저자','공동주저자','공저자'].map(r=><option key={r} value={r}>{displayTerm(r)}</option>)}
    </select>
   </label>
-  <label className="text-sm">투고예정일 (Planned Submission)
+  <label className="text-sm">투고예정일 (Planned Submission)<Hint id="due"/>
    <input className={field} name="submissionDate" type="date" defaultValue={date} max="9999-12-31" required/>
   </label>
  </div>
@@ -59,7 +60,7 @@ function AcademicFields({initial=''}){
     {indicators.academic.map(([name])=><option key={name} value={name}>{displayTerm(name)}</option>)}
    </select>
   </label>
-  <label className="text-sm">학회 일정 (연도-월) (Conference month, YYYY-MM)
+  <label className="text-sm">학회 일정 (연도-월) (Conference month, YYYY-MM)<Hint id="month"/>
    <input className={field} name="conferenceMonth" type="month" min="1000-01" max="9999-12" pattern="[1-9][0-9]{3}-(0[1-9]|1[0-2])" placeholder="YYYY-MM" required defaultValue={month}/>
   </label>
   <label className="text-sm sm:col-span-2">학회명 (Conference)
@@ -77,7 +78,7 @@ const inventionPrefix=title=>indicators.ip.map(([name])=>'['+name+'] ').find(p=>
 function InventionName({initial=''}){
  const title=initial.replace(deadlinePattern,'')
  const prefix=inventionPrefix(title)
- return <label className="block text-sm sm:col-span-2">발명명 (Invention Title)
+ return <label className="block text-sm sm:col-span-2">발명명 (Invention Title)<Hint id="invention"/>
   <input name="title" className={field} required pattern=".*\S.*" maxLength={475}
    placeholder="발명명을 입력하세요 (Enter the invention title)" defaultValue={title.slice(prefix.length)}/>
  </label>
@@ -272,7 +273,7 @@ function GoalCard({g,base,canStudent,isAdmin,locked,linked,perform}){
  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:Math.min(100,rate(g))+'%'}}/></div><b className="text-red-700">승인 기준 (Approval criteria) {rate(g)}%</b></div>
  {needsGoal(g)&&!locked&&!piEditing&&(isAdmin?<button type="button" className={btn} onClick={()=>perform(()=>approveGoal(ref,g))}>목표 승인 (Approve goal)</button>:<p className="text-sm text-slate-600">PI가 목표를 승인하면 실적 승인을 요청할 수 있습니다. (Request approval of results after the PI approves the goal.)</p>)}
  {editable&&<button type="button" className={requesting?outline:btn} onClick={()=>setRequesting(v=>!v)}>{requesting?'닫기 (Close)':'실적 승인 요청 (Request result approval)'}</button>}
- {editable&&requesting?<form onSubmit={submit} className="space-y-2"><label className="text-sm">달성 실적 (Achieved) · {displayTerm(g.unit)}<input className={field} type="number" min="1" max="100000" step="1" required value={actual} onChange={e=>setActual(e.target.value)}/></label><p className="text-sm text-[#72582D]">입력 기준 (Entry guidelines) {actual!==""?fmt(Math.round(100*Number(actual)/g.target)):"—"} · 승인 후 달성률에 반영됩니다. (Counts after approval.)</p><label className="text-sm">실제 성과 및 결과물 (Results)<textarea className={field} required placeholder={resultHint(g)} maxLength={20000} value={summary} onChange={e=>setSummary(e.target.value)}/></label><label className="text-sm">증빙자료 / 링크 (Evidence) {Number(actual)>0&&!linkedKey&&"· 필수 또는 성과 연결 (Required unless linked)"}<textarea className={field} maxLength={4000} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} value={linkedKey} onChange={e=>setLinkedKey(e.target.value)}><option value="">없음 (None)</option>{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label><label className="text-sm">미달성 원인 / 개선계획 (Reasons and action plan) {Number(actual)<g.target&&"· 필수 (Required)"}<textarea className={field} maxLength={10000} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className={btn}>실적 승인 요청 제출 (Submit for approval)</button></form>:<div className="text-sm space-y-1"><p>실적 (Actual): {g.actual||0} / {g.target} {displayTerm(g.unit)}</p>{g.summary&&<p className="whitespace-pre-wrap break-words">{g.summary}</p>}{g.evidence&&(safeUrl(g.evidence)?<a href={g.evidence} target="_blank" rel="noreferrer" className="underline text-[#8B6F3D]">증빙자료 (Evidence)</a>:<p className="whitespace-pre-wrap break-words">증빙 (Evidence): {g.evidence}</p>)}{g.linkedKey&&<p className="break-words">연계 성과 (Linked output): {linked.find(o=>outputKey(o)===g.linkedKey)?.title||g.linkedKey}</p>}{g.reason&&<p className="whitespace-pre-wrap break-words">미달 원인 (Reason for shortfall): {g.reason}</p>}</div>}
+ {editable&&requesting?<form onSubmit={submit} className="space-y-2"><label className="text-sm">달성 실적 (Achieved) · {displayTerm(g.unit)}<input className={field} type="number" min="1" max="100000" step="1" required value={actual} onChange={e=>setActual(e.target.value)}/></label><p className="text-sm text-[#72582D]">입력 기준 (Entry guidelines) {actual!==""?fmt(Math.round(100*Number(actual)/g.target)):"—"} · 승인 후 달성률에 반영됩니다. (Counts after approval.)</p><label className="text-sm">실제 성과 및 결과물 (Results)<textarea className={field} required placeholder={resultHint(g)} maxLength={20000} value={summary} onChange={e=>setSummary(e.target.value)}/></label><label className="text-sm">증빙자료 / 링크 (Evidence)<Hint id="proof"/> {Number(actual)>0&&!linkedKey&&"· 필수 또는 성과 연결 (Required unless linked)"}<textarea className={field} maxLength={4000} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label className="text-sm">확정 프로젝트 성과 연결 (Linked Output)<select className={field} value={linkedKey} onChange={e=>setLinkedKey(e.target.value)}><option value="">없음 (None)</option>{linked.map(o=><option key={outputKey(o)} value={outputKey(o)}>{o.title}</option>)}</select></label><label className="text-sm">미달성 원인 / 개선계획 (Reasons and action plan) {Number(actual)<g.target&&"· 필수 (Required)"}<textarea className={field} maxLength={10000} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className={btn}>실적 승인 요청 제출 (Submit for approval)</button></form>:<div className="text-sm space-y-1"><p>실적 (Actual): {g.actual||0} / {g.target} {displayTerm(g.unit)}</p>{g.summary&&<p className="whitespace-pre-wrap break-words">{g.summary}</p>}{g.evidence&&(safeUrl(g.evidence)?<a href={g.evidence} target="_blank" rel="noreferrer" className="underline text-[#8B6F3D]">증빙자료 (Evidence)</a>:<p className="whitespace-pre-wrap break-words">증빙 (Evidence): {g.evidence}</p>)}{g.linkedKey&&<p className="break-words">연계 성과 (Linked output): {linked.find(o=>outputKey(o)===g.linkedKey)?.title||g.linkedKey}</p>}{g.reason&&<p className="whitespace-pre-wrap break-words">미달 원인 (Reason for shortfall): {g.reason}</p>}</div>}
  {g.feedback&&<p className="rounded bg-[#F6F7F9] p-2 text-sm whitespace-pre-wrap break-words">PI 의견 (PI comments): {g.feedback}</p>}
  {Boolean(g.piEditCount)&&<PIEditHistory base={base} g={g}/>}
  {review&&<div className="space-y-2"><label className="text-sm">PI 평가 의견 (Review Feedback)<textarea className={field} maxLength={10000} value={feedback} onChange={e=>setFeedback(e.target.value)}/></label><div className="flex gap-2"><button className={btn} onClick={()=>approve('approved')}>실적 승인 (Approve result)</button><button className={outline} onClick={()=>approve('revision')}>수정 요청 (Request Revision)</button></div></div>}</article>

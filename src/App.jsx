@@ -1,3 +1,4 @@
+import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
 import { useEffect, useState } from 'react'
@@ -174,6 +175,8 @@ export default function App() {
   }
 
   return (
+    <GuideProvider tab={effectiveTab} allowed={allowed} navigate={navigateRoot}
+      role={isAdmin?'PI':!approved?'All':access.data?.role==='PL'||displayProjects.some(p=>p.pl?.uid===user.uid&&p.pl.email===user.email)?'PL':'PM'}>
     <div className="min-h-screen flex flex-col lg:pl-64 bg-[#EEF1F5] text-slate-900">
       <Header
         activeTab={effectiveTab}
@@ -225,6 +228,7 @@ export default function App() {
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
         {effectiveTab==='approvals' && isAdmin && <ApprovalCenter key={navigationRevision} memberPanel={memberPanel} showMembers={showMembers} enabled={enabled} projects={displayProjects} uid={user.uid}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
+          {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
           <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('schedule')}}/>
           {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
@@ -279,7 +283,7 @@ export default function App() {
         식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 
-    </div>
+    </div></GuideProvider>
   )
 }
 

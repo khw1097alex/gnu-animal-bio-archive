@@ -1,3 +1,4 @@
+import {Hint} from './Guide'
 import {displayTerm} from '../services/displayTerm'
 import {useEffect,useState,useCallback,useMemo} from 'react'
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp,setDoc,writeBatch,getDocsFromServer} from 'firebase/firestore'
@@ -223,9 +224,9 @@ function LeaveFields({record,day,year}){
  const initial=record?leaveInfo(record):{type:'vacation',start:'09:00',hours:8,memo:''}
  return <>
   <label>사용일자 (Date)<input name="date" type="date" className={field} min={year+'-01-01'} max={year+'-12-31'} defaultValue={record?.date||day} required/></label>
-  <label>유형 (Type)<select name="type" className={field} defaultValue={initial.type}>{Object.entries(leaveLabel).map(([k,v])=><option value={k} key={k}>{displayTerm(v)}</option>)}</select></label>
+  <label>유형 (Type)<Hint id="balance"/><select name="type" className={field} defaultValue={initial.type}>{Object.entries(leaveLabel).map(([k,v])=><option value={k} key={k}>{displayTerm(v)}</option>)}</select></label>
   <label>시작 시각 (Start time)<input className={field} type="time" name="start" defaultValue={initial.start} required/></label>
-  <label>신청 시간 (Hours)<select name="hours" className={field} defaultValue={initial.hours}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1}시간 (hours){i===7?' (1일) (1 day)':''}</option>)}</select></label>
+  <label>신청 시간 (Hours)<Hint id="hours"/><select name="hours" className={field} defaultValue={initial.hours}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1}시간 (hours){i===7?' (1일) (1 day)':''}</option>)}</select></label>
   <label className="sm:col-span-2 lg:col-span-4">사유 (Reason)<textarea name="memo" className={field} required maxLength={970} defaultValue={initial.memo} placeholder="신청 사유를 입력하세요. 민감한 건강정보는 제외하세요. (Enter a reason without sensitive health details.)"/></label>
  </>
 }
