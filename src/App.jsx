@@ -2,13 +2,6 @@ import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
 import { useEffect, useState } from 'react'
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
-  signOut,
-} from 'firebase/auth'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import ReportExport,{REPORT_TITLES} from './components/ReportExport'
@@ -21,9 +14,9 @@ import Attendance from './components/Attendance'
 import LabCalendar, {TodaySchedule} from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
 
-import { auth, googleProvider, db } from './firebase'
+import { auth, db } from './firebase'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
-import { useAccess, Onboarding, UserManagement, ApprovedMembers, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
+import { UserManagement, ApprovedMembers, FEATURES } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 
 import {
@@ -39,7 +32,7 @@ import {
 } from './services/archiveService'
 
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
-export default function App() {
+export default function App({user,access,enabled,handleLogout}) {
   const [memberPanel,showMembers]=useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [navigationRevision,setNavigationRevision]=useState(0)
@@ -47,17 +40,10 @@ export default function App() {
   const [meetingRoute,setMeetingRoute]=useState(null)
 
   // 인증 상태 및 관리자 권한 분기
-  const [user, setUser] = useState(null)
-  const [authLoading, setAuthLoading] = useState(true)
-  const [loggingIn, setLoggingIn] = useState(false)
-  const isAdmin = Boolean(user?.emailVerified && isAdminEmail(user?.email))
-  const access = useAccess(user, isAdmin)
-  const [config, setConfig] = useState({uid:null,enabled:false})
-  useEffect(()=>{if(!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','access'),{includeMetadataChanges:true},snap=>setConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setConfig({uid,enabled:false}))},[user?.uid])
+  const isAdmin=Boolean(user.emailVerified && isAdminEmail(user.email))
   const [planConfig,setPlanConfig]=useState({uid:null,enabled:false})
   useEffect(()=>{if(!isAdmin||!user)return;const uid=user.uid;return onSnapshot(doc(db,'lab_config','researchPlans'),{includeMetadataChanges:true},snap=>setPlanConfig({uid,enabled:!snap.metadata.fromCache&&snap.data()?.version===1}),()=>setPlanConfig({uid,enabled:false}))},[isAdmin,user?.uid])
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
-  const enabled=Boolean(user && config.uid===user.uid && config.enabled)
   const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (key!=='performance' && approved && access.data.permissions?.[key]===true))
   if(isAdmin||approved)allowed.push('attendance')
@@ -90,19 +76,6 @@ export default function App() {
 
   const [errorBanner, setErrorBanner] = useState('')
 
-  // 1. Firebase 로그인 상태 감시 및 리다이렉트 로그인 결과 처리
-  useEffect(() => {
-    getRedirectResult(auth).catch((error) => {
-      setErrorBanner(translateFirebaseError(error))
-    })
-
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);showMembers(false);setMeetingRoute(null);setActiveTab("dashboard")
-      setAuthLoading(false)
-    })
-    return () => unsubscribe()
-  }, [])
-
   // 2. Firestore 실시간 구독 (인증 및 기능 권한 기준)
   useEffect(() => {
     setFirestoreProjects([]);setProjectsFailed(false);setProjectsLoaded(false);;
@@ -127,41 +100,6 @@ export default function App() {
 
   const isProjectsSamplePreview=false
   const displayProjects=canProjects&&!projectsFailed?firestoreProjects:[]
-
-  // Google 로그인 실행 (팝업 차단 시 리다이렉트 방식으로 자동 전환)
-  const handleLogin = async () => {
-    if (loggingIn) return
-    try {
-      setErrorBanner('')
-      setLoggingIn(true)
-      await signInWithPopup(auth, googleProvider)
-    } catch (error) {
-      if (
-        error?.code === 'auth/popup-blocked' ||
-        error?.code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        try {
-          await signInWithRedirect(auth, googleProvider)
-          return
-        } catch (redirectError) {
-          setErrorBanner(translateFirebaseError(redirectError))
-        }
-      } else {
-        setErrorBanner(translateFirebaseError(error))
-      }
-    } finally {
-      setLoggingIn(false)
-    }
-  }
-
-  const handleLogout = async () => {
-    try {
-      setErrorBanner('')
-      await signOut(auth)
-    } catch (error) {
-      setErrorBanner(translateFirebaseError(error))
-    }
-  }
 
   // 관리자 전용 Firestore 쓰기 작업 래퍼 (권한 거부 등 오류 메시지 표시)
   const runAdminAction = async (actionFn) => {
@@ -196,10 +134,7 @@ export default function App() {
 
         user={user}
         isAdmin={isAdmin}
-        authLoading={authLoading}
-        loggingIn={loggingIn}
 
-        onLogin={handleLogin}
         onLogout={handleLogout}
       />
 
@@ -222,7 +157,6 @@ export default function App() {
           </div>
         )}
 
-        {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="workspace-button rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">

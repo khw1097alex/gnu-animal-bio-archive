@@ -1,7 +1,12 @@
 {
+  "functions": {
+    "api/workspace.js": {
+      "includeFiles": "server-build/workspace.txt"
+    }
+  },
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
   ]
