@@ -117,6 +117,11 @@ service cloud.firestore {
     && resource.data.pl.get('uid','') == request.auth.uid
     && resource.data.pl.email == request.auth.token.email
     && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords'])
+     || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+       'notifications','year','projectYear','description','participationType','englishTitle',
+       'projectNumber','fundingAgency','designatedInstitute','programName','leadInstitution',
+       'partnerInstitutions','commissionedInstitutions','totalProjectYears','startDate',
+       'endDate','annualStartDate','annualEndDate','annualTargets'])
      || (resource.data.pl.get('uid','') == request.auth.uid
       && get(/databases/$(database)/documents/lab_config/access).data.version == 1
       && canAppendSubproject())));

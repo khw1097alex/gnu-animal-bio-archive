@@ -23,6 +23,15 @@ export function resolveTeam(directory,leader,members){
  if(selected.some(r=>!r)||selected.some(r=>r.id===pl?.id)||new Set(selected.map(r=>r.id)).size!==selected.length)throw Error('PM 목록을 확인하세요. (Check selected members.)')
  return {pl:pl?snapshot(pl):{name:'미지정 (Unassigned)',email:''},members:selected.map(snapshot)}
 }
+export function LeaderPicker({directory,leader,onLeader}){
+ return <label className="text-sm font-medium">담당 PL · 선택 (Project Leader · Optional)
+  <select className={field+' mt-1'} value={leader} disabled={!directory.ready&&!leader} onChange={e=>onLeader(e.target.value)}>
+   <option value="">나중에 지정 (Assign later)</option>
+   {directory.ready&&directory.records.filter(eligible).map(r=><option key={r.id} value={r.id}>{[r.profile?.name,r.profile?.englishName,r.email].filter(Boolean).join(' · ')}</option>)}
+  </select>
+  {!directory.ready&&<span className="text-xs text-slate-500">현재 목록을 사용할 수 없습니다. (Directory unavailable.)</span>}
+ </label>
+}
 export default function TeamPicker({directory,leader,members,onLeader,onMembers,pi,requireLeader=false}){
  const records=directory.records.filter(eligible)
  const match=(r,id)=>r.id===id||r.email===id

@@ -2,11 +2,10 @@ import {displayTerm} from '../services/displayTerm'
 import {ProjectVisual} from './WorkspaceVisuals'
 import { useMemo, useState } from 'react'
 import { AnnualAchievementChart, AnnualPerformance, Subprojects } from './ProjectPerformance'
-import ResearchPlanField,{uploadPlan,discardPlan} from './ResearchPlanField'
-import { ProjectInfoFields, ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
+import { ProjectInfoPanel, initialProjectInfo, validateProjectInfo, PARTICIPATION_TYPES } from './ProjectInfo'
 import ReportExport from './ReportExport'
 import {annualOutputSummary,OUTPUT_TYPES,OUTPUT_STATUS} from '../services/performanceModel'
-import TeamPicker, {useTeamDirectory, resolveTeam, personId} from './TeamPicker'
+import TeamPicker, {LeaderPicker, useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
   FolderTree,
@@ -149,14 +148,8 @@ export default function ResearchProjects({
 
   // 새 핵심 프로젝트 생성 폼 (연구책임자 전용)
   const [showCreateForm, setShowCreateForm] = useState(false)
-  const [newProjectYear, setNewProjectYear] = useState('1')
-  const [newYear, setNewYear] = useState(new Date().getFullYear())
   const [newTitle, setNewTitle] = useState('')
-  const [newDesc, setNewDesc] = useState('')
-  const [newPlan,setNewPlan]=useState(null)
-  const [newInfo,setNewInfo]=useState(()=>initialProjectInfo())
   const [newLeader,setNewLeader]=useState('')
-  const [newMembers,setNewMembers]=useState([])
   const [createError, setCreateError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -184,26 +177,23 @@ export default function ResearchProjects({
 
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
-    if (!isAdmin) return
-    let uploaded=null
+    if (!isAdmin || saving) return
     try {
       setSaving(true)
       setCreateError('')
-      const info=validateProjectInfo(newInfo,newProjectYear,{requireEnglish:false,allowIncomplete:true})
+      if(!newTitle.trim())throw Error('프로젝트명을 입력하세요. (Enter a project title.)')
+      const info=validateProjectInfo(initialProjectInfo(),1,{requireEnglish:false,allowIncomplete:true})
       if(!userUid||!userEmail)throw Error('연구책임자 로그인 확인 필요 (PI login required)')
-      if((newLeader||newMembers.length)&&!directory.ready)throw Error('선택한 연구원 정보를 확인할 수 없습니다. 선택을 해제하거나 목록을 확인하세요. (Check selected researchers.)')
-      const team={...resolveTeam(directory,newLeader,newMembers),pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
-      if(newPlan)uploaded=await uploadPlan(newPlan,planEnabled)
+      const team={...resolveTeam(directory,newLeader,[]),pi:{uid:userUid,name:'김현욱',englishName:'Hyun-Wook Kim',email:userEmail}}
       await onAddProject({
-        ...(uploaded?{researchPlan:uploaded}:{}),
         workflowStage,
         workflowRecords: [],
         annualTargets: {},
         subprojects: [],
-        projectYear: newInfo.participationType==='independent'||!newProjectYear?null:Number(newProjectYear),
-        year: newYear?Number(newYear):null,
-        title: newTitle.trim()||'미정 핵심 프로젝트 (Untitled Core Project)',
-        description: newDesc.trim(),
+        projectYear: 1,
+        year: new Date().getFullYear(),
+        title: newTitle.trim(),
+        description: '',
         ...info,
         ...team,
         literature: [],
@@ -211,16 +201,11 @@ export default function ResearchProjects({
         achievements: [],
         notifications: [],
       })
-      setNewProjectYear('1')
       setNewTitle('')
-      setNewDesc('')
-      setNewPlan(null)
-      setNewInfo(initialProjectInfo())
       setNewLeader('')
-      setNewMembers([])
+      handleMajorChange('전체')
       setShowCreateForm(false)
     } catch(error) {
-      if(uploaded)await discardPlan(uploaded)
       setCreateError(error?.message||'저장 실패 (Save failed)')
     } finally {
       setSaving(false)
@@ -312,27 +297,14 @@ export default function ResearchProjects({
                 <span>{createError}</span>
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-4">
-              <label className="text-sm">개시연도 (Start Year)
-                <input type="number" min="1900" max="2100" value={newYear} onChange={e=>setNewYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
+            <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-medium">프로젝트명 (Project Title) *
+                <input required autoFocus value={newTitle} onChange={e=>setNewTitle(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
               </label>
-              <label className="sm:col-span-2 text-sm">국문 핵심 프로젝트명 (Korean Core Project Title)
-                <input type="text" value={newTitle} onChange={e=>setNewTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
-              </label>
-              {newInfo.participationType!=='independent'&&<label className="text-sm">연차 (Project Year)
-                <input type="number" min="1" max="100" value={newProjectYear} onChange={e=>setNewProjectYear(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"/>
-              </label>}
-              <textarea
-                rows={2}
-                placeholder="과제 개요 및 목표 (Overview and Objectives)"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none sm:col-span-4"
-              />
-              <div className="sm:col-span-4"><ProjectInfoFields value={newInfo} onChange={setNewInfo} requireEnglish={false} allowIncomplete/></div>
-              <div className="sm:col-span-4"><ResearchPlanField file={newPlan} onFile={setNewPlan} enabled={planEnabled} disabled={saving}/></div>
-              <div className="sm:col-span-4"><TeamPicker pi={{uid:userUid,name:"김현욱",englishName:"Hyun-Wook Kim",email:userEmail}} directory={directory} leader={newLeader} members={newMembers} onLeader={setNewLeader} onMembers={setNewMembers}/></div>
-            </div>
+              <LeaderPicker directory={directory} leader={newLeader} onLeader={setNewLeader}/>
+              <p className="sm:col-span-2 text-sm text-slate-600">제목만으로 등록할 수 있습니다. PL은 지금 또는 등록 후 지정하세요. 담당 PL이 기본정보와 연차별 목표를 입력합니다. (Only the title is required. Assign a PL now or later to complete project details and annual targets.)</p>
+            </fieldset>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -343,7 +315,7 @@ export default function ResearchProjects({
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || !newTitle.trim()}
                 className="rounded-lg bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
               >
                 {saving ? '저장 중 (Saving)...' : '프로젝트 등록 (Create Project)'}
@@ -569,7 +541,8 @@ function ProjectDetailView({
   }
   const assignedPL=Boolean(approvedPL&&userUid&&project.pl?.uid===userUid&&project.pl?.email===userEmail)
   const canDraftDetail=Boolean(isAdmin||assignedPL)
-  const canCreateDetail=!isSamplePreview&&(isAdmin||assignedPL)
+  const canEditInfo=!isSamplePreview&&(isAdmin||assignedPL)
+  const canCreateDetail=canEditInfo
   const openDetail=(id='',create=false)=>{setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
@@ -823,7 +796,7 @@ function ProjectDetailView({
             >
               내 역할 (My role): {roleMeta.text}
             </span>
-            {isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingProjectInfo(true);onDetailTabChange('info')}} className="inline-flex items-center gap-1.5 workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white hover:bg-[#71582E]"><Pencil className="h-4 w-4"/><span>핵심 프로젝트 정보 수정 (Edit Core Project Information)</span></button>}
+            {canEditInfo&&<button type="button" onClick={()=>{setEditingProjectInfo(true);onDetailTabChange('info')}} className="inline-flex items-center gap-1.5 workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white hover:bg-[#71582E]"><Pencil className="h-4 w-4"/><span>핵심 프로젝트 정보 수정 (Edit Core Project Information)</span></button>}
             {isAdmin&&deleting&&<div role="alert" className="rounded-xl border border-red-300 bg-white p-4 text-sm">
  <p>「{project.title}」와 첨부 연구계획서, 세부 프로젝트, 연결된 회의·실험 기록을 삭제합니다. 복구할 수 없습니다. (This permanently deletes the project, attached plan, subprojects and linked meeting and experiment records.)</p>
  <button disabled={deletingBusy} className="rounded bg-red-700 p-2 text-white" onClick={async()=>{setDeletingBusy(true);try{await onDeleteProject(project.id)}catch(e){alert(e.message)}finally{setDeletingBusy(false)}}}>최종 삭제 승인 (Confirm permanent deletion)</button>
@@ -914,10 +887,10 @@ function ProjectDetailView({
       {detailTab==='info'&&<details className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4"><summary className="cursor-pointer text-sm font-medium text-[#8B6F3D]">핵심 프로젝트 참여자 및 기존 기록 (Core Project Team & Legacy Records)</summary><p className="mt-2 text-xs text-slate-600">핵심 프로젝트 참여자 지정 및 이전 기록 열람용입니다. 신규 세부 연구활동은 세부 프로젝트에서 관리하세요. (Manage new research activities within detailed projects.)</p><div className="mt-3 flex flex-wrap gap-2">{[['overview','핵심 프로젝트 참여자 (Core Project Team)'],...(workflowStage==='projects'?[['workflow','기존 수행 기록 (Legacy Workflow)']]:[]),['literature','기존 문헌 (Legacy Literature)'],['meetings','기존 회의 (Legacy Meetings)'],['achievements','기존 성과 (Legacy Outputs)']].map(([key,label])=><button key={key} type="button" onClick={()=>onDetailTabChange(key)} className="rounded-lg border border-[#E4E7EC] px-3 py-2 text-xs text-slate-600">{label}</button>)}</div></details>}
       {(detailTab==='workflow'&&workflowStage==='projects'||['overview','literature','meetings','achievements'].includes(detailTab))&&<div className="rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3 text-sm"><button type="button" onClick={()=>onDetailTabChange('info')} className="font-medium text-[#8B6F3D]">← 핵심 프로젝트 기본정보 (Core Project Information)</button><p className="mt-1 text-xs text-slate-600">핵심 프로젝트의 기존 기록입니다. 신규 세부 활동은 세부 프로젝트를 이용하세요. (Legacy core project records; use detailed projects for new activities.)</p></div>}
       {detailTab==='info'&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">핵심 프로젝트 참여자 (Core Project Team)</h3><p className="text-xs text-slate-600">세부 프로젝트의 등록 권한과 참여자 선택 기준 (Detailed project permissions and eligible participants)</p></div>{isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingTeam(true);onDetailTabChange('overview')}} className="rounded-lg border border-[#D9DEE6] px-3 py-2 text-sm text-[#8B6F3D]">참여자 지정/수정 (Edit Team)</button>}</div><div className="grid gap-2 sm:grid-cols-3"><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구책임자 (PI)</p><p className="text-sm break-words">{project.pi?.name||'김현욱'}</p></div><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구관리자 (PL)</p><p className="text-sm break-words">{project.pl?.uid?project.pl.name:'미지정 · 재지정 필요 (Unassigned)'}</p></div><div className="rounded-lg bg-[#F6F7F9] p-3"><p className="text-xs font-medium text-[#8B6F3D]">연구원 (PM) · {(project.members||[]).length}</p><p className="text-sm break-words">{(project.members||[]).map(m=>m.name).join(', ')||'미지정 (Unassigned)'}</p></div></div></section>}
-      {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
+      {detailTab === 'info' && <ProjectInfoPanel key={project.id+String(editingProjectInfo)} project={project} canEdit={canEditInfo} manageTitleAndPlan={isAdmin} onSave={saveProjectUpdate} initialEditing={editingProjectInfo} planEnabled={planEnabled} onCancelEdit={()=>setEditingProjectInfo(false)}/>}
       {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">프로젝트 진행 단계 (Project stage) <span className="block text-xs font-normal text-slate-600">(Core Project Lifecycle)</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;if(!window.confirm(project.title+' 프로젝트를 (Move project) '+WORKFLOW.find(x=>x[0]===stage)[1]+' 단계로 옮길까요? 기존 기록은 유지됩니다. (Change stage and keep existing records?)'))return;try{await saveProjectUpdate({workflowStage:stage},'프로젝트 단계 변경 (Lifecycle updated)');onStageChange?.(stage,project.id)}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제가 선정되면 수행으로, 실험과 연구가 마무리되면 종료로 변경하세요. 종료 이후에도 성과 계획 및 확정 실적을 계속 등록할 수 있습니다. (Closing a project does not lock research outputs.)</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
-      {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
+      {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={canEditInfo} onSave={saveProjectUpdate}/>}
       {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
