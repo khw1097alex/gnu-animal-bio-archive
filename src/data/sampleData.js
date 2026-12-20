@@ -1,12 +1,4 @@
 
-export const RESEARCH_CATEGORIES = [
-  '전체',
-  '대체사료',
-  '단백질 가수분해물',
-  '육질·저장안정성',
-  '반추위·환경영양',
-]
-
 export const MAJOR_CATEGORIES = [
   '육질분석',
   '대체단백질',

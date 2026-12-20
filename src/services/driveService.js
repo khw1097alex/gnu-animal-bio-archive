@@ -22,21 +22,21 @@ export function buildLiteratureRagMarkdown(project, lit) {
   return [
     `# ${lit.title}`,
     ``,
-    `## 연구 분류 및 과제 정보`,
+    `## 연구 분류 및 과제 정보 (Project classification and details)`,
     `- **연도 (Calendar Year)**: ${project.year || '-'}`,
     `- **과제명 (Project Title)**: ${project.title || '-'}`,
     `- **연차 (Project Year)**: ${project.projectYear || 'Unspecified'}`,
-    `- **연구 과제명**: ${project.title || '-'}`,
+    `- **연구 과제명** (Project title): ${project.title || '-'}`,
     `- **Project Leader (PL)**: ${project.pl?.name || '-'}`,
     ``,
-    `## 문헌 메타데이터`,
-    `- **저자**: ${lit.authors || '-'}`,
-    `- **발표 연도**: ${lit.year || '-'}`,
-    `- **원문 링크**: ${lit.link || '미등록'}`,
-    `- **Google Drive 파일 링크**: ${lit.driveFileUrl || '미등록'}`,
-    `- **RAG 상태**: ${lit.ragStatus || '미업로드'}`,
+    `## 문헌 메타데이터 (Reference metadata)`,
+    `- **저자** (Authors): ${lit.authors || '-'}`,
+    `- **발표 연도** (Publication year): ${lit.year || '-'}`,
+    `- **원문 링크** (Original link): ${lit.link || '미등록'}`,
+    `- **Google Drive 파일 링크** (Google Drive link): ${lit.driveFileUrl || '미등록'}`,
+    `- **RAG 상태** (RAG status): ${lit.ragStatus || '미업로드'}`,
     ``,
-    `## 핵심 요약 및 연구 시사점`,
+    `## 핵심 요약 및 연구 시사점 (Summary and implications)`,
     `${lit.summary || ''}`,
     ``,
   ].join('\n')
@@ -45,16 +45,16 @@ export function buildLiteratureRagMarkdown(project, lit) {
 // 프로젝트의 전체 문헌조사 자료를 하나의 RAG 마크다운(.md) 패키지로 생성
 export function buildProjectAllLiteratureMarkdown(project) {
   const header = [
-    `# [문헌조사 종합] ${project.title}`,
-    `- 분류: ${project.year} > ${project.title} > ${project.projectYear || 'Unspecified'}`,
-    `- 생성일: ${new Date().toISOString().slice(0, 10)}`,
+    `# [문헌조사 종합] (Literature review) ${project.title}`,
+    `- 분류 (Classification): ${project.year} > ${project.title} > ${project.projectYear || 'Unspecified'}`,
+    `- 생성일 (Created): ${new Date().toISOString().slice(0, 10)}`,
     ``,
     `---`,
     ``,
   ].join('\n')
 
   const body = (project.literature || [])
-    .map((lit, index) => `### ${index + 1}. ${lit.title}\n- 저자: ${lit.authors} (${lit.year})\n- 링크: ${lit.link || '-'}\n\n${lit.summary}\n`)
+    .map((lit, index) => `### ${index + 1}. ${lit.title}\n- 저자 (Authors): ${lit.authors} (${lit.year})\n- 링크 (Link): ${lit.link || '-'}\n\n${lit.summary}\n`)
     .join('\n---\n\n')
 
   return header + body
@@ -86,7 +86,7 @@ function loadGisScript() {
     script.async = true
     script.defer = true
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Google 인증 스크립트를 불러오지 못했습니다.'))
+    script.onerror = () => reject(new Error('Google 인증 스크립트를 불러오지 못했습니다. (Could not load Google sign-in.)'))
     document.head.appendChild(script)
   })
 }
@@ -97,7 +97,7 @@ export async function uploadMarkdownToGoogleDrive({
   content,
 }) {
   if (!GOOGLE_DRIVE_CLIENT_ID) {
-    throw new Error('GOOGLE_DRIVE_CLIENT_ID가 설정되지 않았습니다.')
+    throw new Error('GOOGLE_DRIVE_CLIENT_ID가 설정되지 않았습니다. (Google Drive client ID is missing.)')
   }
   await loadGisScript()
 
@@ -111,7 +111,7 @@ export async function uploadMarkdownToGoogleDrive({
         } else if (resp?.access_token) {
           resolve(resp.access_token)
         } else {
-          reject(new Error('Google Drive 접근 토큰을 받지 못했습니다.'))
+          reject(new Error('Google Drive 접근 토큰을 받지 못했습니다. (Could not get Drive access.)'))
         }
       },
     })
@@ -142,7 +142,7 @@ export async function uploadMarkdownToGoogleDrive({
 
   if (!res.ok) {
     const errText = await res.text()
-    throw new Error(`Google Drive 업로드 실패: ${errText}`)
+    throw new Error(`Google Drive 업로드 실패 (Drive upload failed): ${errText}`)
   }
 
   return res.json()

@@ -2,12 +2,9 @@ import {getStorage,ref as fileRef,deleteObject} from 'firebase/storage'
 import {
   collection,
   addDoc,
-  updateDoc,
-  deleteDoc,
   doc,
   onSnapshot,
   query,
-  orderBy,
   serverTimestamp,
   where,collectionGroup,getDocsFromServer,getDocFromServer,
   runTransaction,
@@ -16,7 +13,7 @@ import { db, auth } from '../firebase'
 import { isAdminEmail, ADMIN_EMAILS } from '../config/admin'
 import { OUTPUT_TYPES } from './performanceModel'
 
-const ARCHIVE_COLLECTION = 'research_archive'
+
 
 const PROJECTS_COLLECTION = 'research_projects'
 
@@ -26,55 +23,20 @@ export function translateFirebaseError(error) {
   switch (code) {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Google 로그인 창이 닫혀 로그인이 취소되었습니다. 다시 시도해 주세요.'
+      return 'Google 로그인 창이 닫혀 로그인이 취소되었습니다. 다시 시도해 주세요. (Google sign-in window closed. Try again.)'
     case 'auth/popup-blocked':
-      return '브라우저에서 로그인 팝업이 차단되었습니다. 브라우저 주소창 오른쪽의 팝업 차단을 허용해 주세요.'
+      return '브라우저에서 로그인 팝업이 차단되었습니다. 브라우저 주소창 오른쪽의 팝업 차단을 허용해 주세요. (Allow sign-in pop-ups in your browser.)'
     case 'auth/unauthorized-domain':
       return '현재 접속 주소가 Firebase "승인된 도메인(Authorized domains)"에 등록되지 않았습니다. Firebase 콘솔에서 도메인을 추가해 주세요.'
     case 'permission-denied':
-      return 'Firestore 쓰기 권한이 거부되었습니다. 관리자 Google 계정 로그인 여부와 Firestore 보안 규칙을 확인해 주세요.'
+      return 'Firestore 쓰기 권한이 거부되었습니다. 관리자 Google 계정 로그인 여부와 Firestore 보안 규칙을 확인해 주세요. (Firestore write denied. Check administrator access and rules.)'
     case 'unavailable':
-      return '네트워크 연결이 불안정하여 데이터베이스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+      return '네트워크 연결이 불안정하여 데이터베이스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요. (Check your connection and try again.)'
     default:
       return error?.message
-        ? `요청 처리 중 오류가 발생했습니다: ${error.message}`
-        : '알 수 없는 오류가 발생했습니다.'
+        ? `요청 처리 중 오류가 발생했습니다 (Request failed): ${error.message}`
+        : '알 수 없는 오류가 발생했습니다. (Unknown error.)'
   }
-}
-
-// 연구 아카이브 실시간 구독
-export function subscribeResearchArchive(onData, onError) {
-  const q = query(
-    collection(db, ARCHIVE_COLLECTION),
-    orderBy('createdAt', 'desc'),
-  )
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-      onData(list)
-    },
-    (error) => {
-      if (onError) onError(translateFirebaseError(error))
-    },
-  )
-}
-
-// 연구 자료 추가 (관리자 전용)
-export async function addResearchItem(item) {
-  const { id: _unused, ...data } = item
-  await addDoc(collection(db, ARCHIVE_COLLECTION), {
-    ...data,
-    createdAt: serverTimestamp(),
-  })
-}
-
-// 연구 자료 삭제 (관리자 전용)
-export async function deleteResearchItem(id) {
-  await deleteDoc(doc(db, ARCHIVE_COLLECTION, id))
 }
 
 const participants=p=>[...new Set([p.pl,...(p.members||[])].map(m=>m?.uid).filter(Boolean))]
@@ -97,7 +59,7 @@ function stable(data){
 function checkProject(snapshot,expected){
  const {id,...before}=expected||{}
  if(!snapshot.exists()||id!==snapshot.id||stable(snapshot.data())!==stable(before))
-  throw Error('다른 사용자가 변경했습니다. 최신 프로젝트를 다시 열어 주세요.')
+  throw Error('다른 사용자가 변경했습니다. 최신 프로젝트를 다시 열어 주세요. (Another user made changes. Reopen the latest project.)')
 }
 export async function updateProject(id,fields,expected){
  await runTransaction(db,async tx=>{
@@ -109,7 +71,7 @@ export async function updateProject(id,fields,expected){
  })
 }
 export async function deleteProject(id,expected){
- if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI 전용')
+ if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI 전용 (PI only)')
  const ref=doc(db,PROJECTS_COLLECTION,id)
  const plan=expected?.researchPlan?.path
  const linked=[]
@@ -125,19 +87,19 @@ export async function deleteProject(id,expected){
    }
   }
  }
- if(linked.length>450)throw Error('연결 자료가 많아 관리자 일괄 삭제 도구가 필요합니다.')
+ if(linked.length>450)throw Error('연결 자료가 많아 관리자 일괄 삭제 도구가 필요합니다. (Too many linked records. Use the bulk administration tool.)')
  await runTransaction(db,async tx=>{
   checkProject(await tx.get(ref),expected)
   for(const old of linked){
    const current=await tx.get(old.ref)
-   if(!current.exists()||stable(current.data())!==stable(old.data()))throw Error('연결 자료가 변경되었습니다. 다시 확인하세요.')
+   if(!current.exists()||stable(current.data())!==stable(old.data()))throw Error('연결 자료가 변경되었습니다. 다시 확인하세요. (Linked data changed. Review again.)')
   }
   linked.forEach(d=>tx.delete(d.ref))
   tx.delete(ref)
  })
  if(plan&&/^research-plans\/[0-9a-f-]{36}\.(pdf|docx|hwp|hwpx)$/.test(plan)){
   try{await deleteObject(fileRef(getStorage(),plan))}catch(e){
-   if(e.code!=='storage/object-not-found')throw Error('과제 삭제 완료. 첨부파일 삭제 실패 · Firebase Storage 확인 필요 '+plan)
+   if(e.code!=='storage/object-not-found')throw Error('과제 삭제 완료. 첨부파일 삭제 실패 · Firebase Storage 확인 필요 (Project deleted. Check the remaining file in Firebase Storage.) '+plan)
   }
  }
 }
@@ -146,7 +108,7 @@ export async function deleteProject(id,expected){
 export function normalizeInitialOutputs(goals,makeId=()=>crypto.randomUUID(),allowIncomplete=false) {
  if(!Array.isArray(goals)||(!allowIncomplete&&goals.length<1)||goals.length>10)throw Error('목표성과는 1~10건 입력하세요. (Enter 1–10 target outputs.)')
  return goals.map((g,i)=>{
-  const prefix='목표성과 '+(i+1)+'번: '
+  const prefix='목표성과 (Output) '+(i+1)+'번 (number): '
   const type=String(g?.type??'').trim()
   const title=String(g?.title??'').trim()
   const targetDate=String(g?.targetDate??'').trim()
