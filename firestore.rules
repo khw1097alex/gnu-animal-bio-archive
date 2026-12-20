@@ -57,8 +57,8 @@ service cloud.firestore {
     && (request.resource.data.status != 'active' || (accessActivated()
       && resource.data.get('consentVersion',0) == 1
       && resource.data.get('consentedAt',null) is timestamp))
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt'])
-    && request.resource.data.status in ['pending','active','suspended','rejected']
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','role','permissions','reviewedAt','graduatedAt'])
+    && request.resource.data.status in ['pending','active','suspended','rejected','graduated']
     && request.resource.data.role == 'PM'
     && validPermissions(request.resource.data.permissions)
     && request.resource.data.reviewedAt == request.time;
@@ -111,7 +111,7 @@ service cloud.firestore {
     && added.results == [] && validInitialOutputs(added.outputs);
   }
   match /research_projects/{id} {
-   allow read: if admin() || granted('projects');
+   allow read: if admin() || (granted('projects') && request.auth.uid in resource.data.participantUids);
    allow create, delete: if admin();
    allow update: if admin() || (granted('projects')
     && resource.data.pl.get('uid','') == request.auth.uid
@@ -330,7 +330,7 @@ service cloud.firestore {
   match /research_projects/{projectId}/meeting_records/{subId}/meetings/{meetingId} {
    allow get, list, create, update, delete: if admin();
    // Read scope matches existing research project visibility.
-   allow read: if admin() || (accessActivated() && granted('projects'));
+   allow read: if admin() || (granted('projects') && request.auth.uid in meetingParent(projectId).get('participantUids',[]));
    allow create: if verified()
     && validMeetingScope(meetingParent(projectId),subId,request.resource.data.subIndex)
     && validNewMeeting(request.resource.data,meetingSub(meetingParent(projectId),request.resource.data.subIndex).get('participantIds',[]),parentAttendeeIds(meetingParent(projectId)));
@@ -342,7 +342,7 @@ service cloud.firestore {
    allow write: if admin();
   }
   match /content_ideas/{id} {
-   allow read: if admin() || granted('ideas');
+   allow read: if admin();
    allow write: if admin();
   }
   // Individual performance: owner can submit, PI alone can approve and finalize.
@@ -380,11 +380,13 @@ service cloud.firestore {
    let count = old.get('piEditCount',0)+1;
    let p = piEditPath(uid,period,goalId,count);
    return next.diff(old).affectedKeys().hasOnly(piEditableFields().concat(['piEditCount','piEditedAt','piEditReason']))
-    && next.category in ['thesis','project','publication','academic','ip','skills','service']
+    && next.category in ['thesis','publication','academic','ip','skills']
     && performanceRequired(next.title,500) && performanceCount(next.target) && next.target > 0
     && performanceRequired(next.unit,50) && performanceCount(next.actual)
     && performanceText(next.summary,20000) && performanceText(next.evidence,4000)
     && performanceText(next.reason,10000) && performanceText(next.linkedKey,1000) && performanceText(next.feedback,10000)
+    && (next.piEditReason != 'PI 목표 승인' || (old.status in ['planned','submitted','revision']
+      && next.diff(old).affectedKeys().hasOnly(['piEditCount','piEditedAt','piEditReason'])))
     && next.status == (old.status == 'approved' ? 'submitted' : old.status)
     && ((next.status != 'submitted' && next.actual == 0) || (next.summary.size() > 0
       && (next.actual == 0 || next.evidence.size() > 0 || next.linkedKey.size() > 0)
@@ -410,7 +412,7 @@ service cloud.firestore {
    allow create: if owner(uid) && !admin() && performanceAccess(uid) && performanceUnlocked(uid,period)
     && request.resource.data.keys().hasOnly(['category','title','target','unit','status','actual','summary','evidence','reason','linkedKey','feedback','createdBy','createdAt'])
     && period.matches('20[0-9]{2}-H[12]')
-    && request.resource.data.category in ['thesis','project','publication','academic','ip','skills','service']
+    && request.resource.data.category in ['thesis','publication','academic','ip','skills']
     && performanceRequired(request.resource.data.title,500)
     && performanceCount(request.resource.data.target) && request.resource.data.target > 0
     && performanceRequired(request.resource.data.unit,50)
@@ -434,6 +436,7 @@ service cloud.firestore {
     || (admin() && resource.data.status == 'submitted'
      && resource.data.get('piEditCount',0) > 0 && resource.data.get('piEditReason','') == 'PI 목표 승인'
      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedAt'])
+     && (request.resource.data.status != 'approved' || resource.data.actual > 0)
      && request.resource.data.status in ['approved','revision'] && request.resource.data.reviewedAt == request.time
      && performanceText(request.resource.data.feedback,10000)
      && (request.resource.data.status != 'revision' || request.resource.data.feedback.size() > 0))
@@ -508,7 +511,10 @@ service cloud.firestore {
   }
   function attendanceCanClock(uid,month,day) {
    let p=attendanceRequestPath(uid,month,day);
-   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved');
+   let c=attendanceRequestPath(uid,month,'coverage-'+day);
+   return (!exists(c)||get(c).data.hours<8) && !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved'
+      || (get(p).data.kind=='leave' && get(p).data.get('hours',8) is int
+       && get(p).data.get('hours',8) >= 1 && get(p).data.get('hours',8) < 8));
   }
   match /lab_attendance/{uid}/months/{month}/days/{day} {
    allow read: if attendanceRead(uid);
@@ -537,9 +543,21 @@ service cloud.firestore {
        && attendanceSameDay(d.correctedIn,day) && attendanceSameDay(d.correctedOut,day)
        && d.correctedIn<d.correctedOut && d.correctedOut<=request.time));
   }
+  function validHourly(uid,month,id,d) {
+   return id.matches('leave-[a-f0-9-]{36}-'+d.date) && attendanceDay(month,d.date)
+    && d.keys().hasOnly(['kind','date','reason','status','version','start','end','hours','leaveType','createdAt','reviewNote'])
+    && d.kind=='leave' && d.status=='pending' && d.version==2 && d.createdAt==request.time
+    && d.reviewNote=='' && validText(d.reason,1000)
+    && d.leaveType in ['vacation','outing','travel','sick','other']
+    && d.hours is int && d.hours>=1 && d.hours<=8
+    && attendanceValidTime(d.start) && (attendanceValidTime(d.end)||d.end=='24:00')
+    && attendanceMinutes(d.end)==attendanceMinutes(d.start)+60*d.hours
+    && !exists(attendanceDecisionPath(uid,month,d.date));
+  }
   match /lab_attendance/{uid}/months/{month}/requests/{day} {
+   allow create: if attendanceMember(uid) && validHourly(uid,month,day,request.resource.data);
    allow read: if attendanceRead(uid);
-   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && validAttendanceRequest(request.resource.data,day);
+   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && request.resource.data.kind=='correction' && validAttendanceRequest(request.resource.data,day);
    allow update: if admin() && accessActivated() && resource.data.status=='pending'
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt'])
     && request.resource.data.status in ['approved','rejected']
@@ -624,7 +642,7 @@ service cloud.firestore {
   // Depends on existing verified(), admin(), validMeetingScope(), meetingParent(),
   // parentAttendeeIds(), validText(), optionalText(), attendanceValidTime(), attendanceMinutes().
   function detailWorkspaceScope(projectId,subId,index) {
-    return verified() && index.matches('[0-9]{1,6}')
+    return verified() && (admin() || request.auth.uid in meetingParent(projectId).get('participantUids',[])) && index.matches('[0-9]{1,6}')
       && validMeetingScope(meetingParent(projectId),subId,int(index));
   }
   function detailWorkspaceRecord(d,projectId,index) {
@@ -700,13 +718,14 @@ service cloud.firestore {
     allow delete: if false;
   }
   
-  // PI superadministrator: verified, explicitly allowlisted account only.
-  // Firestore combines overlapping allow statements using OR.
-  // This grants PI recovery and administrative access even before access activation,
-  // independent of project membership, ownership, status or workflow locks.
-  // All non-PI requests remain subject to the specific rules above.
-  match /{document=**} {
-   allow read, write: if admin();
+  // PI-only cross-project inventory for explicit deletion.
+  match /{prefix=**}/records/{rid} { allow list: if admin(); }
+  match /{prefix=**}/meetings/{mid} { allow list: if admin(); }
+  // Preserve PI recovery access outside performance records.
+  // Overlapping allows are additive. Performance writes must pass their specific rules.
+  match /{rootCollection}/{document=**} {
+   allow read: if admin();
+   allow write: if rootCollection != 'lab_performance' && admin();
   }
  }
 }
