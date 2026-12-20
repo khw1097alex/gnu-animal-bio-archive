@@ -230,7 +230,7 @@ export default function ResearchProjects({
   if (selectedProject) {
     return (
       <ProjectDetailView
-        key={selectedProject.id}
+        key={selectedProject.id+'-'+JSON.stringify(selectedProject).split('').reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261)}
         initialMeetingSubId={quickSub||(initialMeetingRoute?.projectId===selectedProject.id&&detailTab==='subprojects'?initialMeetingRoute.subId:'')}
         initialSubTab={quickSub?'design':initialMeetingRoute?.tab||'meetings'}
         project={selectedProject}
@@ -549,17 +549,8 @@ function ProjectDetailView({
   // PL·멤버 수정 상태 (연구책임자 전용)
   const [editingProjectInfo,setEditingProjectInfo]=useState(false)
   const [detailSelection,setDetailSelection]=useState({id:initialMeetingSubId,create:false,revision:0,tab:initialMeetingSubId?initialSubTab:'design'})
-  const [showExamples,setShowExamples]=useState(true)
-  const exampleYear=Number(project.year)||new Date().getFullYear()
-  const examples=[
-    {id:'example-sp-01',title:'단백질 가공 특성 및 이화학적 특성 평가',englishTitle:'Protein Processing and Physicochemical Properties',status:'active',startDate:exampleYear+'-01-01',dueDate:exampleYear+'-06-30',objective:'가공 조건에 따른 단백질 용해도 및 물리화학적 특성 평가 (Illustrative objective)',design:'처리구: 대조구 및 3개 가공 조건, 독립 반복 3회. 분석항목: 용해도, pH, SDS-PAGE. (Example design only.)',outputs:[{id:'example-output-01',type:'sci',title:'Effects of processing conditions on protein solubility and physicochemical properties',status:'planned',targetDate:exampleYear+'-09-30',contributors:[],actualDate:'',identifier:'',evidence:'',notes:''}]},
-    {id:'example-sp-02',title:'항산화 활성 및 저장 안정성 평가',englishTitle:'Antioxidant Activity and Storage Stability',status:'planned',startDate:exampleYear+'-03-01',dueDate:exampleYear+'-09-30',objective:'처리 조건에 따른 항산화 활성과 저장 중 품질 변화 평가 (Illustrative objective)',design:'처리구별 저장 기간에 따른 DPPH, ABTS 및 지질산화 지표 분석. (Example design only.)',outputs:[{id:'example-output-02',type:'international',title:'Antioxidant activity and oxidative stability of processed protein ingredients',status:'planned',targetDate:exampleYear+'-10-31',contributors:[],actualDate:'',identifier:'',evidence:'',notes:''}]},
-    {id:'example-sp-03',title:'가공 공정 최적화 및 소재 활용',englishTitle:'Process Optimization and Ingredient Application',status:'analysis',startDate:exampleYear+'-06-01',dueDate:exampleYear+'-12-31',objective:'품질 지표에 기반한 가공 조건 최적화 및 소재화 가능성 검토 (Illustrative objective)',design:'가공 온도와 시간의 조합을 평가하고 품질 반응값을 기반으로 최적 조건을 탐색. (Example design only.)',outputs:[{id:'example-output-03',type:'patentApplication',title:'단백질 소재의 가공 특성 개선을 위한 제조방법 (Tentative manufacturing method)',status:'planned',targetDate:exampleYear+'-12-31',contributors:[],actualDate:'',identifier:'',evidence:'',notes:''}]}
-  ].map(s=>({...s,title:'[예시] '+s.title,englishTitle:'[Example] '+s.englishTitle,participantIds:[],results:[],notices:[],literature:[],meetings:[]}))
-  const previewExamples=isAdmin&&showExamples&&!(project.subprojects||[]).length
-  const visibleSubprojects=previewExamples?examples:(project.subprojects||[])
-  const exampleSelected=previewExamples&&examples.some(s=>s.id===detailSelection.id)
-  const detailProject=exampleSelected?{...project,subprojects:examples}:project
+  const visibleSubprojects=project.subprojects||[]
+  const [deleting,setDeleting]=useState(false),[deletingBusy,setDeletingBusy]=useState(false)
 
   const reportAllowed=isAdmin||role==='PL'||role==='MEMBER'
   const projectReport=()=>{
@@ -615,16 +606,11 @@ function ProjectDetailView({
 
   // 업데이트 기록 + 메일 알림 안내 배너 갱신 도우미
   const saveProjectUpdate = async (fields, summaryText) => {
-    if (isSamplePreview) {
-      alert(
-        '현재 샘플 미리보기 상태입니다. 상단의 "샘플 데이터 Firestore에 초기 저장" 버튼을 먼저 눌러 주세요.',
-      )
-      return
-    }
+
     const recipients = getRecipientEmails(project)
     const newNoti = {
       id: `noti-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),
       message: summaryText,
       recipients,
     }
@@ -746,7 +732,7 @@ function ProjectDetailView({
 
     const nextMeeting = {
       id: `meet-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),
       title: meetTitle.trim(),
       author: userEmail || '연구실 구성원',
       summary: meetSummary.trim(),
@@ -837,14 +823,18 @@ function ProjectDetailView({
               내 역할: {roleMeta.text}
             </span>
             {isAdmin&&!isSamplePreview&&<button type="button" onClick={()=>{setEditingProjectInfo(true);onDetailTabChange('info')}} className="inline-flex items-center gap-1.5 workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white hover:bg-[#71582E]"><Pencil className="h-4 w-4"/><span>핵심 프로젝트 정보 수정 (Edit Core Project Information)</span></button>}
+            {isAdmin&&deleting&&<div role="alert" className="rounded-xl border border-red-300 bg-white p-4 text-sm">
+ <p>「{project.title}」와 첨부 연구계획서, 세부 프로젝트, 연결된 회의·실험 기록을 삭제합니다. 복구할 수 없습니다.</p>
+ <button disabled={deletingBusy} className="rounded bg-red-700 p-2 text-white" onClick={async()=>{setDeletingBusy(true);try{await onDeleteProject(project.id)}catch(e){alert(e.message)}finally{setDeletingBusy(false)}}}>최종 삭제 승인</button>
+ <button disabled={deletingBusy} className="p-2" onClick={()=>setDeleting(false)}>취소</button></div>}
             {isAdmin && !isSamplePreview && (
               <button
                 type="button"
-                onClick={() => onDeleteProject(project.id)}
+                onClick={()=>setDeleting(true)}
                 className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>핵심 프로젝트 삭제 (Delete Core Project)</span>
+                <span>프로젝트 삭제 요청</span>
               </button>
             )}
           </div>
@@ -882,7 +872,7 @@ function ProjectDetailView({
         <section className="rounded-xl border border-[#E4E7EC] bg-[#F6F7F9] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">실험 설계 · 수행 · 결과 기록</p></div>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visibleSubprojects.map((sub,index)=><button key={sub.id} type="button" onClick={()=>openDetail(sub.id)} className={'min-w-0 rounded-lg border p-3 text-left transition '+(detailTab==='subprojects'&&detailSelection.id===sub.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white hover:border-[#A6864A]')}><span className="block text-xs text-[#8B6F3D]">SP-{String(index+1).padStart(2,'0')}</span><span className="block break-words text-sm font-semibold">{sub.title}</span>{sub.englishTitle&&<span className="block break-words text-xs text-slate-600">{sub.englishTitle}</span>}<span className="mt-2 block text-xs text-slate-600">성과 (Outputs): {(sub.outputs||[]).length} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</span></button>)}</div>
-          {!(project.subprojects||[]).length&&<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><p>{previewExamples?'예시 3건 · 미리보기 전용 · 실제 저장 및 성과 집계 제외 (3 examples; preview only; not saved or counted)':'등록된 세부 프로젝트가 없습니다. (No detailed projects yet.)'}</p>{isAdmin&&<button type="button" className="rounded border border-[#D9DEE6] px-2 py-1 text-[#8B6F3D]" onClick={()=>{setShowExamples(v=>!v);setDetailSelection(x=>({id:'',create:false,revision:x.revision+1}))}}>{previewExamples?'예시 숨기기 (Hide Examples)':'예시 보기 (Show Examples)'}</button>}</div>}
+          {!visibleSubprojects.length&&<p className="text-sm">등록된 세부 프로젝트가 없습니다.</p>}
           {!canCreateDetail&&isAdmin&&!performanceEnabled&&<p className="text-xs text-slate-600">보안 설정 활성화 후 등록할 수 있습니다. (Registration requires access activation.)</p>}
         </section>
         )}
@@ -927,7 +917,7 @@ function ProjectDetailView({
       {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">프로젝트 진행 단계 <span className="block text-xs font-normal text-slate-600">Core Project Lifecycle</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;if(!window.confirm(project.title+' 프로젝트를 '+WORKFLOW.find(x=>x[0]===stage)[1]+' 단계로 옮길까요? 기존 기록은 유지됩니다.'))return;try{await saveProjectUpdate({workflowStage:stage},'프로젝트 단계 변경 (Lifecycle updated)');onStageChange?.(stage,project.id)}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제가 선정되면 수행으로, 실험과 연구가 마무리되면 종료로 변경하세요. 종료 이후에도 성과 계획 및 확정 실적을 계속 등록할 수 있습니다. (Closing a project does not lock research outputs.)</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!exampleSelected&&!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!exampleSelected&&!isSamplePreview&&approvedMember} meetingPreview={exampleSelected||isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!exampleSelected&&!isSamplePreview} canDraft={!exampleSelected&&canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={detailProject} directory={directory} canEdit={!exampleSelected&&isAdmin&&!isSamplePreview} canConfirm={!exampleSelected&&isAdmin&&!isSamplePreview} canCreate={!exampleSelected&&canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={exampleSelected?()=>Promise.reject(Error('예시 데이터는 저장할 수 없습니다. (Examples are read-only.)')):saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">

@@ -1,3 +1,4 @@
+import {getStorage,ref as fileRef,deleteObject} from 'firebase/storage'
 import {
   collection,
   addDoc,
@@ -8,20 +9,15 @@ import {
   query,
   orderBy,
   serverTimestamp,
-  writeBatch,
+  where,collectionGroup,getDocsFromServer,getDocFromServer,
   runTransaction,
 } from 'firebase/firestore'
 import { db, auth } from '../firebase'
 import { isAdminEmail, ADMIN_EMAILS } from '../config/admin'
 import { OUTPUT_TYPES } from './performanceModel'
-import {
-  initialResearchArchive,
-  initialContentIdeas,
-  initialProjects,
-} from '../data/sampleData'
 
 const ARCHIVE_COLLECTION = 'research_archive'
-const IDEAS_COLLECTION = 'content_ideas'
+
 const PROJECTS_COLLECTION = 'research_projects'
 
 // Firebase 인증 및 Firestore 오류 코드를 입문자용 한국어 안내 메시지로 변환
@@ -67,27 +63,6 @@ export function subscribeResearchArchive(onData, onError) {
   )
 }
 
-// 콘텐츠 아이디어·초고 실시간 구독
-export function subscribeContentIdeas(onData, onError) {
-  const q = query(
-    collection(db, IDEAS_COLLECTION),
-    orderBy('createdAt', 'desc'),
-  )
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-      onData(list)
-    },
-    (error) => {
-      if (onError) onError(translateFirebaseError(error))
-    },
-  )
-}
-
 // 연구 자료 추가 (관리자 전용)
 export async function addResearchItem(item) {
   const { id: _unused, ...data } = item
@@ -102,109 +77,71 @@ export async function deleteResearchItem(id) {
   await deleteDoc(doc(db, ARCHIVE_COLLECTION, id))
 }
 
-// 콘텐츠 아이디어·초고 추가 (관리자 전용)
-export async function addContentIdea(idea) {
-  const { id: _unused, ...data } = idea
-  await addDoc(collection(db, IDEAS_COLLECTION), {
-    ...data,
-    createdAt: serverTimestamp(),
-  })
+const participants=p=>[...new Set([p.pl,...(p.members||[])].map(m=>m?.uid).filter(Boolean))]
+export function subscribeProjects(onData,onError,isAdmin,uid){
+ const ref=collection(db,PROJECTS_COLLECTION)
+ const q=isAdmin?ref:query(ref,where('participantUids','array-contains',uid))
+ return onSnapshot(q,{includeMetadataChanges:true},snapshot=>{
+  if(snapshot.metadata.fromCache)return
+  const rows=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(p=>isAdmin||participants(p).includes(uid))
+  onData(rows.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)))
+ },e=>onError(translateFirebaseError(e)))
+}
+export async function addProject(project){
+ const {id,...data}=project
+ await addDoc(collection(db,PROJECTS_COLLECTION),{...data,projectSchema:2,participantUids:participants(data),createdAt:serverTimestamp()})
+}
+function stable(data){
+ return JSON.stringify(data,(_,v)=>v&&Object.getPrototypeOf(Object(v))===Object.prototype?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)
+}
+function checkProject(snapshot,expected){
+ const {id,...before}=expected||{}
+ if(!snapshot.exists()||id!==snapshot.id||stable(snapshot.data())!==stable(before))
+  throw Error('다른 사용자가 변경했습니다. 최신 프로젝트를 다시 열어 주세요.')
+}
+export async function updateProject(id,fields,expected){
+ await runTransaction(db,async tx=>{
+  const ref=doc(db,PROJECTS_COLLECTION,id),s=await tx.get(ref)
+  checkProject(s,expected)
+  const patch={...fields}
+  if(isAdminEmail(auth.currentUser?.email))patch.participantUids=participants({...s.data(),...fields})
+  tx.update(ref,patch)
+ })
+}
+export async function deleteProject(id,expected){
+ if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI 전용')
+ const ref=doc(db,PROJECTS_COLLECTION,id)
+ const plan=expected?.researchPlan?.path
+ const linked=[]
+ for(const group of ['records','meetings']){
+  const snap=await getDocsFromServer(collectionGroup(db,group))
+  for(const d of snap.docs){
+   if(!d.ref.path.startsWith(ref.path+'/'))continue
+   linked.push(d)
+   const x=d.data()
+   if(group==='records'&&x.published&&x.date){
+    const event=await getDocFromServer(doc(db,'lab_calendar',x.date.slice(0,7),'events',d.id))
+    if(event.exists()&&event.data().ownerUid===x.ownerUid&&event.data().date===x.date&&event.data().category==='experiment')linked.push(event)
+   }
+  }
+ }
+ if(linked.length>450)throw Error('연결 자료가 많아 관리자 일괄 삭제 도구가 필요합니다.')
+ await runTransaction(db,async tx=>{
+  checkProject(await tx.get(ref),expected)
+  for(const old of linked){
+   const current=await tx.get(old.ref)
+   if(!current.exists()||stable(current.data())!==stable(old.data()))throw Error('연결 자료가 변경되었습니다. 다시 확인하세요.')
+  }
+  linked.forEach(d=>tx.delete(d.ref))
+  tx.delete(ref)
+ })
+ if(plan&&/^research-plans\/[0-9a-f-]{36}\.(pdf|docx|hwp|hwpx)$/.test(plan)){
+  try{await deleteObject(fileRef(getStorage(),plan))}catch(e){
+   if(e.code!=='storage/object-not-found')throw Error('과제 삭제 완료. 첨부파일 삭제 실패 · Firebase Storage 확인 필요 '+plan)
+  }
+ }
 }
 
-// 콘텐츠 아이디어·초고 수정 (관리자 전용)
-export async function updateContentIdea(id, updatedFields) {
-  await updateDoc(doc(db, IDEAS_COLLECTION, id), {
-    ...updatedFields,
-  })
-}
-
-// 콘텐츠 아이디어·초고 삭제 (관리자 전용)
-export async function deleteContentIdea(id) {
-  await deleteDoc(doc(db, IDEAS_COLLECTION, id))
-}
-
-// Firestore가 비어 있을 때 1~2교시 샘플 데이터를 한 번에 업로드하는 도우미 (관리자 전용)
-export async function seedSampleDataToFirestore() {
-  const batch = writeBatch(db)
-
-  initialResearchArchive.forEach((item) => {
-    const { id: _unused, ...data } = item
-    const ref = doc(collection(db, ARCHIVE_COLLECTION))
-    batch.set(ref, {
-      ...data,
-      createdAt: serverTimestamp(),
-    })
-  })
-
-  initialContentIdeas.forEach((idea) => {
-    const { id: _unused, ...data } = idea
-    const ref = doc(collection(db, IDEAS_COLLECTION))
-    batch.set(ref, {
-      ...data,
-      createdAt: serverTimestamp(),
-    })
-  })
-
-  await batch.commit()
-}
-
-// 연구 프로젝트(대분류-중분류-소분류·연도) 실시간 구독
-export function subscribeProjects(onData, onError) {
-  const q = query(
-    collection(db, PROJECTS_COLLECTION),
-    orderBy('createdAt', 'desc'),
-  )
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-      onData(list)
-    },
-    (error) => {
-      if (onError) onError(translateFirebaseError(error))
-    },
-  )
-}
-
-// 연구 프로젝트 추가 (연구책임자 전용)
-export async function addProject(project) {
-  const { id: _unused, ...data } = project
-  await addDoc(collection(db, PROJECTS_COLLECTION), {
-    ...data,
-    createdAt: serverTimestamp(),
-  })
-}
-
-// 연구 프로젝트 수정 (PL·멤버 지정, 문헌조사, 회의록·체크리스트, 실적, 알림 이력 반영)
-export async function updateProject(id, updatedFields) {
-  await updateDoc(doc(db, PROJECTS_COLLECTION, id), {
-    ...updatedFields,
-  })
-}
-
-// 연구 프로젝트 삭제 (연구책임자 전용)
-export async function deleteProject(id) {
-  await deleteDoc(doc(db, PROJECTS_COLLECTION, id))
-}
-
-// 기본 연구 프로젝트 샘플 데이터를 Firestore에 일괄 저장 (연구책임자 전용)
-export async function seedProjectsToFirestore() {
-  const batch = writeBatch(db)
-  initialProjects.forEach((proj) => {
-    const { id: _unused, ...data } = proj
-    const ref = doc(collection(db, PROJECTS_COLLECTION))
-    batch.set(ref, {
-      ...data,
-      createdAt: serverTimestamp(),
-    })
-  })
-  await batch.commit()
-}
-
-// Validate only the detailed output itself, never the core project's targets.
 // Assign canonical UUIDs independently of the form's temporary row identifiers.
 export function normalizeInitialOutputs(goals,makeId=()=>crypto.randomUUID(),allowIncomplete=false) {
  if(!Array.isArray(goals)||(!allowIncomplete&&goals.length<1)||goals.length>10)throw Error('목표성과는 1~10건 입력하세요. (Enter 1–10 target outputs.)')

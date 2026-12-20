@@ -20,34 +20,24 @@ import Attendance from './components/Attendance'
 import LabCalendar, {TodaySchedule} from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
 import ResearchArchive from './components/ResearchArchive'
-import ContentIdeas from './components/ContentIdeas'
-import ImageStudio from './components/ImageStudio'
-import GeminiKeyModal from './components/GeminiKeyModal'
+
 import { auth, googleProvider, db } from './firebase'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
 import { useAccess, Onboarding, UserManagement, ApprovedMembers, FEATURES, SignupWorkflow, SignupStatus } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
-import { getStoredGeminiApiKey } from './services/geminiService'
-import {
-  initialResearchArchive,
-  initialContentIdeas,
-  initialProjects,
-} from './data/sampleData'
+
 import {
   subscribeResearchArchive,
-  subscribeContentIdeas,
+
   subscribeProjects,
   addResearchItem,
   deleteResearchItem,
-  addContentIdea,
-  updateContentIdea,
-  deleteContentIdea,
+
   addProject,
   updateProject,
   createExperimentalSubproject,
   deleteProject,
-  seedSampleDataToFirestore,
-  seedProjectsToFirestore,
+
   translateFirebaseError,
 } from './services/archiveService'
 
@@ -74,10 +64,10 @@ export default function App() {
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (key!=='performance' && approved && access.data.permissions?.[key]===true))
   if(isAdmin||approved)allowed.push('attendance')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
-  if(isAdmin) allowed.push('users','teamAttendance','groupNotice')
+  if(isAdmin) allowed.push('users','approvals','teamAttendance','groupNotice')
   if(allowed.includes('dashboard')) allowed.push('schedule')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
-  const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive'),canIdeas=allowed.includes('ideas')
+  const canProjects=allowed.includes('projects'),canArchive=allowed.includes('archive')
   const navigate=key=>{if(allowed.includes(key)){setMeetingRoute(null);setActiveTab(key)}}
   // Sidebar navigation always returns to the category root, even if already active.
   // Keep internal deep links (meeting, calendar) independent of this reset.
@@ -92,19 +82,16 @@ export default function App() {
   const openMeeting=(project,sub)=>{const stage=stageOf(project);if(!allowed.includes(stage))return;setMeetingRoute({projectId:project.id,subId:sub.id});setActiveTab(stage)}
 
   // Firestore 데이터 상태
-  const [firestoreProjects, setFirestoreProjects] = useState([])
+  const [projectState, setProjectState] = useState({uid:'',rows:[]})
+  const firestoreProjects=projectState.uid===user?.uid?projectState.rows:[]
+  const setFirestoreProjects=rows=>setProjectState({uid:user?.uid,rows})
   const [firestoreArchive, setFirestoreArchive] = useState([])
-  const [firestoreIdeas, setFirestoreIdeas] = useState([])
+
   const [projectsFailed,setProjectsFailed]=useState(false)
   const [projectsLoaded, setProjectsLoaded] = useState(false)
   const [archiveLoaded, setArchiveLoaded] = useState(false)
-  const [ideasLoaded, setIdeasLoaded] = useState(false)
-  const [seeding, setSeeding] = useState(false)
+
   const [errorBanner, setErrorBanner] = useState('')
-  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false)
-  const [hasGeminiKey, setHasGeminiKey] = useState(() =>
-    Boolean(getStoredGeminiApiKey()),
-  )
 
   // 1. Firebase 로그인 상태 감시 및 리다이렉트 로그인 결과 처리
   useEffect(() => {
@@ -113,15 +100,15 @@ export default function App() {
     })
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser)
+      setUser(currentUser);setMeetingRoute(null);setActiveTab("dashboard")
       setAuthLoading(false)
     })
     return () => unsubscribe()
   }, [])
 
-  // 2. Firestore 실시간 구독 (방문자도 공개 읽기 가능)
+  // 2. Firestore 실시간 구독 (인증 및 기능 권한 기준)
   useEffect(() => {
-    setFirestoreProjects([]);setFirestoreArchive([]);setFirestoreIdeas([]);setProjectsFailed(false);setProjectsLoaded(false);setArchiveLoaded(false);setIdeasLoaded(false)
+    setFirestoreProjects([]);setFirestoreArchive([]);setProjectsFailed(false);setProjectsLoaded(false);setArchiveLoaded(false);
     const unsubProjects = canProjects ? subscribeProjects(
       (list) => {
         setProjectsFailed(false)
@@ -129,11 +116,11 @@ export default function App() {
         setProjectsLoaded(true)
       },
       (msg) => {
-        setProjectsFailed(true)
+        setProjectsFailed(true);setFirestoreProjects([])
         setErrorBanner(msg)
         setProjectsLoaded(true)
       },
-    ) : ()=>{}
+      isAdmin,user.uid) : ()=>{}
 
     const unsubArchive = canArchive ? subscribeResearchArchive(
       (list) => {
@@ -146,41 +133,16 @@ export default function App() {
       },
     ) : ()=>{}
 
-    const unsubIdeas = canIdeas ? subscribeContentIdeas(
-      (list) => {
-        setFirestoreIdeas(list)
-        setIdeasLoaded(true)
-      },
-      (msg) => {
-        setErrorBanner(msg)
-        setIdeasLoaded(true)
-      },
-    ) : ()=>{}
-
     return () => {
       unsubProjects()
       unsubArchive()
-      unsubIdeas()
+
     }
-  }, [user?.uid,canProjects,canArchive,canIdeas])
+  }, [user?.uid,canProjects,canArchive,isAdmin])
 
-  // Firestore가 아직 비어 있을 때는 샘플 데이터를 미리보기로 표시
-  const isProjectsSamplePreview = projectsLoaded && firestoreProjects.length === 0
-  const isArchiveSamplePreview =
-    archiveLoaded &&
-    ideasLoaded &&
-    firestoreArchive.length === 0 &&
-    firestoreIdeas.length === 0
-
-  const displayProjects = !canProjects ? [] : isProjectsSamplePreview
-    ? initialProjects
-    : firestoreProjects
-  const displayArchive = !canArchive ? [] : isArchiveSamplePreview
-    ? initialResearchArchive
-    : firestoreArchive
-  const displayIdeas = !canIdeas ? [] : isArchiveSamplePreview
-    ? initialContentIdeas
-    : firestoreIdeas
+  const isProjectsSamplePreview=false,isArchiveSamplePreview=false
+  const displayProjects=canProjects&&!projectsFailed?firestoreProjects:[]
+  const displayArchive=canArchive?firestoreArchive:[]
 
   // Google 로그인 실행 (팝업 차단 시 리다이렉트 방식으로 자동 전환)
   const handleLogin = async () => {
@@ -228,29 +190,13 @@ export default function App() {
     }
   }
 
-  const handleSeedSamples = async () => {
-    setSeeding(true)
-    try {
-      await runAdminAction(async () => {
-        if (isArchiveSamplePreview) await seedSampleDataToFirestore()
-        if (isProjectsSamplePreview) await seedProjectsToFirestore()
-      })
-    } catch {
-      // runAdminAction에서 오류 배너 표시
-    } finally {
-      setSeeding(false)
-    }
-  }
-
-  const showSampleBanner = isProjectsSamplePreview || isArchiveSamplePreview
-
   return (
     <div className="min-h-screen flex flex-col lg:pl-64 bg-[#EEF1F5] text-slate-900">
       <Header
         activeTab={effectiveTab}
         onTabChange={navigateRoot}
         menuProjects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
-        projectHint={projectsFailed?'목록 조회 실패':!projectsLoaded?'조회 중…':isProjectsSamplePreview?'등록된 과제 없음':''}
+        projectHint={projectsFailed?'목록 조회 실패':!projectsLoaded?'조회 중…':!displayProjects.length?'등록된 과제 없음':''}
         onOpenProject={(projectId,subId)=>{
           const project=firestoreProjects.find(p=>p.id===projectId)
           if(!canProjects||!project)return
@@ -262,13 +208,12 @@ export default function App() {
         researchRole={isAdmin?'PI':approved?'PM':null}
         projectsCount={displayProjects.length}
         archiveCount={displayArchive.length}
-        ideasCount={displayIdeas.length}
+
         user={user}
         isAdmin={isAdmin}
         authLoading={authLoading}
         loggingIn={loggingIn}
-        hasGeminiKey={hasGeminiKey}
-        onOpenKeyModal={() => setIsKeyModalOpen(true)}
+
         onLogin={handleLogin}
         onLogout={handleLogout}
       />
@@ -292,39 +237,11 @@ export default function App() {
           </div>
         )}
 
-        {/* Firestore가 비어 있을 때의 안내 및 관리자용 샘플 업로드 버튼 */}
-        {showSampleBanner && ['planning','projects','outputs','archive','ideas'].includes(effectiveTab) && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2.5">
-              <Database className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
-              <div>
-                <p className="font-semibold">
-                  현재 기본 샘플 데이터를 미리보기로 표시하고 있습니다. (Sample data preview.)
-                </p>
-                <p className="text-xs text-emerald-800 mt-0.5">
-                  관리자 Google 계정으로 로그인하면 샘플을 Firestore에 한 번에 저장하거나 새 과제를 직접 등록할 수 있습니다. (Administrators can sign in to save sample data or register new projects.)
-                </p>
-              </div>
-            </div>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={handleSeedSamples}
-                disabled={seeding}
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 shrink-0 cursor-pointer"
-              >
-                {seeding
-                  ? 'Firestore에 저장 중 (Saving)...'
-                  : '샘플 데이터 Firestore에 초기 저장 (Import sample data)'}
-              </button>
-            )}
-          </div>
-        )}
-
         {authLoading ? <p>인증 확인 중 (Checking authentication)...</p> : !user ? <><SignupWorkflow step={1}/><div className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-6"><p className="mb-3">신규 및 기존 연구실원은 Google 계정으로 로그인하세요. (New and returning members: sign in with your Google account.)</p><button type="button" onClick={handleLogin} disabled={loggingIn} className="workspace-button rounded-lg bg-[#8B6F3D] px-5 py-3 text-white disabled:opacity-50">{loggingIn?'로그인 중 (Signing in)...':'Google 로그인 (Sign in with Google)'}</button></div></> : !enabled && !isAdmin ? <div className="rounded-xl bg-white p-6">접근 승인 시스템 준비 중 (Access system not activated). 관리자에게 문의하세요 (Contact administrator).</div> : !isAdmin && !access.loaded ? <p>권한 확인 중 (Checking access)...</p> : !isAdmin && access.error ? <p>권한 확인 실패 (Access verification failed).</p> : !isAdmin && !user.emailVerified ? <p>Google 이메일 인증이 필요합니다. (Verified email required.)</p> : !isAdmin && !access.data ? <Onboarding key={user.uid} user={user}/> : !isAdmin && !approved ? <SignupStatus status={access.data.status}/> : null}
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
-        {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)||['archive','ideas'].includes(effectiveTab)&&isArchiveSamplePreview} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
+        {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)||effectiveTab==='archive'&&!archiveLoaded} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
+        {effectiveTab==='approvals' && isAdmin && <ApprovalCenter enabled={enabled} projects={displayProjects} uid={user.uid}/>}
         {effectiveTab==='users' && isAdmin && <UserManagement enabled={enabled}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
@@ -365,10 +282,10 @@ export default function App() {
             onAddProject={(proj) => runAdminAction(() => addProject(proj))}
             onCreateSubproject={(id,sub)=>runAdminAction(()=>createExperimentalSubproject(id,sub))}
             onUpdateProject={(id, fields) =>
-              runAdminAction(() => updateProject(id, fields))
+              runAdminAction(() => updateProject(id, fields, displayProjects.find(p=>p.id===id)))
             }
             onDeleteProject={(id) =>
-              runAdminAction(() => deleteProject(id))
+              runAdminAction(() => deleteProject(id,displayProjects.find(p=>p.id===id)))
             }
           />
           </section>
@@ -382,22 +299,7 @@ export default function App() {
               runAdminAction(() => deleteResearchItem(id))
             }
           />
-        ) : effectiveTab === 'ideas' ? (
-          <ContentIdeas
-            ideas={displayIdeas}
-            archiveItems={displayArchive}
-            isAdmin={isAdmin}
-            isSamplePreview={isArchiveSamplePreview}
-            hasGeminiKey={hasGeminiKey}
-            onOpenKeyModal={() => setIsKeyModalOpen(true)}
-            onAddIdea={(idea) => runAdminAction(() => addContentIdea(idea))}
-            onUpdateIdea={(id, fields) =>
-              runAdminAction(() => updateContentIdea(id, fields))
-            }
-            onDeleteIdea={(id) => runAdminAction(() => deleteContentIdea(id))}
-          />
-        ) : effectiveTab === 'image' ? (
-          <ImageStudio />
+
         ) : null}
         </div>
       </main>
@@ -406,17 +308,9 @@ export default function App() {
         식육과학가공기술연구실관리시스템 (Meat Science &amp; Processing Technology Lab. Management System)
       </footer>
 
-      {isAdmin && (
-        <GeminiKeyModal
-          isOpen={isKeyModalOpen}
-          onClose={() => setIsKeyModalOpen(false)}
-          onKeyChanged={(exists) => setHasGeminiKey(exists)}
-        />
-      )}
     </div>
   )
 }
-
 
 function noticeBase64(value){
  const bytes=new TextEncoder().encode(value)
@@ -531,5 +425,66 @@ function GroupNotice({piEmail}){
     <p role="status" className="font-semibold">{status}</p>
    </div>
   </div>
+ </section>
+}
+
+function ApprovalCenter({enabled,projects,uid}){
+ const [month,select]=useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7))
+ const [members,setMembers]=useState(null),[queues,setQueues]=useState({}),[opened,open]=useState(null)
+ const [error,fail]=useState(''),[reset,prepare]=useState(null),[busy,working]=useState(false)
+ const period=month.slice(0,4)+'-H'+(Number(month.slice(-2))<=6?1:2)
+ useEffect(()=>onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},s=>{
+  if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)setMembers(s.docs.map(d=>({...d.data(),id:d.id})))
+ },()=>fail('명단 조회 실패')),[])
+ const ids=JSON.stringify((members||[]).filter(m=>m.status==='active').map(m=>m.id).sort())
+ useEffect(()=>{
+  setQueues({})
+  let live=true
+  const stops=JSON.parse(ids).flatMap(id=>[
+   ['work',collection(db,'lab_attendance',id,'months',month,'requests')],
+   ['goal',collection(db,'lab_performance',id,'periods',period,'goals')]
+  ].map(([type,ref])=>{
+   const put=rows=>{if(live)setQueues(prev=>({...prev,[type+id]:rows}))}
+   return onSnapshot(ref,{includeMetadataChanges:true},s=>{
+    if(s.metadata.fromCache||s.metadata.hasPendingWrites)return
+    put(s.docs.map(d=>({...d.data(),key:d.id,uid:id,type})).filter(x=>type==='work'?x.status==='pending':
+     !['project','service'].includes(x.category)&&(x.status==='submitted'||(['planned','revision'].includes(x.status)&&!(x.piEditCount>0&&x.piEditReason==='PI 목표 승인')))))
+   },()=>put(null))
+  }))
+  return ()=>{live=false;stops.forEach(stop=>stop())}
+ },[ids,month,period])
+ const people=members||[],list=Object.values(queues).flatMap(a=>a||[])
+ const groups=[['signup','가입',people.filter(m=>m.status==='pending').map(m=>({uid:m.id,key:m.id,type:'signup'}))],
+  ['leave','휴가·외출·출장',list.filter(x=>x.kind==='leave')],['correction','근무 정정',list.filter(x=>x.kind==='correction')],
+  ['goal','성과 목표',list.filter(x=>x.type==='goal'&&x.status!=='submitted')],['result','실적',list.filter(x=>x.type==='goal'&&x.status==='submitted')]]
+ const button='rounded-lg border px-3 py-2 text-sm'
+ const legacy=projects.filter(p=>p.projectSchema!==2)
+ async function purge(){
+  working(true);fail('')
+  try{
+   if(!reset?.length||reset.length!==legacy.length||reset.some(p=>!legacy.some(x=>x.id===p.id&&JSON.stringify(x)===JSON.stringify(p))))throw Error('목록 변경으로 중단했습니다. 다시 확인하세요.')
+   for(const p of reset)await deleteProject(p.id,p)
+   fail('선택한 프로젝트 삭제 완료')
+  }catch(e){fail('삭제 중단 · 남은 목록을 확인하세요. '+e.message)}finally{prepare(null);working(false)}
+ }
+ if(opened)return <section className="space-y-3"><button className={button} onClick={()=>open(null)}>← 통합 승인관리</button>
+  {opened.type==='signup'?<UserManagement enabled={enabled} pendingOnly/>:opened.type==='work'?<Attendance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialDate={opened.date}/>:<IndividualPerformance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialMonth={month} projects={projects}/>}
+ </section>
+ const loading=!members||Object.keys(queues).length<JSON.parse(ids).length*2
+ return <section className="space-y-4">
+  <h1 className="text-2xl font-bold">통합 승인관리</h1>
+  <label>근무 기준 월 <input className={button} type="month" value={month} onChange={e=>{if(/^20\d\d-\d\d$/.test(e.target.value))select(e.target.value)}}/> · 성과 {period} · 가입 전체</label>
+  {error&&<p role="alert">{error}</p>}
+  {Object.values(queues).includes(null)?<p role="alert">일부 신청 조회 실패 · 목록이 불완전합니다.</p>:loading?<p>신청 조회 중…</p>:null}
+  <div className="grid gap-3 md:grid-cols-2">{groups.map(([key,title,rows])=><section key={key} className="workspace-card rounded-xl border bg-white p-4"><h2 className="font-semibold">{title} · {loading?'…':rows.length+'건'}</h2>
+   {rows.map(x=>{const m=people.find(m=>m.id===x.uid);return <button key={x.uid+x.key} onClick={()=>open(x)} className="mt-2 block w-full break-words rounded-lg border p-3 text-left text-sm hover:bg-slate-50">{m?.profile?.name||m?.email} · {x.date||x.title?.split('\n')[0]||'가입 신청'} · 검토 ›</button>})}
+  </section>)}</div>
+  {legacy.length>0&&<details className="rounded-xl border bg-white p-4"><summary>PI 전용 · 기존 프로젝트 정리</summary>
+  <p className="my-3">업데이트 전 등록된 과제와 연구계획서 첨부파일, 세부 과제, 연결된 회의·실험 기록 및 해당 공개 실험 일정을 영구 삭제합니다. 외부 Drive 원본과 독립된 개인 성과는 유지합니다.</p>
+  {!reset?<button className={button} onClick={()=>prepare([...legacy])}>삭제 대상 확인</button>:<>
+   <ul>{reset.map(p=><li key={p.id}>{p.title} · 세부 {(p.subprojects||[]).length}건</li>)}</ul>
+   <button disabled={busy} className="mt-3 rounded-lg bg-red-700 p-3 text-white" onClick={purge}>{busy?'삭제 중…':reset.length+'개 프로젝트 최종 삭제 승인'}</button>
+   <button className={button} disabled={busy} onClick={()=>prepare(null)}>취소</button></>}
+  </details>}
  </section>
 }

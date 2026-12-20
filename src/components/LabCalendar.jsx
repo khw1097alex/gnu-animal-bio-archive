@@ -29,7 +29,7 @@ function WorkSummary({attendance,date}){
  for(const {id} of attendance.members){
   const tags=attendance.memberTags(id,date).map(t=>t.text.split(' (')[0])
   const key=tags[0]||'미등록'
-  if(key==='근무'||(past&&tags.some(t=>t==='퇴근 완료'||t==='근무')))working++
+  if(['근무','외부 실험·분석','재택 연구'].includes(key)||(past&&key==='퇴근 완료'))working++
   else{
    const label=({'개인휴가':'휴가','미등록 · 기준 미설정':'미등록','부재·정정 검토 중':'검토 중','퇴근 완료':'퇴근','외부 실험·분석':'외부 실험','재택 연구':'재택','수업·교육':'수업'})[key]||key
    other.set(label,(other.get(label)||0)+1)
@@ -93,7 +93,7 @@ export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAt
  <div className="flex items-center justify-between gap-2"><button type="button" className={outline} onClick={()=>move(shift(month,-1))} aria-label="이전 달 (Previous Month)"><ChevronLeft className="h-4 w-4"/></button><h3 className="text-lg font-semibold">{y}년 {m}월</h3><button type="button" className={outline} onClick={()=>move(shift(month,1))} aria-label="다음 달 (Next Month)"><ChevronRight className="h-4 w-4"/></button></div>
  <div className="flex flex-wrap gap-3 text-xs"><span className="text-[#72582D]">● 연구실 일정 (Lab)</span><span className="text-emerald-800">● 실험 일정 (Experiment)</span><span className="text-slate-500">회색: 취소 (Cancelled)</span></div>
  {data.error?<p className="text-sm text-red-700">일정 조회 실패 (Check Firebase rules): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
- {isAdmin&&<p className="text-xs text-slate-600">{attendance.error?'근무 조회 실패':!attendance.ready?'근무 현황 조회 중…':'근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중, 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원'}</p>}
+ {isAdmin&&<p className="text-xs text-slate-600">{attendance.error?'근무 조회 실패':!attendance.ready?'근무 현황 조회 중…':'근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중(재택·외부 실험 포함), 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원'}</p>}
  <div className="workspace-calendar-grid">{['월 Mon','화 Tue','수 Wed','목 Thu','금 Fri','토 Sat','일 Sun'].map(w=><p key={w} className="text-center text-[10px] sm:text-xs text-slate-600">{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||''));return <button type="button" key={d} onClick={()=>openDate(d)} aria-pressed={d===day} className={'workspace-calendar-day '+(d===day?'border-[#8B6F3D] bg-[#F6F7F9] ring-1 ring-[#8B6F3D]':'border-[#E4E7EC] bg-white')}><span className={'block text-xs font-semibold '+(d===today()?'text-[#8B6F3D] underline':'')}>{i+1}</span>{events.slice(0,2).map(x=><CalendarEntry key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry more items={events.slice(2)}/>}{isAdmin&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
  </section>}
  {boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-[#72582D]">{day} · 실험실 일일 상황판</h2><p className="text-xs text-slate-600">Daily Laboratory Board</p></div><button type="button" className={btn} disabled={!data.ready||busy} onClick={()=>{setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> {isAdmin?'일정 등록 (Add Event)':'실험 일정 등록 (Add Experiment)'}</button></div>

@@ -353,10 +353,10 @@ function AreaDetails({category,period,member,busy,locked,error,onDismiss,childre
   <div className="p-3 sm:p-5">{children}</div>
  </dialog>
 }
-export default function IndividualPerformance({userUid,isAdmin,enabled,projects=[],sample=false,projectNotice=""}){
+export default function IndividualPerformance({userUid,isAdmin,enabled,initialUid="",initialMonth="",projects=[],sample=false,projectNotice=""}){
  const dir=useLive(['lab_users'],Boolean(isAdmin&&enabled))
- const members=dir.rows.filter(r=>r.status==='active')
- const [selected,setSelected]=useState(''),[year,setYear]=useState(now().slice(0,4)),[half,setHalf]=useState(Number(now().slice(5,7))<=6?1:2),[monthNo,setMonthNo]=useState(Number(now().slice(5,7))),[tab,setTab]=useState('plan'),[category,setCategory]=useState('all'),[showGoalForm,setShowGoalForm]=useState(false),[goalCategory,setGoalCategory]=useState('thesis'),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const members=dir.rows.filter(r=>['active','graduated'].includes(r.status))
+ const [selected,setSelected]=useState(initialUid),[year,setYear]=useState((initialMonth||now()).slice(0,4)),[half,setHalf]=useState(Number((initialMonth||now()).slice(5,7))<=6?1:2),[monthNo,setMonthNo]=useState(Number(now().slice(5,7))),[tab,setTab]=useState('plan'),[category,setCategory]=useState('all'),[showGoalForm,setShowGoalForm]=useState(false),[goalCategory,setGoalCategory]=useState('thesis'),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const uid=isAdmin?selected:userUid
  const period=year+'-H'+half
  const months=Array.from({length:6},(_,i)=>year+'-'+String(i+1+(half-1)*6).padStart(2,'0'))
@@ -413,9 +413,14 @@ function memberTotals(goals,assignments){
   goals.length,goals.filter(needsGoal).length,
   goals.filter(g=>g.status==='submitted'&&goalApproved(g)).length,
   goals.filter(g=>g.status==='approved').length,
-  fmt(avg(goals)),assignments.filter(r=>r.role).length,
+  fmt(metricAverage(goals)),assignments.filter(r=>r.role).length,
   assignments.reduce((n,r)=>n+r.subs.length,0)
  ]
+}
+function metricRate(row){return row.target>0?Math.round(100*row.actual/row.target):null}
+function metricAverage(goals){
+ const rates=indicatorTotals(goals).map(metricRate).filter(n=>n!==null)
+ return rates.length?Math.round(rates.reduce((n,v)=>n+Math.min(100,v),0)/rates.length):null
 }
 function indicatorTotals(goals){
  const groups=new Map()
@@ -457,7 +462,7 @@ function OverallRows({members,period,months,projects,projectNotice}){
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['연구실원',people.length+'명'],['등록 목표',totals[0]+'건'],['최종 승인',totals[3]+'건'],['전체 달성률',totals[4]]].map(([label,value])=><div key={label} className={panel}><p className="text-sm text-slate-600">{label}</p><b className="text-2xl">{value}</b></div>)}</div>
   <section className={panel}>
    <h2 className="font-semibold">연구원별 성과 현황</h2>
-   <p className="text-sm text-slate-600">이름을 선택하면 아래에서 개인별 실적을 볼 수 있습니다. 전체 달성률은 개인성과관리와 같은 방식으로 모든 목표의 승인 달성률을 각각 100%까지 반영해 평균합니다.</p>
+   <p className="text-sm text-slate-600">이름을 선택하면 아래에서 개인별 실적을 볼 수 있습니다. 반기별 동일 지표를 합산하며 승인된 실적만 포함합니다.</p>
    {projectNotice&&<p role="status">{projectNotice}</p>}
    <div className="overflow-x-auto"><table className="w-full text-sm">
     <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-3">연구원</th>{['등록 목표','목표 승인 대기','실적 승인 대기','최종 승인','달성률','핵심 참여','세부 참여'].map(h=><th className={cell} key={h}>{h}</th>)}</tr></thead>
@@ -466,13 +471,13 @@ function OverallRows({members,period,months,projects,projectNotice}){
      {memberTotals(m.goals,m.assignments).map((v,i)=><td key={i} className={cell}>{projectNotice&&i>=5?'—':v}</td>)}
     </tr>)}</tbody>
    </table></div>
-   <p className="text-xs text-slate-600">공동 성과와 프로젝트는 연구원별로 각각 집계합니다. 프로젝트 참여는 달성률에서 제외합니다.</p>
+   <p className="text-xs text-slate-600">동일 지표·단위별 승인 실적 합계 ÷ 목표 합계로 계산합니다. 전체 달성률은 각 지표를 최대 100%로 반영한 평균입니다. 공동 성과와 프로젝트는 연구원별로 각각 집계합니다. 프로젝트 참여는 달성률에서 제외합니다.</p>
   </section>
   <section className={panel}>
    <div className="flex justify-between items-center"><h2 className="font-semibold">{focus.name} · 지표별 목표와 승인 실적</h2>{focus!==all&&<button className={outline} onClick={()=>select('')}>전체 보기</button>}</div>
    {!metrics.length?<p>등록된 목표가 없습니다.</p>:<div className="overflow-x-auto"><table className="w-full text-sm">
-    <thead className="bg-slate-50"><tr>{['영역','성과 지표','목표 합계','승인 실적 합계'].map(h=><th key={h} className="text-left p-3 whitespace-nowrap">{h}</th>)}</tr></thead>
-    <tbody>{metrics.map(r=><tr className="border-t border-slate-100" key={r.key}>{[r.area,r.metric,r.target+' '+r.unit,r.actual+' '+r.unit].map((v,i)=><td key={i} className="p-3 whitespace-nowrap">{v}</td>)}</tr>)}</tbody>
+    <thead className="bg-slate-50"><tr>{['영역','성과 지표','목표 합계','승인 실적 합계','달성률'].map(h=><th key={h} className="text-left p-3 whitespace-nowrap">{h}</th>)}</tr></thead>
+    <tbody>{metrics.map(r=><tr className="border-t border-slate-100" key={r.key}>{[r.area,r.metric,r.target+' '+r.unit,r.actual+' '+r.unit,fmt(metricRate(r))].map((v,i)=><td key={i} className="p-3 whitespace-nowrap">{v}</td>)}</tr>)}</tbody>
    </table></div>}
    {focus!==all&&focus.goals.map(g=><article key={g.id} className="border-t pt-3 text-sm"><p className="font-semibold whitespace-pre-line break-words">{g.title}</p><p>{stateLabel(g)} · 실적 {g.actual} / 목표 {g.target} {g.unit}</p></article>)}
   </section>
@@ -484,7 +489,7 @@ export function OverallPerformance({enabled,isAdmin,projects,projectNotice}){
  const [year,setYear]=useState(now().slice(0,4))
  const [half,setHalf]=useState(Number(now().slice(5,7))<=6?'1':'2')
  if(!isAdmin||!enabled)return <p className={panel}>전체 개인성과 조회에는 PI 권한과 Firebase 연결이 필요합니다.</p>
- const members=dir.rows.filter(m=>m.status==='active').map(m=>({...m,name:m.profile?.name||m.profile?.englishName||m.email||m.id})).sort((a,b)=>a.name.localeCompare(b.name,'ko'))
+ const members=dir.rows.filter(m=>m.status==='active'||(m.status==='graduated'&&m.graduatedAt?.toDate?.().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})>=year+(half==='1'?'-01-01':'-07-01'))).map(m=>({...m,name:m.profile?.name||m.profile?.englishName||m.email||m.id})).sort((a,b)=>a.name.localeCompare(b.name,'ko'))
  const period=year+'-H'+half
  const months=Array.from({length:6},(_,i)=>year+'-'+String(i+1+(half-1)*6).padStart(2,'0'))
  return <section className="min-w-0 space-y-4">
@@ -492,7 +497,7 @@ export function OverallPerformance({enabled,isAdmin,projects,projectNotice}){
   <div className={panel+' flex flex-wrap gap-4 items-end'}>
    <label>연도<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label>
    <label>평가 기간<select className={field} value={half} onChange={e=>setHalf(e.target.value)}><option value="1">상반기</option><option value="2">하반기</option></select></label>
-   <p className="text-sm text-slate-600">활성 연구실원 기준 · {year}년 {half==='1'?'상반기':'하반기'}</p>
+   <p className="text-sm text-slate-600">활성 연구원 및 해당 반기 중·이후 졸업자 포함 · {year}년 {half==='1'?'상반기':'하반기'}</p>
   </div>
   {dir.error?<p role="alert">연구실원 명단을 조회할 수 없습니다.</p>:!dir.ready?<p>명단 조회 중…</p>:!members.length?<p>활성 연구실원이 없습니다.</p>:!/^20\d\d$/.test(year)?<p>연도를 확인하세요.</p>:<OverallRows key={period+JSON.stringify(members.map(m=>m.id))} {...{members,period,months,projects,projectNotice}}/>}
  </section>
