@@ -23,28 +23,36 @@ function EventForm({day,existing,isAdmin,busy,onSave,onCancel}){
  const [category,setCategory]=useState(existing?.category||(isAdmin?'lab':'experiment'))
  return <form onSubmit={e=>{e.preventDefault();onSave(new FormData(e.currentTarget),category,existing)}} className="space-y-3 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3"><h3 className="font-semibold">{existing?'일정 수정 (Edit Event)':'일정 등록 (Add Event)'} · {day}</h3><label className="text-sm">일정 유형 (Type)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(labels).filter(([k])=>isAdmin||k==='experiment').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="text-sm">일정명 / 실험명 (Title)<input name="title" required maxLength={200} className={field} defaultValue={existing?.title||''}/></label><div className="grid grid-cols-2 gap-2"><label className="text-sm">시작 시간 (Start)<input name="start" type="time" className={field} defaultValue={existing?.start||''}/></label><label className="text-sm">종료 시간 (End)<input name="end" type="time" className={field} defaultValue={existing?.end||''}/></label></div><label className="text-sm">장소 / 장비 (Location / Equipment)<input name="location" maxLength={200} className={field} defaultValue={existing?.location||''}/></label><label className="text-sm">공유할 내용 (Shared Notes)<textarea name="notes" maxLength={1000} className={field} defaultValue={existing?.notes||''} placeholder="민감한 연구자료, 개인정보는 입력하지 마세요. (Do not enter sensitive research or personal information.)"/></label><label className="text-sm">진행 상태 (Status)<select name="status" className={field} defaultValue={existing?.status||'planned'}>{Object.entries(statusLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div className="flex gap-2"><button className={btn} disabled={busy}>저장 (Save)</button><button type="button" className={outline} onClick={onCancel}>닫기 (Close)</button></div></form>
 }
+function AttendanceCount({label,names,children,className}){
+ return <HoverInfo className={className} detail={<>
+  <strong className="block mb-1">{label} · {names.length}명</strong>
+  {names.join(' · ')||'해당자 없음 (None)'}
+ </>}>{children}</HoverInfo>
+}
+
 function WorkSummary({attendance,date}){
  if(!attendance.ready||date>today())return null
  const other=new Map(),past=date<today()
- let working=0
- for(const {id} of attendance.members){
+ const working=[]
+ for(const {id,profile} of attendance.members){
+  const name=profile?.name?.trim()||profile?.englishName?.trim()||'이름 미등록 (Unnamed)'
   const tags=attendance.memberTags(id,date).map(t=>t.text.split(' (')[0])
   const key=tags[0]||'미등록'
-  if(['근무','외부 실험·분석','재택 연구'].includes(key)||(past&&key==='퇴근 완료'))working++
+  if(['근무','외부 실험·분석','재택 연구'].includes(key)||(past&&key==='퇴근 완료'))working.push(name)
   else{
    const label=({'개인휴가':'휴가','미등록 · 기준 미설정':'미등록','부재·정정 검토 중':'검토 중','퇴근 완료':'퇴근','외부 실험·분석':'외부 실험','재택 연구':'재택','수업·교육':'수업'})[key]||key
-   other.set(label,(other.get(label)||0)+1)
+   if(!other.has(label))other.set(label,[])
+   other.get(label).push(name)
   }
  }
  return <span className="mt-1 block border-t border-slate-200 pt-1 text-left leading-tight">
-  <strong className="block text-[11px] tabular-nums text-slate-800">근무 (Working) {working}/{attendance.memberCount}명</strong>
-  {other.size>0&&<span className="block text-[10px] text-slate-600">({Array.from(other,([k,v])=>displayTerm(k)+' '+v+'명').join(' · ')})</span>}
+  <AttendanceCount label="근무 (Working)" names={working} className="block font-bold text-[11px] tabular-nums text-slate-800">근무 (Working) {working.length}/{attendance.memberCount}명</AttendanceCount>
+  {other.size>0&&<span className="block text-[10px] text-slate-600">({Array.from(other,([k,names],i)=><span key={k}>{i>0?' · ':''}<AttendanceCount label={displayTerm(k)} names={names}>{displayTerm(k)} {names.length}명</AttendanceCount></span>)})</span>}
  </span>
 }
 
-function CalendarEntry({items,more=false}){
+function HoverInfo({className,children,detail}){
  const [anchor,show]=useState(null)
- const first=items[0]
  useEffect(()=>{
   if(!anchor)return
   const close=()=>show(null),escape=e=>{if(e.key==='Escape')close()}
@@ -54,10 +62,18 @@ function CalendarEntry({items,more=false}){
   return ()=>{window.removeEventListener('scroll',close,true);window.removeEventListener('resize',close);window.removeEventListener('keydown',escape)}
  },[anchor])
  const below=anchor&&anchor.bottom<window.innerHeight/2
- return <span className={'block truncate rounded-md px-1.5 py-1 text-left text-[11px] '+(more?'text-slate-600 bg-slate-50':first.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')}
+ return <span className={className} onClick={()=>show(null)}
   onPointerEnter={e=>{if(e.pointerType==='mouse')show(e.currentTarget.getBoundingClientRect())}} onPointerLeave={()=>show(null)}>
-  {more?'+'+items.length+'건':(first.start?first.start+' ':'')+first.title}
+  {children}
   {anchor&&createPortal(<div role="tooltip" className="pointer-events-none fixed rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-xl" style={{zIndex:10000,width:'min(320px, 94vw)',left:Math.max(6,Math.min(anchor.left,window.innerWidth-326)),maxHeight:'46vh',overflow:'hidden',overflowWrap:'anywhere',...(below?{top:anchor.bottom+5}:{bottom:window.innerHeight-anchor.top+5})}}>
+   {detail}
+  </div>,document.body)}
+ </span>
+}
+
+function CalendarEntry({items,more=false}){
+ const first=items[0]
+ return <HoverInfo className={'block truncate rounded-md px-1.5 py-1 text-left text-[11px] '+(more?'text-slate-600 bg-slate-50':first.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')} detail={<>
    {items.slice(0,3).map(x=><div key={x.id} className="mb-2">
     <div className="text-emerald-800">{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'} · {x.date} · {statusLabels[x.status]}</div>
     <strong className="my-1 block text-sm text-slate-900">{x.title}</strong>
@@ -65,8 +81,9 @@ function CalendarEntry({items,more=false}){
     {x.notes&&<p className="mt-1 whitespace-pre-wrap">{x.notes}</p>}
    </div>)}
    <div className="text-slate-500">날짜를 선택하면 전체 일정을 볼 수 있습니다. (Select a date for details.)</div>
-  </div>,document.body)}
- </span>
+ </>}>
+  {more?'+'+items.length+'건':(first.start?first.start+' ':'')+first.title}
+ </HoverInfo>
 }
 
 export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialDate}){
