@@ -164,9 +164,9 @@ export default function App({user,access,enabled,handleLogout}) {
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
-          <TodaySchedule key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('schedule')}}/>
+          <TodaySchedule projects={displayProjects} userUid={user?.uid} isAdmin={isAdmin} key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('schedule')}}/>
           {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
-          <LabCalendar key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('schedule')}}/>
+          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('schedule')}}/>
           {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}

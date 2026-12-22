@@ -1,7 +1,7 @@
 import {displayTerm} from '../services/displayTerm'
 import {createPortal} from 'react-dom'
-import {useEffect,useState} from 'react'
-import {collection,doc,onSnapshot,addDoc,runTransaction,serverTimestamp} from 'firebase/firestore'
+import {useEffect,useState,useMemo} from 'react'
+import {collection,doc,getDocFromServer,onSnapshot,addDoc,runTransaction,serverTimestamp} from 'firebase/firestore'
 import {db,auth} from '../firebase'
 import {CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
 import {useCalendarAttendance} from './Attendance'
@@ -107,12 +107,58 @@ function HoverInfo({className,children,detail}){
  </span>
 }
 
-function CalendarEntry({items,more=false}){
+// Calendar entries share their UUID with the published experiment. Never put
+// private project titles into the shared calendar document.
+function useExperimentLookup(projects,userUid,isAdmin,rows){
+ return useMemo(()=>{
+  const scopes=projects.flatMap(project=>(project.subprojects||[]).flatMap((sub,i)=>
+   isAdmin||project.pl?.uid===userUid||sub.participantIds?.includes(userUid)
+    ?[{project,sub,index:sub.storageIndex??i}]:[]))
+  const cache=new Map()
+  return event=>{
+   if(!event.ownerUid||!event.id||!scopes.length)return Promise.resolve(null)
+   if(!cache.has(event.id)){
+    const read=async ({project,sub,index})=>{
+     const ref=doc(db,'research_projects',project.id,'detail_records',sub.id,'scope',String(index),'records',event.id)
+     const snap=await getDocFromServer(ref)
+     const record=snap.data()
+     if(record?.kind==='experiment'&&record.published===true&&record.date===event.date&&record.ownerUid===event.ownerUid)
+      return {core:project.title,sub:sub.title}
+     return null
+    }
+    cache.set(event.id,Promise.all(scopes.map(scope=>read(scope).catch(()=>null))).then(matches=>{
+     const found=matches.filter(Boolean)
+     if(!found.length)cache.delete(event.id)
+     return found.length===1?found[0]:null
+    }))
+   }
+   return cache.get(event.id)
+  }
+ },[projects,userUid,isAdmin,rows])
+}
+
+function ExperimentProject({event,lookup}){
+ const [result,setResult]=useState(null)
+ useEffect(()=>{
+  let active=true
+  const timer=setTimeout(()=>lookup(event).then(value=>{if(active)setResult({lookup,event,value})}),120)
+  return ()=>{active=false;clearTimeout(timer)}
+ },[event,lookup])
+ const match=result?.lookup===lookup&&result.event===event?result.value:undefined
+ return <div className="my-1 rounded-md bg-emerald-50 px-2 py-1 text-emerald-900">
+  {match?<><div className="line-clamp-2"><b>핵심 (Core)</b> · {match.core}</div>
+   <div className="line-clamp-2"><b>세부 (Subproject)</b> · {match.sub}</div></>:
+   match===undefined?'프로젝트 조회 중 (Loading project…)':'표시할 프로젝트 없음 (No visible project)'}
+ </div>
+}
+
+function CalendarEntry({items,lookup,more=false}){
  const first=items[0]
  return <HoverInfo className={'block truncate rounded-md px-1.5 py-1 text-left text-[11px] '+(more?'text-slate-600 bg-slate-50':first.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')} detail={<>
    {items.slice(0,3).map(x=><div key={x.id} className="mb-2">
     <div className="text-emerald-800">{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'} · {x.date} · {statusLabels[x.status]}</div>
     <strong className="my-1 block text-sm text-slate-900">{x.title}</strong>
+    {x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}
     <div>{[x.start?[x.start,x.end].filter(Boolean).join(' – '):'시간 미정 (Time TBD)',x.ownerName,x.location].filter(Boolean).join(' · ')}</div>
     {x.notes&&<p className="mt-1 whitespace-pre-wrap">{x.notes}</p>}
    </div>)}
@@ -122,10 +168,11 @@ function CalendarEntry({items,more=false}){
  </HoverInfo>
 }
 
-export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialDate}){
+export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialDate}){
  const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
  const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7
+ const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
  const visible=data.rows.filter(x=>x.date===day).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||a.title.localeCompare(b.title))
  const canEdit=x=>isAdmin||x.ownerUid===userUid
  function select(d){setDay(d);setAdding(false);setEditing(null);setError('')}
@@ -148,7 +195,7 @@ export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAt
  <div className="flex flex-wrap gap-3 text-xs"><span className="text-[#72582D]">● 연구실 일정 (Lab)</span><span className="text-emerald-800">● 실험 일정 (Experiment)</span><span className="text-slate-500">회색: 취소 (Cancelled)</span></div>
  {data.error?<p className="text-sm text-red-700">일정 조회 실패 (Check Firebase rules): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
  {isAdmin&&<p className="text-xs text-slate-600">{attendance.error?'근무 조회 실패 (Could not load attendance)':!attendance.ready?'근무 현황 조회 중… (Loading attendance…)':'근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중(재택·외부 실험 포함), 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원 (Working / active members. Today includes remote and off-site work. Past days include completed shifts. Other statuses are in parentheses.)'}</p>}
- <div className="workspace-calendar-grid">{['월 (Mon)','화 (Tue)','수 (Wed)','목 (Thu)','금 (Fri)','토 (Sat)','일 (Sun)'].map(w=><p key={w} className="text-center text-[10px] sm:text-xs text-slate-600">{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||''));return <button type="button" key={d} onClick={()=>openDate(d)} aria-pressed={d===day} className={'workspace-calendar-day '+(d===day?'border-[#8B6F3D] bg-[#F6F7F9] ring-1 ring-[#8B6F3D]':'border-[#E4E7EC] bg-white')}><span className={'block text-xs font-semibold '+(d===today()?'text-[#8B6F3D] underline':'')}>{i+1}</span>{events.slice(0,2).map(x=><CalendarEntry key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry more items={events.slice(2)}/>}{isAdmin&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
+ <div className="workspace-calendar-grid">{['월 (Mon)','화 (Tue)','수 (Wed)','목 (Thu)','금 (Fri)','토 (Sat)','일 (Sun)'].map(w=><p key={w} className="text-center text-[10px] sm:text-xs text-slate-600">{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||''));return <button type="button" key={d} onClick={()=>openDate(d)} aria-pressed={d===day} className={'workspace-calendar-day '+(d===day?'border-[#8B6F3D] bg-[#F6F7F9] ring-1 ring-[#8B6F3D]':'border-[#E4E7EC] bg-white')}><span className={'block text-xs font-semibold '+(d===today()?'text-[#8B6F3D] underline':'')}>{i+1}</span>{events.slice(0,2).map(x=><CalendarEntry lookup={lookup} key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry lookup={lookup} more items={events.slice(2)}/>}{isAdmin&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
  </section>}
  {boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-[#72582D]">{day} · 실험실 일일 상황판 (Daily lab board)</h2><p className="text-xs text-slate-600">(Daily Laboratory Board)</p></div><button type="button" className={btn} disabled={!data.ready||busy} onClick={()=>{setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> {isAdmin?'일정 등록 (Add Event)':'실험 일정 등록 (Add Experiment)'}</button></div>
  <div className="flex flex-wrap items-center gap-2"><label className="text-sm">조회 날짜 (Date)<input type="date" className={field} value={day} min="2000-01-01" max="2099-12-31" onChange={e=>{if(e.target.value){setMonth(e.target.value.slice(0,7));select(e.target.value)}}}/></label><button type="button" className={outline} onClick={()=>{setMonth(today().slice(0,7));select(today())}}>오늘 (Today)</button></div>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
@@ -169,11 +216,12 @@ function DashboardClock({onDateChange}){
  useEffect(()=>{onDateChange(day)},[day,onDateChange])
  return <div className="rounded-xl bg-[#202B3C] px-5 py-4 text-right text-white sm:min-w-[240px]"><p className="text-xs font-medium tracking-widest text-[#D8BE89]">한국 표준시 (Korea Standard Time)</p><p className="mt-2 whitespace-nowrap font-mono text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight">{clockFormat.format(now)}</p><p className="mt-2 text-xs text-[#D3DAE5]">{dateFormat.format(now)}</p><p className="mt-1 text-[11px] text-[#B4C0D0]">KST · UTC+09:00</p></div>
 }
-export function TodaySchedule({enabled,onOpen}){
+export function TodaySchedule({projects=[],userUid,isAdmin,enabled,onOpen}){
  const [day,setDay]=useState(today)
  const data=useEvents(day.slice(0,7),enabled)
+ const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
  const events=data.rows.filter(x=>x.date===day&&x.status!=='cancelled').sort((a,b)=>(a.status==='done')-(b.status==='done')||(a.start||'99:99').localeCompare(b.start||'99:99')||String(a.title).localeCompare(String(b.title)))
  const main=events.filter(x=>x.category!=='experiment'),experiments=events.filter(x=>x.category==='experiment')
  const highlights=[...main.slice(0,3),...experiments.slice(0,Math.max(1,4-Math.min(3,main.length)))].sort((a,b)=>(a.start||'99:99').localeCompare(b.start||'99:99'))
- return <section className="workspace-card grid gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] items-start"><div className="min-w-0"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 shrink-0 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">오늘의 주요 일정</h2><p className="text-xs text-slate-500">(Today's Key Schedule)</p></div></div><button type="button" className={outline} onClick={onOpen}>일일 상황판 (Daily Board)</button></div>{!enabled?<p className="mt-3 text-sm text-slate-500">접근 설정 필요 (Activation required)</p>:data.error?<p className="mt-3 text-sm text-red-700">일정 조회 실패 (Schedule unavailable): {data.error}</p>:!data.ready?<p className="mt-3 text-sm text-slate-500">오늘 일정 확인 중 (Loading)</p>:!events.length?<p className="mt-4 text-sm text-slate-500">오늘 등록된 일정이 없습니다. (No scheduled events today.)</p>:<><p className="mt-3 text-xs text-slate-500">연구실 일정 (Lab events) {main.length}건 · 실험 일정 (events · Experiments) {experiments.length}건</p><div className="mt-2 divide-y divide-slate-100">{highlights.map(x=><div key={x.id} className="flex flex-wrap items-start gap-2 py-2 text-sm"><span className="w-14 shrink-0 font-mono font-semibold tabular-nums text-slate-600">{x.start||'종일 (All day)'}</span><span className={'rounded px-2 py-0.5 text-[11px] '+(x.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')}>{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'}</span><span className="min-w-0 flex-1 break-words font-medium text-slate-800">{x.title}{x.status==='done'&&<span className="ml-2 text-xs font-normal text-slate-500">완료 (Completed)</span>}</span></div>)}</div>{events.length>highlights.length&&<button type="button" onClick={onOpen} className="mt-2 text-xs font-semibold text-[#72582D] underline">나머지 (Remaining) {events.length-highlights.length}건 보기 (More)</button>}</>}</div><DashboardClock onDateChange={setDay}/></section>
+ return <section className="workspace-card grid gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] items-start"><div className="min-w-0"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 shrink-0 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">오늘의 주요 일정</h2><p className="text-xs text-slate-500">(Today's Key Schedule)</p></div></div><button type="button" className={outline} onClick={onOpen}>일일 상황판 (Daily Board)</button></div>{!enabled?<p className="mt-3 text-sm text-slate-500">접근 설정 필요 (Activation required)</p>:data.error?<p className="mt-3 text-sm text-red-700">일정 조회 실패 (Schedule unavailable): {data.error}</p>:!data.ready?<p className="mt-3 text-sm text-slate-500">오늘 일정 확인 중 (Loading)</p>:!events.length?<p className="mt-4 text-sm text-slate-500">오늘 등록된 일정이 없습니다. (No scheduled events today.)</p>:<><p className="mt-3 text-xs text-slate-500">연구실 일정 (Lab events) {main.length}건 · 실험 일정 (events · Experiments) {experiments.length}건</p><div className="mt-2 divide-y divide-slate-100">{highlights.map(x=><HoverInfo key={x.id} detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>} className="flex flex-wrap items-start gap-2 py-2 text-sm"><span className="w-14 shrink-0 font-mono font-semibold tabular-nums text-slate-600">{x.start||'종일 (All day)'}</span><span className={'rounded px-2 py-0.5 text-[11px] '+(x.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')}>{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'}</span><span className="min-w-0 flex-1 break-words font-medium text-slate-800">{x.title}{x.status==='done'&&<span className="ml-2 text-xs font-normal text-slate-500">완료 (Completed)</span>}</span></HoverInfo>)}</div>{events.length>highlights.length&&<button type="button" onClick={onOpen} className="mt-2 text-xs font-semibold text-[#72582D] underline">나머지 (Remaining) {events.length-highlights.length}건 보기 (More)</button>}</>}</div><DashboardClock onDateChange={setDay}/></section>
 }
