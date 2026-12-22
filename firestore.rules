@@ -513,7 +513,10 @@ service cloud.firestore {
   }
   function attendanceCanClock(uid,month,day) {
    let p=attendanceRequestPath(uid,month,day);
-   return !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved');
+   let c=attendanceRequestPath(uid,month,'coverage-'+day);
+   return (!exists(c)||get(c).data.hours<8) && !exists(attendanceDecisionPath(uid,month,day)) && (!exists(p) || get(p).data.status!='approved'
+      || (get(p).data.kind=='leave' && get(p).data.get('hours',8) is int
+       && get(p).data.get('hours',8) >= 1 && get(p).data.get('hours',8) < 8));
   }
   match /lab_attendance/{uid}/months/{month}/days/{day} {
    allow read: if attendanceRead(uid);
@@ -542,9 +545,21 @@ service cloud.firestore {
        && attendanceSameDay(d.correctedIn,day) && attendanceSameDay(d.correctedOut,day)
        && d.correctedIn<d.correctedOut && d.correctedOut<=request.time));
   }
+  function validHourly(uid,month,id,d) {
+   return attendanceDay(month,d.date) && id.matches('leave-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-'+d.date)
+    && d.keys().hasOnly(['kind','date','reason','status','version','start','end','hours','leaveType','createdAt','reviewNote'])
+    && d.kind=='leave' && d.status=='pending' && d.version==2 && d.createdAt==request.time
+    && d.reviewNote=='' && validText(d.reason,1000)
+    && d.leaveType in ['vacation','outing','travel','sick','other']
+    && d.hours is int && d.hours>=1 && d.hours<=8
+    && attendanceValidTime(d.start) && (attendanceValidTime(d.end)||d.end=='24:00')
+    && attendanceMinutes(d.end)==attendanceMinutes(d.start)+60*d.hours
+    && !exists(attendanceDecisionPath(uid,month,d.date));
+  }
   match /lab_attendance/{uid}/months/{month}/requests/{day} {
+   allow create: if attendanceMember(uid) && validHourly(uid,month,day,request.resource.data);
    allow read: if attendanceRead(uid);
-   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && validAttendanceRequest(request.resource.data,day);
+   allow create: if attendanceMember(uid) && attendanceDay(month,day) && !exists(attendanceDecisionPath(uid,month,day)) && request.resource.data.kind=='correction' && validAttendanceRequest(request.resource.data,day);
    allow update: if admin() && accessActivated() && resource.data.status=='pending'
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewNote','reviewedAt'])
     && request.resource.data.status in ['approved','rejected']
