@@ -5,7 +5,7 @@ import MeetingTracker from './MeetingTracker'
 import {isAdminEmail} from '../config/admin'
 export default function MeetingRecords({project,sub,people,canEdit,canManage,approvedMember,userUid,preview,busy,onSave,schedule}){
  const [records,setRecords]=useState([]),[ready,setReady]=useState(false),[error,setError]=useState(''),[saving,setSaving]=useState(false)
- const subIndex=(project.subprojects||[]).findIndex(s=>s.id===sub.id)
+ const subIndex=sub.storageIndex??(project.subprojects||[]).findIndex(s=>s.id===sub.id)
  const legacy=sub.meetings||[]
  const parentPeople=new Map()
  for(const p of (project.members||[]).slice(0,50))if(p?.uid)parentPeople.set(p.uid,{uid:p.uid,name:p.name||p.englishName||'Researcher',role:'PM'})

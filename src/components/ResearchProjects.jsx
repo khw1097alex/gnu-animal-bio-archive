@@ -1,3 +1,4 @@
+import {deleteSubproject} from '../services/archiveService'
 import {Hint,GuideButton} from './Guide'
 import {displayTerm} from '../services/displayTerm'
 import {ProjectVisual} from './WorkspaceVisuals'
@@ -524,6 +525,18 @@ function ProjectDetailView({
   const [editingProjectInfo,setEditingProjectInfo]=useState(false)
   const [detailSelection,setDetailSelection]=useState({id:initialMeetingSubId,create:false,revision:0,tab:initialMeetingSubId?initialSubTab:'design'})
   const visibleSubprojects=project.subprojects||[]
+  const [removal,setRemoval]=useState(null)
+  const [removing,setRemoving]=useState(false)
+  async function approveRemoval(){
+    if(!isAdmin||isSamplePreview||removing||!removal)return
+    setRemoving(true)
+    try{
+      await deleteSubproject(removal.parent,removal.sub.id)
+      if(detailSelection.id===removal.sub.id)openDetail()
+      setRemoval(null)
+    }catch(e){alert(e.message)}
+    finally{setRemoving(false)}
+  }
   const [deleting,setDeleting]=useState(false),[deletingBusy,setDeletingBusy]=useState(false)
 
   const reportAllowed=isAdmin||role==='PL'||role==='MEMBER'
@@ -544,7 +557,7 @@ function ProjectDetailView({
   const canDraftDetail=Boolean(isAdmin||assignedPL)
   const canEditInfo=!isSamplePreview&&(isAdmin||assignedPL)
   const canCreateDetail=canEditInfo
-  const openDetail=(id='',create=false)=>{setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
+  const openDetail=(id='',create=false)=>{setRemoval(null);setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
   const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
@@ -847,6 +860,17 @@ function ProjectDetailView({
         <section className="rounded-xl border border-[#E4E7EC] bg-[#F6F7F9] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="flex items-center gap-2 font-semibold text-[#72582D]"><FlaskConical className="h-4 w-4"/>세부 프로젝트 (Subprojects) <span className="text-sm tabular-nums">({(project.subprojects||[]).length})</span></h3><p className="text-xs text-slate-600">실험 설계 · 수행 · 결과 기록 (Experiment design, execution and results)</p></div><GuideButton topic="sub"/>{canDraftDetail&&<button type="button" onClick={()=>openDetail('',true)} className="workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white">+ 세부 프로젝트 등록 (New Detailed Project)</button>}</div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{visibleSubprojects.map((sub,index)=><button key={sub.id} type="button" onClick={()=>openDetail(sub.id)} className={'min-w-0 rounded-lg border p-3 text-left transition '+(detailTab==='subprojects'&&detailSelection.id===sub.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white hover:border-[#A6864A]')}><span className="block text-xs text-[#8B6F3D]">SP-{String(index+1).padStart(2,'0')}</span><span className="block break-words text-sm font-semibold">{sub.title}</span>{sub.englishTitle&&<span className="block break-words text-xs text-slate-600">{sub.englishTitle}</span>}<span className="mt-2 block text-xs text-slate-600">성과 (Outputs): {(sub.outputs||[]).length} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</span></button>)}</div>
+          {isAdmin&&!isSamplePreview&&visibleSubprojects.some(s=>s.id===detailSelection.id)&&<div data-no-export className="flex justify-end">
+            {!removal?<button type="button" className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-red-700" onClick={()=>setRemoval({parent:project,sub:visibleSubprojects.find(s=>s.id===detailSelection.id)})}>세부 프로젝트 삭제 (Delete subproject)</button>:
+             <div role="alert" className="w-full space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+              <strong className="block break-words">{removal.parent.title} / {removal.sub.title}</strong>
+              <p>이 세부 프로젝트와 성과, 회의, 실험 기록 및 연결된 실험 일정을 영구 삭제합니다. 핵심 프로젝트와 다른 세부 프로젝트는 유지됩니다. (Permanently delete this subproject, its outputs, meetings, experiment records and linked calendar events. The parent and other subprojects will remain.)</p>
+              <div className="flex flex-wrap gap-2">
+               <button type="button" disabled={removing} className="rounded border bg-white px-3 py-2" onClick={()=>setRemoval(null)}>취소 (Cancel)</button>
+               <button type="button" disabled={removing||removal.sub.id!==detailSelection.id||removal.parent.id!==project.id} className="rounded bg-red-700 px-3 py-2 text-white disabled:opacity-50" onClick={approveRemoval}>{removing?'삭제 중 (Deleting…)':'최종 삭제 승인 (Confirm deletion)'}</button>
+              </div>
+             </div>}
+          </div>}
           {!visibleSubprojects.length&&<p className="text-sm">등록된 세부 프로젝트가 없습니다. (No subprojects yet.)</p>}
           {!canCreateDetail&&isAdmin&&!performanceEnabled&&<p className="text-xs text-slate-600">보안 설정 활성화 후 등록할 수 있습니다. (Registration requires access activation.)</p>}
         </section>

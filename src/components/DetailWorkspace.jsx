@@ -15,7 +15,7 @@ const googleFile=id=>'https://drive.google.com/file/d/'+id+'/view'
 function driveId(url,kind){try{const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='drive.google.com')return '';const m=u.pathname.match(kind==='folder'?/\/folders\/([A-Za-z0-9_-]+)/:/\/file\/d\/([A-Za-z0-9_-]+)/);const id=m?.[1]||(kind==='pdf'?u.searchParams.get('id'):'');return idPattern.test(id||'')?id:''}catch{return ''}}
 function roster(project){const map=new Map();for(const p of [project.pi,project.pl,...(project.members||[]).slice(0,50)])if(p?.uid)map.set(p.uid,{...p,email:p.email|| (p.uid===project.pi?.uid?ADMIN_EMAILS[0]:'')});if(!project.pi?.uid&&ADMIN_EMAILS[0])map.set('pi:'+ADMIN_EMAILS[0],{uid:'pi:'+ADMIN_EMAILS[0],name:'김현욱 (PI)',email:ADMIN_EMAILS[0]});return [...map.values()]}
 function useRecords(project,sub,kind,allowed,preview){
- const index=(project.subprojects||[]).findIndex(s=>s.id===sub.id),key=project.id+'/'+sub.id+'/'+kind+'/'+index
+ const index=sub.storageIndex??(project.subprojects||[]).findIndex(s=>s.id===sub.id),key=project.id+'/'+sub.id+'/'+kind+'/'+index
  const [state,setState]=useState({key:'',rows:[],ready:false,error:''})
  useEffect(()=>{setState({key,rows:[],ready:false,error:''});if(!allowed||preview||index<0)return
  return onSnapshot(collection(db,'research_projects',project.id,'detail_records',sub.id,'scope',String(index),'records'),{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)setState({key,rows:snap.docs.map(d=>({...d.data(),id:d.id})).filter(d=>kind==='literature'?['folder','pdf'].includes(d.kind):d.kind===kind),ready:true,error:''})},e=>setState({key,rows:[],ready:false,error:e.code||e.message}))

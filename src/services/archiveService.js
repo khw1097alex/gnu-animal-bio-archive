@@ -45,7 +45,7 @@ export function subscribeProjects(onData,onError,isAdmin,uid){
  const q=isAdmin?ref:query(ref,where('participantUids','array-contains',uid))
  return onSnapshot(q,{includeMetadataChanges:true},snapshot=>{
   if(snapshot.metadata.fromCache)return
-  const rows=snapshot.docs.map(d=>({...d.data(),id:d.id})).filter(p=>isAdmin||participants(p).includes(uid))
+  const rows=snapshot.docs.map(d=>({...visibleProject(d.data()),id:d.id})).filter(p=>isAdmin||participants(p).includes(uid))
   onData(rows.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)))
  },e=>onError(translateFirebaseError(e)))
 }
@@ -58,7 +58,7 @@ function stable(data){
 }
 function checkProject(snapshot,expected){
  const {id,...before}=expected||{}
- if(!snapshot.exists()||id!==snapshot.id||stable(snapshot.data())!==stable(before))
+ if(!snapshot.exists()||id!==snapshot.id||stable(visibleProject(snapshot.data()))!==stable(before))
   throw Error('다른 사용자가 변경했습니다. 최신 프로젝트를 다시 열어 주세요. (Another user made changes. Reopen the latest project.)')
 }
 export async function updateProject(id,fields,expected){
@@ -66,10 +66,74 @@ export async function updateProject(id,fields,expected){
   const ref=doc(db,PROJECTS_COLLECTION,id),s=await tx.get(ref)
   checkProject(s,expected)
   const patch={...fields}
+  if(patch.subprojects)patch.subprojects=preserveSlots(s.data().subprojects||[],patch.subprojects)
   if(isAdminEmail(auth.currentUser?.email))patch.participantUids=participants({...s.data(),...fields})
   tx.update(ref,patch)
  })
 }
+// Firestore record paths and meeting rules depend on the original array position.
+function visibleProject(data){
+ if(!Array.isArray(data.subprojects))return data
+ const subprojects=[]
+ data.subprojects.forEach((sub,index)=>{
+  if(sub.deletedSlot!==true)subprojects.push(Object.defineProperty({...sub},'storageIndex',{value:index}))
+ })
+ return {...data,subprojects}
+}
+
+function preserveSlots(previous,next){
+ const remaining=new Map(next.map(sub=>[sub.id,sub]))
+ const slots=previous.map(sub=>{
+  if(sub.deletedSlot===true)return sub
+  const value=remaining.get(sub.id)
+  if(!value)throw Error('세부 프로젝트 목록이 변경되었습니다. (Subproject list changed.)')
+  remaining.delete(sub.id)
+  return value
+ })
+ return slots.concat([...remaining.values()])
+}
+
+export async function deleteSubproject(expected,subId){
+ if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI 전용 (PI only)')
+ if(!subId||expected.subprojects.filter(s=>s.id===subId).length!==1)throw Error('세부 프로젝트 확인 필요 (Check subproject ID)')
+ const ref=doc(db,PROJECTS_COLLECTION,expected.id)
+ const linked=[]
+ const target=expected.subprojects.find(s=>s.id===subId)
+ const index=target.storageIndex??expected.subprojects.indexOf(target)
+ for(const group of ['records','meetings']){
+  const source=group==='records'
+   ?collection(ref,'detail_records',subId,'scope',String(index),'records')
+   :collection(ref,'meeting_records',subId,'meetings')
+  const snap=await getDocsFromServer(source)
+  for(const d of snap.docs){
+   linked.push(d)
+   const x=d.data()
+   if(group==='records'&&x.published&&x.date){
+    const event=await getDocFromServer(doc(db,'lab_calendar',x.date.slice(0,7),'events',d.id))
+    if(event.exists()){
+     const e=event.data()
+     if(!x.ownerUid||e.ownerUid!==x.ownerUid||e.date!==x.date||e.category!=='experiment')throw Error('연결 일정 확인 필요 (Check linked event)')
+     linked.push(event)
+    }
+   }
+  }
+ }
+ if(linked.length>450)throw Error('연결 자료가 너무 많습니다. (Too many linked records.)')
+ await runTransaction(db,async tx=>{
+  const current=await tx.get(ref)
+  checkProject(current,expected)
+  for(const old of linked){
+   const latest=await tx.get(old.ref)
+   if(!latest.exists()||stable(latest.data())!==stable(old.data()))throw Error('연결 자료가 변경되었습니다. (Linked records changed.)')
+  }
+  if(current.data().subprojects[index]?.id!==subId)throw Error("목록 변경 (List changed)")
+  const slots=current.data().subprojects.map(s=>s.id===subId?{deletedSlot:true}:s)
+  while(slots.length&&slots[slots.length-1].deletedSlot===true)slots.pop()
+  linked.forEach(d=>tx.delete(d.ref))
+  tx.update(ref,{subprojects:slots})
+ })
+}
+
 export async function deleteProject(id,expected){
  if(!auth.currentUser?.emailVerified||!isAdminEmail(auth.currentUser.email))throw Error('PI 전용 (PI only)')
  const ref=doc(db,PROJECTS_COLLECTION,id)
