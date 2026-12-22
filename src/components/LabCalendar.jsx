@@ -23,6 +23,42 @@ function EventForm({day,existing,isAdmin,busy,onSave,onCancel}){
  const [category,setCategory]=useState(existing?.category||(isAdmin?'lab':'experiment'))
  return <form onSubmit={e=>{e.preventDefault();onSave(new FormData(e.currentTarget),category,existing)}} className="space-y-3 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3"><h3 className="font-semibold">{existing?'일정 수정 (Edit Event)':'일정 등록 (Add Event)'} · {day}</h3><label className="text-sm">일정 유형 (Type)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(labels).filter(([k])=>isAdmin||k==='experiment').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="text-sm">일정명 / 실험명 (Title)<input name="title" required maxLength={200} className={field} defaultValue={existing?.title||''}/></label><div className="grid grid-cols-2 gap-2"><label className="text-sm">시작 시간 (Start)<input name="start" type="time" className={field} defaultValue={existing?.start||''}/></label><label className="text-sm">종료 시간 (End)<input name="end" type="time" className={field} defaultValue={existing?.end||''}/></label></div><label className="text-sm">장소 / 장비 (Location / Equipment)<input name="location" maxLength={200} className={field} defaultValue={existing?.location||''}/></label><label className="text-sm">공유할 내용 (Shared Notes)<textarea name="notes" maxLength={1000} className={field} defaultValue={existing?.notes||''} placeholder="민감한 연구자료, 개인정보는 입력하지 마세요. (Do not enter sensitive research or personal information.)"/></label><label className="text-sm">진행 상태 (Status)<select name="status" className={field} defaultValue={existing?.status||'planned'}>{Object.entries(statusLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><div className="flex gap-2"><button className={btn} disabled={busy}>저장 (Save)</button><button type="button" className={outline} onClick={onCancel}>닫기 (Close)</button></div></form>
 }
+function DailyAttendance({attendance,day}){
+ const groups=new Map(attendance.types.map(([status])=>[status,[]]))
+ for(const {id,profile} of attendance.members){
+  const name=profile?.name?.trim()||profile?.englishName?.trim()||'이름 미등록 (Unnamed)'
+  const statuses=new Set(attendance.memberTags(id,day).map(tag=>tag.text.split(' (')[0]))
+  for(const status of statuses){
+   if(!groups.has(status))groups.set(status,[])
+   groups.get(status).push({id,name})
+  }
+ }
+ const active=[...groups].filter(([,people])=>people.length)
+ const empty=[...groups].filter(([,people])=>!people.length)
+ return <div className="mt-3 space-y-3">
+  <p className="text-xs text-slate-600">승인 연구실원 (Active members) <b>{attendance.members.length}명</b></p>
+  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+   {active.map(([status,people])=>{
+    const tone=['근무','재택 연구','외부 실험·분석'].includes(status)?'border-emerald-200 bg-emerald-50 text-emerald-900':
+     /미등록|결근|검토|지각|조퇴/.test(status)?'border-amber-200 bg-amber-50 text-amber-900':'border-slate-200 bg-slate-50 text-slate-800'
+    return <section key={status} className={'min-w-0 rounded-xl border p-4 '+tone}>
+     <h4 className="flex items-start justify-between gap-2 text-sm font-semibold">
+      <span>{displayTerm(status)}</span><span className="whitespace-nowrap text-lg leading-5 tabular-nums">{people.length}명</span>
+     </h4>
+     <ul className="mt-3 flex flex-wrap gap-2">
+      {people.map(({id,name})=><li key={id} className="max-w-full break-words rounded-lg bg-white px-2.5 py-1 text-sm text-slate-800 shadow-sm">{name}</li>)}
+     </ul>
+    </section>
+   })}
+  </div>
+  {!active.length&&<p className="text-sm">근무 내역 없음 (No attendance records)</p>}
+  {empty.length>0&&<details className="text-xs text-slate-600">
+   <summary className="cursor-pointer">0명인 항목 (Empty categories) · {empty.length}</summary>
+   <div className="mt-2 flex flex-wrap gap-2">{empty.map(([status])=><span key={status} className="rounded bg-slate-50 px-2 py-1">{displayTerm(status)} 0명</span>)}</div>
+  </details>}
+ </div>
+}
+
 function AttendanceCount({label,names,children,className}){
  return <HoverInfo className={className} detail={<>
   <strong className="block mb-1">{label} · {names.length}명</strong>
@@ -118,7 +154,7 @@ export default function LabCalendar({userUid,isAdmin,enabled,memberName,onOpenAt
  <div className="flex flex-wrap items-center gap-2"><label className="text-sm">조회 날짜 (Date)<input type="date" className={field} value={day} min="2000-01-01" max="2099-12-31" onChange={e=>{if(e.target.value){setMonth(e.target.value.slice(0,7));select(e.target.value)}}}/></label><button type="button" className={outline} onClick={()=>{setMonth(today().slice(0,7));select(today())}}>오늘 (Today)</button></div>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
  {adding&&<EventForm key={day+'new'} day={day} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setAdding(false)}/>}
  {['lab','experiment'].map(group=><div key={group} className="space-y-2"><h3 className="font-semibold text-sm">{group==='lab'?'연구실 주요 일정 (Lab Events)':'연구원 실험 일정 (Experiments)'}</h3>{visible.filter(x=>(x.category==='experiment')===(group==='experiment')).map(x=><article key={x.id} className="rounded-lg border border-[#E4E7EC] p-3 space-y-1 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><b className="break-words">{x.title}</b><span className="text-xs text-slate-600">{statusLabels[x.status]}</span></div><p className="text-xs text-slate-600">{x.start||'시간 미정 (TBD)'}{x.end?' – '+x.end:''} · {x.ownerName} · {labels[x.category]}</p>{x.location&&<p className="break-words">장소·장비 (Location and equipment): {x.location}</p>}{x.notes&&<p className="whitespace-pre-wrap break-words">{x.notes}</p>}{canEdit(x)&&<button type="button" className={outline} onClick={()=>{setEditing(x.id);setAdding(false);setError('')}}>수정 (Edit)</button>}{editing===x.id&&<EventForm key={x.id} day={day} existing={x} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setEditing(null)}/>}</article>)}{data.ready&&!visible.some(x=>(x.category==='experiment')===(group==='experiment'))&&<p className="text-xs text-slate-500">등록 일정 없음 (No events)</p>}</div>)}
- {isAdmin&&<div className="border-t border-[#E4E7EC] pt-3"><h3 className="text-sm font-semibold">근무 현황 (Attendance Counts)</h3>{attendance.error?<p className="text-xs text-red-700">근무 조회 실패 (Could not load attendance): {attendance.error}</p>:!attendance.ready?<p className="text-xs">근무 조회 중 (Loading)</p>:day>today()?<p className="text-xs text-slate-600">미래 일자는 집계하지 않습니다. (Future dates are excluded.)</p>:<div className="mt-2 flex flex-wrap gap-2">{attendance.types.map(([k,en])=><span key={k} className="rounded bg-[#F6F7F9] border border-[#E4E7EC] px-2 py-1 text-xs">{displayTerm(k)} <b>{attendance.counts(day)?.[k]||0}명</b></span>)}</div>}<p className="mt-2 text-xs text-slate-600">지각·조퇴 등 중복 집계 가능 · 현재 승인 연구실원 기준 (Status counts can overlap. Based on active members.)</p></div>}{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<p className="text-xs text-slate-600">공유 일정은 승인 연구실원에게 공개됩니다. 근무 상세정보는 PI 및 본인만 확인할 수 있습니다. (Shared events are visible to approved members. Only you and the PI can view your attendance details.)</p></section>}
+ {isAdmin&&<div className="border-t border-[#E4E7EC] pt-3"><h3 className="text-sm font-semibold">근무 현황 (Attendance)</h3>{attendance.error?<p className="text-xs text-red-700">근무 조회 실패 (Could not load attendance): {attendance.error}</p>:!attendance.ready?<p className="text-xs">근무 조회 중 (Loading)</p>:day>today()?<p className="text-xs text-slate-600">미래 일자는 집계하지 않습니다. (Future dates are excluded.)</p>:<DailyAttendance key={day} attendance={attendance} day={day}/>}<p className="mt-2 text-xs text-slate-600">지각·조퇴 등 중복 집계 가능 · 현재 승인 연구실원 기준 (Status counts can overlap. Based on active members.)</p></div>}{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<p className="text-xs text-slate-600">공유 일정은 승인 연구실원에게 공개됩니다. 근무 상세정보는 PI 및 본인만 확인할 수 있습니다. (Shared events are visible to approved members. Only you and the PI can view your attendance details.)</p></section>}
 
  </section>
 }
