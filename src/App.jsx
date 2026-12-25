@@ -16,7 +16,7 @@ import ResearchProjects from './components/ResearchProjects'
 
 import { auth, db } from './firebase'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
-import { UserManagement, ApprovedMembers, FEATURES } from './components/UserAccess'
+import { UserCard, UserManagement, ApprovedMembers, FEATURES } from './components/UserAccess'
 import { isAdminEmail } from './config/admin'
 
 import {
@@ -362,6 +362,7 @@ function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
   }))
   return ()=>{live=false;stops.forEach(stop=>stop())}
  },[ids,month,period])
+ const [notice,notify]=useState('')
  const people=members||[],list=Object.values(queues).flatMap(a=>a||[])
  const groups=[['signup','가입 (Membership)',people.filter(m=>m.status==='pending').map(m=>({uid:m.id,key:m.id,type:'signup'}))],
   ['leave','휴가·외출·출장 (Leave, outings and trips)',list.filter(x=>x.kind==='leave')],['correction','근무 정정 (Attendance corrections)',list.filter(x=>x.kind==='correction')],
@@ -377,18 +378,21 @@ function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
   }catch(e){fail('삭제 중단 · 남은 목록을 확인하세요. (Deletion stopped. Check the remaining projects.) '+e.message)}finally{prepare(null);working(false)}
  }
  if(opened)return <section className="space-y-3"><button className={button} onClick={()=>open(null)}>← 통합 승인관리 (Back to approvals)</button>
-  {opened.type==='signup'?<UserManagement enabled={enabled} pendingOnly/>:opened.type==='work'?<Attendance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialDate={opened.date}/>:<IndividualPerformance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialMonth={month} projects={projects}/>}
+  {opened.type==='work'?<Attendance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialDate={opened.date}/>:<IndividualPerformance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialMonth={month} projects={projects}/>}
  </section>
  const loading=!members||Object.keys(queues).length<JSON.parse(ids).length*2
  return <section className="space-y-4">
   <h1 className="text-2xl font-bold">통합 승인관리 (Approval center)</h1>
-  <nav className="flex flex-wrap gap-2">{[[false,'승인 대기 (Pending approvals)'],[true,'연구실원 승인관리 (Membership Approval)']].map(([v,label])=><button key={label} type="button" aria-pressed={memberPanel===v} className={button+(memberPanel===v?' bg-[#72582D] text-white':' bg-white')} onClick={()=>showMembers(v)}>{label}</button>)}</nav>
+  <nav className="flex flex-wrap gap-2">{[[false,'승인 대기 (Pending approvals)'],[true,'처리 내역 · 연구실원 관리 (Members)']].map(([v,label])=><button key={label} type="button" aria-pressed={memberPanel===v} className={button+(memberPanel===v?' bg-[#72582D] text-white':' bg-white')} onClick={()=>showMembers(v)}>{label}</button>)}</nav>
   {memberPanel?<UserManagement enabled={enabled}/>:<>
   <label>근무 기준 월 (Attendance month) <input className={button} type="month" value={month} onChange={e=>{if(/^20\d\d-\d\d$/.test(e.target.value))select(e.target.value)}}/> · 성과 (Performance) {period} · 가입 전체 (All applications)</label>
   {error&&<p role="alert">{error}</p>}
   {Object.values(queues).includes(null)?<p role="alert">일부 신청 조회 실패 · 목록이 불완전합니다. (Some requests could not be loaded. List incomplete.)</p>:loading?<p>신청 조회 중… (Loading requests…)</p>:null}
+  <p role="status">{notice}</p>
   <div className="grid gap-3 md:grid-cols-2">{groups.map(([key,title,rows])=><section key={key} className="workspace-card rounded-xl border bg-white p-4"><h2 className="font-semibold">{title} · {loading?'…':rows.length+'건'}</h2>
-   {rows.map(x=>{const m=people.find(m=>m.id===x.uid);return <button key={x.uid+x.key} onClick={()=>open(x)} className="mt-2 block w-full break-words rounded-lg border p-3 text-left text-sm hover:bg-slate-50">{m?.profile?.name||m?.email} · {x.date||x.title?.split('\n')[0]||'가입 신청 (Membership application)'} · 검토 (Review) ›</button>})}
+   {!loading&&!error&&!rows.length&&<p className="text-sm text-slate-500">대기 중인 신청이 없습니다.</p>}
+   {key==='signup'?rows.map(x=><UserCard key={x.uid} record={people.find(m=>m.id===x.uid)} enabled={enabled}
+    onReviewed={(name,status)=>notify(name+' 님 · '+(status==='active'?'승인 완료':'거절 완료'))}/>):rows.map(x=>{const m=people.find(m=>m.id===x.uid);return <button key={x.uid+x.key} onClick={()=>open(x)} className="mt-2 block w-full break-words rounded-lg border p-3 text-left text-sm hover:bg-slate-50">{m?.profile?.name||m?.email} · {x.date||x.title?.split('\n')[0]||'가입 신청 (Membership application)'} · 검토 (Review) ›</button>})}
   </section>)}</div>
   {legacy.length>0&&<details className="rounded-xl border bg-white p-4"><summary>PI 전용 · 기존 프로젝트 정리 (PI only · Clean up old projects)</summary>
   <p className="my-3">업데이트 전 등록된 과제와 연구계획서 첨부파일, 세부 과제, 연결된 회의·실험 기록 및 해당 공개 실험 일정을 영구 삭제합니다. 외부 Drive 원본과 독립된 개인 성과는 유지합니다. (Permanently delete listed pre-update projects, attached plans, subprojects, meetings, experiment records and their shared events. External Drive files and individual performance records are kept.)</p>
