@@ -2,6 +2,10 @@ import {GuideButton} from './Guide'
 import { stageOf } from './ResearchWorkflow'
 import {useState,useRef,useEffect} from 'react'
 import { CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
+function MenuLabel({label}){
+ const [ko,en]=label.split(' (')
+ return <span className="menu-label">{ko}{en&&<small lang="en">({en}</small>}</span>
+}
 const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['schedule','일일 상황판 (Daily Board)',CalendarDays],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','내 근무 (Attendance)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','연구실 근무 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn],['groupNotice','공지 및 알림 (Group Notice)',Megaphone]]
 
 const staffKeys=['attendance','individual']
@@ -64,7 +68,7 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
  const onOpenProject=(...args)=>{show('');openProject(...args)}
  const group=keys=>keys.map(k=>menus.find(m=>m[0]===k)).filter(m=>m&&allowed.includes(m[0]))
  const menu=([key,label,Icon])=><button type="button" key={key} title={label} aria-current={activeTab===key||(key==='projects'&&['planning','outputs'].includes(activeTab))?'page':undefined} onClick={()=>onTabChange(key)}>
-  <Icon size={17}/>{label.split(' (')[0]}
+  <Icon size={17}/><MenuLabel label={label}/>
  </button>
  const management=<>
   {group(staffKeys).map(menu)}
@@ -88,16 +92,16 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
      </g>
     </svg><span lang="en">Meat Science &amp; Processing Technology Lab.{' '}<i>Management System</i></span>
    </button>
-   <nav aria-label="주요 메뉴" data-open={panel==='mobile'}>
+   <nav aria-label="주요 메뉴 (Main menu)" data-open={panel==='mobile'}>
     {group(['dashboard','schedule','projects','members','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
-    <button className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}>관리 <ChevronDown size={15}/></button>
+    <button className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}><MenuLabel label="관리 (Manage)"/><ChevronDown size={15}/></button>
     <div className="gold-management" data-open={panel==='manage'}>{management}</div>
    </nav>
-   <button className="gold-profile" data-panel="profile" aria-label="내 계정" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
+   <button className="gold-profile" data-panel="profile" aria-label="내 계정 (Account)" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
     <b>{name.slice(0,1)}</b><span>{name}</span><small>{researchRole}</small><ChevronDown size={15}/>
    </button>
    {panel==='profile'&&<div className="gold-account"><b>{name}</b><p>{user?.email}</p><button onClick={onLogout}><LogOut size={16}/>로그아웃 (Sign out)</button></div>}
-   <button className="gold-mobile" data-panel="mobile" aria-expanded={panel==='mobile'} aria-label="메뉴" onClick={()=>toggle('mobile')}>{panel==='mobile'?<X/>:<Menu/>}</button>
+   <button className="gold-mobile" data-panel="mobile" aria-expanded={panel==='mobile'} aria-label="메뉴 (Menu)" onClick={()=>toggle('mobile')}>{panel==='mobile'?<X/>:<Menu/>}</button>
   </div>
  </header>
 }
