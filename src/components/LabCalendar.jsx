@@ -6,7 +6,7 @@ import {collection,query,where,doc,getDocFromServer,onSnapshot,addDoc,runTransac
 import {db,auth} from '../firebase'
 import {projectMetrics} from './WorkspaceVisuals'
 import {stageOf} from './ResearchWorkflow'
-import {Clock,MapPin,ArrowUpRight,SquarePen,FlaskConical,Users,Layers,ClipboardCheck,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
+import {Clock,MapPin,ArrowUpRight,SquarePen,FlaskConical,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
 import {useCalendarAttendance} from './Attendance'
 function showAttendanceOn(date) {
  const weekday=new Date(date+'T00:00:00Z').getUTCDay()
@@ -204,7 +204,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
   }catch(e){setError('저장 실패 (Save failed): '+(e.code||e.message))}finally{setBusy(false)}
  }
  return <section className="space-y-4">{attendance.loaders}
- {dashboard&&<TodaySchedule {...dashboard} {...{projects,userUid,isAdmin,enabled,attendance,month,move,openDate}} onAdd={()=>onSelectDate(today(),true)} monthData={data}/>}
+ {dashboard&&<TodaySchedule {...dashboard} {...{projects,userUid,isAdmin,enabled,openDate}} onAdd={()=>onSelectDate(today(),true)}/>}
  {!boardOnly&&<section id="lab-month-detail" className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-6 w-6 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">연구실 캘린더</h2><p className="text-xs text-slate-600">(Laboratory Calendar · KST)</p></div></div><button type="button" className={outline} onClick={()=>move(today().slice(0,7))}>오늘 (Today)</button></div>
  <div className="lab-month"><button type="button" className={outline} onClick={()=>move(shift(month,-1))} aria-label="이전 달 (Previous Month)"><ChevronLeft className="h-4 w-4"/></button><h3 className="text-lg font-semibold">{y}년 {m}월</h3><button type="button" className={outline} onClick={()=>move(shift(month,1))} aria-label="다음 달 (Next Month)"><ChevronRight className="h-4 w-4"/></button></div>
  <div className="flex flex-wrap gap-3 text-xs"><span className="text-[#72582D]">● 연구실 일정 (Lab)</span><span className="text-emerald-800">● 실험 일정 (Experiment)</span><span className="text-slate-500">대한민국 공휴일 (KR) · 2018–2027</span></div>
@@ -249,44 +249,7 @@ const ribbon=<svg aria-hidden="true" viewBox="0 0 810 260" preserveAspectRatio="
  <use href="#gold-thread"/><use href="#gold-thread" y="35" opacity=".65"/><use href="#gold-thread" y="-36" opacity=".28"/>
 </svg>
 
-function MiniMonth({month,day,move,openDate,monthData}){
- const [y,m]=month.split('-').map(Number)
- const offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
- const dates=new Set(monthData.rows.filter(x=>x.status!=='cancelled').map(x=>x.date))
- return <article>
-  <h3><button title="월간 상세 보기" onClick={()=>document.getElementById('lab-month-detail')?.scrollIntoView()}>{y}년 {m}월</button>
-   <span><button aria-label="이전 달" onClick={()=>move(shift(month,-1))}><ChevronLeft size={18}/></button>
-   <button aria-label="다음 달" onClick={()=>move(shift(month,1))}><ChevronRight size={18}/></button></span>
-  </h3>
-  <div className="mini-month">
-   {[...'일월화수목금토'].map(w=><small key={w}>{w}</small>)}
-   {Array.from({length:offset},(_,i)=><span key={i}/>)}
-   {Array.from({length:new Date(Date.UTC(y,m,0)).getUTCDate()},(_,i)=>{
-    const date=month+'-'+String(i+1).padStart(2,'0')
-    const label=[date,holidays[date],dates.has(date)&&'일정 있음'].filter(Boolean).join(' ')
-    return <button key={date} title={label} aria-label={label} data-holiday={!!holidays[date]} data-event={dates.has(date)} aria-current={date===day?'date':undefined} onClick={()=>openDate(date)}>{i+1}</button>
-   })}
-  </div>
- </article>
-}
-
-function SummaryStrip({attendance,day,month,isAdmin,enabled,active,onNavigate,events}){
- const [pending,setPending]=useState(null)
- useEffect(()=>{
-  if(!isAdmin||!enabled)return
-  return onSnapshot(query(collection(db,'lab_users'),where('status','==','pending')),{includeMetadataChanges:true},
-   s=>setPending(s.metadata.fromCache?null:s.size),()=>setPending(null))
- },[isAdmin,enabled])
- const work=isAdmin&&showAttendanceOn(day)&&day.startsWith(month)&&attendance.ready&&!attendance.error
- const count=work&&attendance.members.filter(({id})=>['근무','외부 실험·분석','재택 연구'].includes(attendance.memberTags(id,day)[0]?.text.split(' (')[0])).length
- return <div className="gold-stats">
-  {work?<button onClick={()=>onNavigate('teamAttendance')}><Users/>근무 중 <b>{count}</b> / {attendance.memberCount}명</button>:<button onClick={()=>onNavigate('schedule')}><CalendarDays/>오늘 일정 <b>{events}</b></button>}
-  {active!==null&&<button onClick={()=>onNavigate('projects')}><Layers/>진행 프로젝트 <b>{active}</b></button>}
-  {isAdmin?<button onClick={()=>onNavigate('approvals')}><ClipboardCheck/>가입 대기 <b>{pending??'–'}</b></button>:<button onClick={()=>onNavigate('groupNotice')}><SquarePen/>공지 작성</button>}
- </div>
-}
-
-function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,openDate,onAdd,monthData,canProjects,projectsLoaded,projectsFailed,onNavigate}){
+function TodaySchedule({projects,userUid,isAdmin,enabled,openDate,onAdd,canProjects,projectsLoaded,projectsFailed,onNavigate}){
  const [day,setDay]=useState(today)
  const [now,tick]=useState(()=>new Date())
  useEffect(()=>{const id=setInterval(()=>tick(new Date()),30000);return()=>clearInterval(id)},[])
@@ -305,7 +268,7 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,o
   <div className="gold-intro"><div><h1>연구실 대시보드</h1></div>
    <div><button onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/>공지 작성</button><button disabled={!enabled} onClick={onAdd}><Plus size={17}/>일정 등록</button></div>
   </div>
-  <div className="gold-grid">
+  <div className={canProjects?"gold-grid":undefined}>
    <div className="gold-left">
     <section className="gold-hero">{ribbon}
      <div className="today-heading">●　오늘의 연구실 {data.ready&&<em>일정 {events.length}건</em>}</div>
@@ -329,11 +292,9 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,o
      )}
      <button className="board-link" onClick={board}>일일 상황판 보기 <ArrowUpRight size={16}/></button>
     </section>
-    <SummaryStrip {...{attendance,day,month,isAdmin,enabled,onNavigate}} active={active?.length??null} events={data.ready?events.length:'–'}/>
    </div>
-   <div className="gold-right">
-    <MiniMonth {...{month,day,move,openDate,monthData}}/>
-    {canProjects&&<article><h3><b>주요 프로젝트</b><button onClick={()=>onNavigate('projects')}>전체 보기 <ArrowUpRight size={15}/></button></h3>
+   {canProjects&&<div className="gold-right">
+    <article><h3><b>주요 프로젝트</b><button onClick={()=>onNavigate('projects')}>전체 보기 <ArrowUpRight size={15}/></button></h3>
      {!active?.length&&<p>{projectsFailed?'프로젝트 조회 실패':!projectsLoaded?'조회 중…':'진행 중인 프로젝트가 없습니다.'}</p>}
      {active?.slice(0,3).map(p=>{
       const {rate,year}=projectMetrics(p)
@@ -342,8 +303,8 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,o
        <span><b>{p.title}</b><small>{year}년 목표 달성률</small></span><strong>{rate===null?'목표 미설정':rate+'%'}</strong>
       </button>
      })}
-    </article>}
-   </div>
+    </article>
+   </div>}
   </div>
  </div>
 }
