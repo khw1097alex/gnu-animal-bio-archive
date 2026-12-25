@@ -183,3 +183,27 @@
  .gold-bar .gold-profile{right:50px}
  .gold-mobile{min-height:36px}
 }
+
+html, body, button, input, select, textarea, .break-all {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.lab-calendar-head {
+  display:grid;
+  grid-template-columns:1fr auto 1fr;
+  align-items:center;
+  gap:12px;
+  padding-bottom:14px;
+  border-bottom:1px solid var(--line);
+}
+.lab-calendar-head>button{justify-self:end}
+.lab-month{display:flex;align-items:center;justify-content:center;gap:12px}
+.lab-month h3{min-width:6em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lab-calendar-head button{display:grid;place-items:center;min-height:38px;border:1px solid #e6d6b8;border-radius:10px;color:#80571a;background:white}
+.lab-month button{width:38px;padding:0}
+.lab-calendar-head button:hover{background:#fff8e9;border-color:#d4ac64}
+@media(max-width:700px){
+ .lab-calendar-head{grid-template-columns:1fr auto;gap:12px 4px}
+ .lab-month{grid-row:2;grid-column:1/-1}
+ .lab-calendar-head>button{grid-row:1;grid-column:2;padding:6px 8px}
+}
