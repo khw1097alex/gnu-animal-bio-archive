@@ -5,7 +5,7 @@ import { CalendarDays, Menu, X, Microscope, LayoutDashboard, Users, FolderTree, 
 const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['schedule','일일 상황판 (Daily Board)',CalendarDays],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','내 근무 (Attendance)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','연구실 근무 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn],['groupNotice','공지 및 알림 (Group Notice)',Megaphone]]
 
 const staffKeys=['attendance','individual']
-const teamKeys=['teamAttendance','performance','groupNotice']
+const teamKeys=['teamAttendance','performance']
 function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,allowed}){
  const [open,setOpen]=useState(false)
  const [expanded,expand]=useState({})
@@ -75,7 +75,7 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
   </div>
   <nav id="lab-nav" aria-label="주요 메뉴 (Main Menu)" className={expanded?'block':'hidden lg:block'}>
    <p>작업 공간 · Workspace</p>
-   {group(['dashboard','schedule','members','projects']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
+   {group(['dashboard','schedule','members','projects','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
    {group(staffKeys).length>0&&<><p>내 업무 · Personal</p>{group(staffKeys).map(menu)}</>}
    {isAdmin&&<><p>연구실 관리 · PI</p>
     {allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
