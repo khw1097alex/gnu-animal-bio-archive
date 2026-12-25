@@ -42,54 +42,109 @@
  .workspace-kpi-icon { display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; border-radius:10px; background:#f3ebdd; color:#8b6f3d; }
 }
 
-/* Laboratory navigation and calendar */
-.lab-rail {background:linear-gradient(165deg,#162e3e,#10202e 75%);color:#f4f8fb;scrollbar-color:#496171 transparent}
-.lab-brand,.lab-brand button:first-child {display:flex;align-items:center;gap:10px}
-.lab-brand {justify-content:space-between;padding:20px 16px;border-bottom:1px solid #ffffff1f}
-.lab-brand button:first-child {text-align:left;font-weight:700;letter-spacing:-.035em}
-.lab-brand svg:first-child {flex-shrink:0}
-.lab-brand button:first-child svg {color:#f2d69e;background:#ffffff10;padding:7px;border-radius:12px;width:38px;height:38px}
-.lab-brand small {display:block;font-size:10px;line-height:1.35;color:#b9c9d6;font-weight:400;letter-spacing:0}
-#lab-nav {padding:0 12px 24px}
-#lab-nav>p {margin:19px 12px 6px;color:#9db5c6;font-size:11px;font-weight:600;letter-spacing:.045em}
-.lab-rail .workspace-nav-item {padding:8px 12px;align-items:center;margin-block:2px;border-radius:10px}
-.lab-rail .workspace-nav-item svg {width:18px;height:18px;margin:0;color:#a8c1d0}
-.lab-rail .workspace-nav-item [lang=ko] {font-weight:600;color:#eef4f8}
-.lab-rail .workspace-nav-item [lang=en] {margin:0;color:#a9bfce}
-.lab-rail .workspace-nav-item:hover {background:#ffffff10}
-.lab-rail .workspace-nav-item[aria-current] {background:#324958}
-.lab-rail .workspace-nav-item[aria-current] :is(svg,[lang=ko]) {color:#ffe0a3}
-.lab-rail :focus-visible {outline-color:#f6d697}
-.lab-topbar {min-height:68px}
-.lab-user>div {min-width:0;max-width:100%}
-.lab-user>div>div:first-child {flex-shrink:0;color:#28556a;background:#e6f1f5}
-.lab-topbar~main {font-variant-numeric:tabular-nums}
-.workspace-card,.workspace-kpi {border-color:#dee5eb;border-radius:16px;box-shadow:0 2px 4px #162e3e05,0 6px 18px #162e3e05}
-.workspace-card .workspace-card {box-shadow:none;border-radius:12px}
-.workspace-field,.workspace-button {min-height:42px;border-radius:10px}
-.workspace-button:not(:disabled):hover {filter:brightness(.91)}
-.workspace-card summary {padding-block:5px;font-weight:600}
-.lab-month {display:flex;justify-content:center;align-items:center;gap:18px}
-.lab-month button {background:white;min-height:40px;border-radius:12px}
-.lab-month button:hover {background:#f8f4ec}
-.workspace-calendar-grid>p {padding:8px 0;background:#f5f7fa;border-radius:6px;font-weight:600}
-.workspace-calendar-day {border-radius:10px}
-.workspace-calendar-day>span:first-child {font-size:14px;line-height:24px}
-.workspace-calendar-day[aria-current=date]>span:first-child {align-self:flex-start;background:#193e51;color:white;text-decoration:none;min-width:24px;border-radius:50%;text-align:center}
-.workspace-calendar-day[aria-pressed=true] {background:#fdf9f0;border-color:#977339}
-@media(max-width:1023px){
- .lab-brand {padding:12px 16px}
- #lab-nav {max-height:68dvh;overflow:auto}
- .lab-rail .workspace-nav-item {min-height:44px}
- .lab-rail .workspace-nav-item>span {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+/* White and champagne gold */
+:root{--gold:#815c18;--line:#eae2d2;--foil:linear-gradient(115deg,#e3be72,#f6dda5 48%,#d9ac54);--paper:#fcfbf8}
+.gold-app,.gold-login{background:var(--paper);color:#2f281f;letter-spacing:-.02em}
+.gold-login{background:radial-gradient(ellipse at top right,#f8e8c7,transparent 55%),var(--paper)}
+.gold-primary,.gold-intro button+button,.workspace-button.bg-\[\#8B6F3D\],.workspace-hero-action{background:var(--foil);color:#392608;border:1px solid #d5a852;box-shadow:0 3px 9px #a97d2317}
+.workspace-card,.workspace-kpi,.gold-home article,.gold-hero{border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 19px #80632f08}
+.workspace-card .workspace-card{box-shadow:none;border-radius:12px}
+.workspace-field{border-color:#ded6c6;max-width:100%}
+.workspace-field,.workspace-button{min-height:42px;border-radius:10px}
+.workspace-calendar-day[aria-current=date]>span:first-child,.mini-month [aria-current=date]{background:var(--foil);color:#39290e;font-weight:700;text-decoration:none;border-radius:50%;align-self:start;min-width:26px;line-height:26px;text-align:center}
+.workspace-calendar-day[aria-pressed=true]{background:#fffaed;border-color:#b3893e}
+#lab-month-detail{scroll-margin-top:95px}
+.gold-header{position:sticky;top:0;z-index:30;background:white;border-bottom:1px solid var(--line)}
+.gold-bar{max-width:1278px;width:94%;margin:auto;min-height:76px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gold-bar button,.gold-bar nav,.gold-project>div:first-child,.gold-intro,.gold-intro div+div,.gold-home button,.gold-home h3,.gold-hero p,.gold-stats,.gold-home h3 span{display:flex;align-items:center;gap:8px}
+.gold-brand{font:700 23px Georgia,serif;letter-spacing:-1px;white-space:nowrap}
+.gold-brand i{color:#966711;font-weight:400}
+.gold-bar nav{gap:21px;color:#544a3b;font-size:14px;font-weight:500}
+.gold-bar nav>button,.gold-project>div:first-child button{height:76px;border-bottom:3px solid transparent}
+.gold-bar nav>button:not(.manage) svg,.gold-project>div:first-child svg,.gold-bar .gold-mobile,.gold-management{display:none}
+.gold-bar .gold-project>div:first-child{gap:0}
+.gold-bar nav button[aria-current],.gold-bar nav button:hover,.gold-bar nav button[aria-expanded=true]{color:var(--gold);border-color:#bb8727;font-weight:700}
+.gold-profile b{background:#faedd1;border-radius:50%;width:36px;line-height:36px;color:var(--gold)}
+.gold-profile span{max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gold-bar nav,.gold-project{position:relative}
+.gold-management,.gold-account,.gold-project>div:nth-child(2){position:absolute;top:100%;right:0;background:white;color:#49391c;min-width:224px;padding:12px;margin:0;border:1px solid var(--line);box-shadow:0 12px 32px #50381419;border-radius:14px;z-index:2;max-height:70dvh;overflow:auto;overflow-wrap:anywhere}
+.gold-account{min-width:260px;max-width:90vw}
+.gold-project>div:nth-child(2){left:0;right:auto;width:310px}
+.gold-management[data-open=true]{display:block}
+.gold-management button,.gold-account button{width:100%;padding:10px;border-radius:8px}
+.gold-management button:hover,.gold-account button:hover{background:#faf3e5}
+.gold-home{font-size:15px;--gap:20px;overflow-wrap:anywhere}
+.gold-intro{justify-content:space-between;margin-bottom:26px;flex-wrap:wrap}
+.gold-intro h1,.gold-hero h2{font-size:clamp(23px,2.35vw,32px);font-weight:bold;line-height:1.35;letter-spacing:-.05em}
+.gold-intro small{color:var(--gold);font-weight:600;font-size:14px}
+.gold-intro button{border:1px solid #ddcca9;border-radius:12px;padding:11px 17px;font-weight:600;font-size:14px}
+.gold-intro button:first-child{background:white;color:var(--gold)}
+.gold-grid{display:grid;grid-template-columns:minmax(0,1.64fr) minmax(365px,1fr);gap:var(--gap)}
+.gold-left,.gold-right{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+.gold-home article{padding:24px 30px;background:white}
+.gold-home h3{margin-bottom:14px;font-size:20px;font-weight:700;letter-spacing:-.04em}
+.gold-home h3>button:last-child:not(:first-child),.gold-home h3 span{margin-left:auto;font-size:13px;font-weight:500;color:var(--gold)}
+.gold-home h3 span button{padding:6px}
+.gold-hero{position:relative;isolation:isolate;overflow:hidden;padding:32px 36px;color:#38290f;background:radial-gradient(ellipse at 80% 16%,#f9e7bd,transparent 53%),linear-gradient(110deg,#fff 18%,#fffbef 54%,#f6dea6);border-color:#e6cd97;min-height:240px}
+.gold-hero>svg{width:100%;height:100%;position:absolute;top:0;right:-3%;z-index:-1;mask-image:linear-gradient(to right,transparent 27%,black 62%)}
+.gold-hero h2{margin:22px 0 12px;max-width:68%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gold-hero p{font-size:14px;max-width:66%;flex-wrap:wrap}
+.gold-hero button,.gold-hero>div{color:var(--gold);font-weight:600;font-size:14px}
+.gold-hero button{margin-top:32px}
+.gold-home em{padding:4px 10px;font:500 12px Arial,sans-serif;background:#f9eaca;color:#795014;border-radius:9px;white-space:nowrap}
+.agenda-list{max-height:249px;overflow:auto}
+.gold-event,.gold-rate{width:100%;min-height:79px;text-align:left;padding:10px 2px}
+.gold-home .gold-event,.gold-home .gold-rate{gap:16px}
+.gold-event span,.gold-rate span{flex:1;min-width:0}
+.gold-event small,.gold-rate small{display:block;color:#73695b;font-size:13px;margin-top:3px}
+.gold-event time{font:bold 16px Arial;width:48px}
+.gold-event i{width:10px;height:10px;background:#d7cbb7;border-radius:50%}
+.gold-event[data-next=true] i{background:#be8422;box-shadow:0 0 0 5px #f9efd9}
+.gold-rate strong,.gold-event[data-next=true] b{color:var(--gold)}
+.gold-time{font-size:12px;color:#72624e;text-align:right;margin-top:8px}
+.gold-stats{background:linear-gradient(105deg,#fffaf0,#f8ebce 55%,#fffaf1);border:1px solid #e9d7af;border-radius:18px;min-height:84px}
+.gold-stats button{flex:1;justify-content:center;font-size:14px;padding:8px 2px;flex-wrap:wrap}
+.gold-stats button+button{border-left:1px solid #e5cfa4}
+.gold-stats b,.gold-rate strong{font-size:21px}
+.gold-stats svg{color:var(--gold);width:20px}
+.mini-month{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;row-gap:5px}
+.mini-month>*{width:34px;height:34px;line-height:34px;justify-self:center;justify-content:center;position:relative;border-radius:50%}
+.mini-month>:nth-child(7n){color:#4064a0}
+.mini-month>:nth-child(7n+1),.mini-month [data-holiday=true]{color:#b73c39}
+.mini-month [data-event=true]:after{content:'';position:absolute;bottom:1px;left:15px;background:#996815;width:4px;height:4px;border-radius:50%}
+.gold-rate+.gold-rate{border-top:1px solid var(--line)}
+.gold-rate i{background:conic-gradient(#9b6815,#e5bd6b calc(var(--rate)*.62),#b48123 var(--rate),#f4efe4 0);border-radius:50%;padding:4px;color:var(--gold)}
+.gold-rate svg{background:white;border-radius:50%;padding:10px;box-sizing:content-box}
+.gold-home button:hover{filter:brightness(.92);color:#774e08}
+.gold-event:hover,.gold-rate:hover,.mini-month button:hover{background:#fff9ec}
+@media(max-width:1120px){
+ .gold-bar{min-height:64px}
+ .gold-profile{margin-left:auto}
+ .gold-bar .gold-mobile{display:flex;padding:8px}
+ .gold-bar nav{display:none;position:absolute;inset:100% 0 auto;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 30px #50381419;max-height:76dvh;overflow:auto;padding:12px}
+ .gold-bar nav[data-open=true],.gold-bar .gold-management{display:block}
+ .gold-bar nav .manage{display:none}
+ .gold-bar nav>button,.gold-project>div:first-child button{height:44px;padding:10px;width:100%}
+ .gold-bar nav>button:not(.manage) svg,.gold-project>div:first-child svg{display:block}
+ .gold-management,.gold-project>div:nth-child(2){position:static;min-width:0;max-width:100%;box-shadow:none;border:none;padding:0}
+ .gold-project>div:first-child>button{width:46px}
 }
-@media(max-width:639px){
- .lab-topbar {position:static;min-height:0;gap:8px;padding-block:10px}
- .lab-user {gap:8px}
- .lab-user>div {max-width:calc(100vw - 100px)}
- .lab-topbar~main {padding:14px 10px}
- .workspace-card:has(>.workspace-calendar-grid) {padding:12px 7px}
- .workspace-calendar-day {border-radius:6px}
- .workspace-calendar-grid>p {font-size:10px;letter-spacing:-.04em}
- .workspace-field {font-size:16px;max-width:100%}
+@media(max-width:960px){.gold-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){
+ .gold-brand{font-size:18px;gap:4px!important}.gold-brand svg{width:29px}
+ .gold-profile span,.gold-profile small,.gold-profile svg,.gold-event>svg{display:none}
+ .gold-app>main{padding:18px 12px}
+ .gold-home{--gap:14px;font-size:14px}.gold-home article,.gold-hero{padding:18px}
+ .gold-intro{gap:14px;margin-bottom:16px}.gold-intro button{padding:9px 13px}
+ .gold-hero{min-height:195px}.gold-hero>svg{right:-33%;opacity:.65}
+ .gold-hero h2,.gold-hero p{max-width:85%}.gold-hero button{margin-top:18px}
+ .gold-home .gold-event,.gold-home .gold-rate{gap:9px}.gold-rate strong{font-size:16px}
+ .gold-stats{gap:0}.gold-stats svg{display:none}.gold-stats button{gap:3px;font-size:12px}.gold-stats b{font-size:17px}
+ .mini-month>*{width:30px}.workspace-field{font-size:16px}
+ .workspace-card:has(>.workspace-calendar-grid){padding:12px 6px}
 }
+.gold-management button:last-child{color:var(--gold);border-color:var(--line)}
+.gold-home .gold-rate strong{flex-shrink:0}
+.gold-home h3>b{font-weight:700}
+.gold-bar .gold-project>div:first-child>button{justify-content:center}
+@media(max-width:420px){.gold-rate strong{font-size:14px}}
