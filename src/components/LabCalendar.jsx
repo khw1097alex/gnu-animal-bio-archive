@@ -250,6 +250,8 @@ const ribbon=<svg aria-hidden="true" viewBox="0 0 810 260" preserveAspectRatio="
  <use href="#gold-thread"/><use href="#gold-thread" y="35" opacity=".65"/><use href="#gold-thread" y="-36" opacity=".28"/>
 </svg>
 
+const eventBadges={lab:'연구실 (Lab)',experiment:'실험 (Experiment)',meeting:'회의 (Meeting)',training:'교육 (Training)',other:'기타 (Other)'}
+
 function TodaySchedule({projects,userUid,isAdmin,enabled,openDate,onAdd,canProjects,projectsLoaded,projectsFailed,onNavigate}){
  const [day,setDay]=useState(today)
  const [now,tick]=useState(()=>new Date())
@@ -266,19 +268,19 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,openDate,onAdd,canProje
  const remaining=events.filter(x=>x!==next)
  const board=()=>openDate(day)
  return <div className="gold-home">
-  <div className="gold-intro"><div><h1>연구실 대시보드</h1></div>
-   <div><button onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/>공지 작성</button><button disabled={!enabled} onClick={onAdd}><Plus size={17}/>일정 등록</button></div>
+  <div className="gold-intro"><div><h1><span className="lab-label">연구실 대시보드 <small lang="en">(Lab Dashboard)</small></span></h1></div>
+   <div><button onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/><span className="lab-label">공지 작성 <small lang="en">(New Notice)</small></span></button><button disabled={!enabled} onClick={onAdd}><Plus size={17}/><span className="lab-label">일정 등록 <small lang="en">(Add Event)</small></span></button></div>
   </div>
   <div className={canProjects?"gold-grid":undefined}>
    <div className="gold-left">
     <section className="gold-hero">{ribbon}
-     <div className="today-heading">●　오늘의 연구실 {data.ready&&<em>일정 {events.length}건</em>}</div>
+     <div className="today-heading">●　오늘의 연구실 (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) {data.ready&&<em>일정 (Events) {events.length}건</em>}</div>
      <div className="gold-time"><DashboardClock onDateChange={setDay}/></div>
      <HolidayLabel date={day}/>
      {status&&<h2>{status}</h2>}
      {next&&<HoverInfo className="block" detail={<><strong>{next.title}</strong>{next.category==='experiment'&&<ExperimentProject event={next} lookup={lookup}/>}<div>{[next.start,next.ownerName,next.location].filter(Boolean).join(' · ')}</div></>}>
       <button className="featured-event" onClick={board}>
-       <span>다음 일정 · {wait===0?'지금':wait+'분 후'} <em>{next.category==='experiment'?'실험':next.category==='meeting'?'회의':'연구실'}</em></span>
+       <span>다음 일정 (Next) · {wait===0?'지금':wait+'분 후'} <em>{eventBadges[next.category]||eventBadges.other}</em></span>
        <strong>{next.title}</strong>
        <span><Clock size={16}/>{next.start}{next.end&&' – '+next.end}{next.location&&<><MapPin size={16}/>{next.location}</>}</span>
       </button>
@@ -287,21 +289,21 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,openDate,onAdd,canProje
      <div className="agenda-list">{remaining.map(x=><HoverInfo key={x.id} className="block" detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>}>
       <button onClick={board} className="gold-event">
        <time>{x.start||'종일'}</time><i/><span><b>{x.title}</b><small>{x.location||x.ownerName}</small></span>
-       <em>{x.status==='done'?'완료':x.category==='experiment'?'실험':x.category==='meeting'?'회의':'연구실'}</em><ChevronRight size={16}/>
+       <em>{x.status==='done'?'완료 (Done)':eventBadges[x.category]||eventBadges.other}</em><ChevronRight size={16}/>
       </button>
      </HoverInfo>)}</div>
      )}
-     <button className="board-link" onClick={board}>일일 상황판 보기 <ArrowUpRight size={16}/></button>
+     <button className="board-link" onClick={board}><span className="lab-label">일일 상황판 보기 <small lang="en">(Daily Board)</small></span><ArrowUpRight size={16}/></button>
     </section>
    </div>
    {canProjects&&<div className="gold-right">
-    <article><h3><b>주요 프로젝트</b><button onClick={()=>onNavigate('projects')}>전체 보기 <ArrowUpRight size={15}/></button></h3>
+    <article><h3><b><span className="lab-label">주요 프로젝트 <small lang="en">(Key Projects)</small></span></b><button onClick={()=>onNavigate('projects')}><span className="lab-label">전체 보기 <small lang="en">(View All)</small></span><ArrowUpRight size={15}/></button></h3>
      {!active?.length&&<p>{projectsFailed?'프로젝트 조회 실패':!projectsLoaded?'조회 중…':'진행 중인 프로젝트가 없습니다.'}</p>}
      {active?.slice(0,3).map(p=>{
       const {rate,year}=projectMetrics(p)
       return <button key={p.id} className="gold-rate" onClick={()=>onNavigate('projects')}>
        <i style={{'--rate':(rate??0)+'%'}}><FlaskConical size={18}/></i>
-       <span><b>{p.title}</b><small>{year}년 목표 달성률</small></span><strong>{rate===null?'목표 미설정':rate+'%'}</strong>
+       <span><b>{p.title}</b><small>{year}년 목표 달성률 (Progress)</small></span><strong>{rate===null?<>목표 미설정<small>(Not set)</small></>:rate+'%'}</strong>
       </button>
      })}
     </article>
