@@ -2,9 +2,11 @@ import {holidays} from '../services/koreanHolidays'
 import {displayTerm} from '../services/displayTerm'
 import {createPortal} from 'react-dom'
 import {useEffect,useState,useMemo} from 'react'
-import {collection,doc,getDocFromServer,onSnapshot,addDoc,runTransaction,serverTimestamp} from 'firebase/firestore'
+import {collection,query,where,doc,getDocFromServer,onSnapshot,addDoc,runTransaction,serverTimestamp} from 'firebase/firestore'
 import {db,auth} from '../firebase'
-import {CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
+import {projectMetrics} from './WorkspaceVisuals'
+import {stageOf} from './ResearchWorkflow'
+import {Clock,MapPin,ArrowUpRight,SquarePen,FlaskConical,Users,Layers,ClipboardCheck,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
 import {useCalendarAttendance} from './Attendance'
 function showAttendanceOn(date) {
  const weekday=new Date(date+'T00:00:00Z').getUTCDay()
@@ -179,8 +181,8 @@ function CalendarEntry({items,lookup,more=false}){
  </HoverInfo>
 }
 
-export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialDate}){
- const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
+export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialAdding=false,dashboard,initialDate}){
+ const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(initialAdding),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
  const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
  const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
@@ -201,7 +203,9 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
    setAdding(false);setEditing(null)
   }catch(e){setError('저장 실패 (Save failed): '+(e.code||e.message))}finally{setBusy(false)}
  }
- return <section className="space-y-4">{attendance.loaders}{!boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-6 w-6 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">연구실 캘린더</h2><p className="text-xs text-slate-600">(Laboratory Calendar · KST)</p></div></div><button type="button" className={outline} onClick={()=>move(today().slice(0,7))}>오늘 (Today)</button></div>
+ return <section className="space-y-4">{attendance.loaders}
+ {dashboard&&<TodaySchedule {...dashboard} {...{projects,userUid,isAdmin,enabled,attendance,month,move,openDate}} onAdd={()=>onSelectDate(today(),true)} monthData={data}/>}
+ {!boardOnly&&<section id="lab-month-detail" className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-6 w-6 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">연구실 캘린더</h2><p className="text-xs text-slate-600">(Laboratory Calendar · KST)</p></div></div><button type="button" className={outline} onClick={()=>move(today().slice(0,7))}>오늘 (Today)</button></div>
  <div className="lab-month"><button type="button" className={outline} onClick={()=>move(shift(month,-1))} aria-label="이전 달 (Previous Month)"><ChevronLeft className="h-4 w-4"/></button><h3 className="text-lg font-semibold">{y}년 {m}월</h3><button type="button" className={outline} onClick={()=>move(shift(month,1))} aria-label="다음 달 (Next Month)"><ChevronRight className="h-4 w-4"/></button></div>
  <div className="flex flex-wrap gap-3 text-xs"><span className="text-[#72582D]">● 연구실 일정 (Lab)</span><span className="text-emerald-800">● 실험 일정 (Experiment)</span><span className="text-slate-500">대한민국 공휴일 (KR) · 2018–2027</span></div>
  {data.error?<p className="text-sm text-red-700">일정 조회 실패 (Check Firebase rules): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
@@ -231,14 +235,109 @@ function DashboardClock({onDateChange}){
  useEffect(()=>{const id=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(id)},[])
  const day=now.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
  useEffect(()=>{onDateChange(day)},[day,onDateChange])
- return <div className="rounded-xl bg-[#202B3C] px-5 py-4 text-right text-white sm:min-w-[240px]"><p className="text-xs font-medium tracking-widest text-[#D8BE89]">한국 표준시 (Korea Standard Time)</p><p className="mt-2 whitespace-nowrap font-mono text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight">{clockFormat.format(now)}</p><p className="mt-2 text-xs text-[#D3DAE5]">{dateFormat.format(now)}</p><p className="mt-1 text-[11px] text-[#B4C0D0]">KST · UTC+09:00</p></div>
+ return <span>{dateFormat.format(now)}　{clockFormat.format(now)} KST</span>
 }
-export function TodaySchedule({projects=[],userUid,isAdmin,enabled,onOpen}){
+
+const ribbon=<svg aria-hidden="true" viewBox="0 0 810 260" preserveAspectRatio="xMaxYMid slice" fill="none">
+ <defs><linearGradient id="silk" x1="0%" y1="0%" x2="92%" y2="32%">
+ {['#f8e6bd','#b47c1f','#f9dfa1','#fff6df','#bf8524','#996715','#f4cf79','#b1812f'].map((color,i)=><stop key={i} offset={[0,.38,.49,.57,.69,.77,.88,1][i]} stopColor={color}/>)}
+ </linearGradient>
+ <g id="gold-thread">{Array.from({length:106},(_,i)=>{
+  const a=i/105
+  return <path key={i} stroke="url(#silk)" strokeWidth="1.25" d={`M160 ${295+55*a} C350 ${140+200*a} ${385+80*a} ${295-242*a} 555 ${135+67*a} S724 ${-45+142*a} 895 ${-72+105*a}`}/>
+ })}</g></defs>
+ <use href="#gold-thread"/><use href="#gold-thread" y="35" opacity=".65"/><use href="#gold-thread" y="-36" opacity=".28"/>
+</svg>
+
+function MiniMonth({month,day,move,openDate,monthData}){
+ const [y,m]=month.split('-').map(Number)
+ const offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
+ const dates=new Set(monthData.rows.filter(x=>x.status!=='cancelled').map(x=>x.date))
+ return <article>
+  <h3><button title="월간 상세 보기" onClick={()=>document.getElementById('lab-month-detail')?.scrollIntoView()}>{y}년 {m}월</button>
+   <span><button aria-label="이전 달" onClick={()=>move(shift(month,-1))}><ChevronLeft size={18}/></button>
+   <button aria-label="다음 달" onClick={()=>move(shift(month,1))}><ChevronRight size={18}/></button></span>
+  </h3>
+  <div className="mini-month">
+   {[...'일월화수목금토'].map(w=><small key={w}>{w}</small>)}
+   {Array.from({length:offset},(_,i)=><span key={i}/>)}
+   {Array.from({length:new Date(Date.UTC(y,m,0)).getUTCDate()},(_,i)=>{
+    const date=month+'-'+String(i+1).padStart(2,'0')
+    const label=[date,holidays[date],dates.has(date)&&'일정 있음'].filter(Boolean).join(' ')
+    return <button key={date} title={label} aria-label={label} data-holiday={!!holidays[date]} data-event={dates.has(date)} aria-current={date===day?'date':undefined} onClick={()=>openDate(date)}>{i+1}</button>
+   })}
+  </div>
+ </article>
+}
+
+function SummaryStrip({attendance,day,month,isAdmin,enabled,active,onNavigate,events}){
+ const [pending,setPending]=useState(null)
+ useEffect(()=>{
+  if(!isAdmin||!enabled)return
+  return onSnapshot(query(collection(db,'lab_users'),where('status','==','pending')),{includeMetadataChanges:true},
+   s=>setPending(s.metadata.fromCache?null:s.size),()=>setPending(null))
+ },[isAdmin,enabled])
+ const work=isAdmin&&showAttendanceOn(day)&&day.startsWith(month)&&attendance.ready&&!attendance.error
+ const count=work&&attendance.members.filter(({id})=>['근무','외부 실험·분석','재택 연구'].includes(attendance.memberTags(id,day)[0]?.text.split(' (')[0])).length
+ return <div className="gold-stats">
+  {work?<button onClick={()=>onNavigate('teamAttendance')}><Users/>근무 중 <b>{count}</b> / {attendance.memberCount}명</button>:<button onClick={()=>onNavigate('schedule')}><CalendarDays/>오늘 일정 <b>{events}</b></button>}
+  {active!==null&&<button onClick={()=>onNavigate('projects')}><Layers/>진행 프로젝트 <b>{active}</b></button>}
+  {isAdmin?<button onClick={()=>onNavigate('approvals')}><ClipboardCheck/>가입 대기 <b>{pending??'–'}</b></button>:<button onClick={()=>onNavigate('groupNotice')}><SquarePen/>공지 작성</button>}
+ </div>
+}
+
+function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,openDate,onAdd,monthData,canProjects,projectsLoaded,projectsFailed,onNavigate}){
  const [day,setDay]=useState(today)
+ const [now,tick]=useState(()=>new Date())
+ useEffect(()=>{const id=setInterval(()=>tick(new Date()),30000);return()=>clearInterval(id)},[])
  const data=useEvents(day.slice(0,7),enabled)
  const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
- const events=data.rows.filter(x=>x.date===day&&x.status!=='cancelled').sort((a,b)=>(a.status==='done')-(b.status==='done')||(a.start||'99:99').localeCompare(b.start||'99:99')||String(a.title).localeCompare(String(b.title)))
- const main=events.filter(x=>x.category!=='experiment'),experiments=events.filter(x=>x.category==='experiment')
- const highlights=[...main.slice(0,3),...experiments.slice(0,Math.max(1,4-Math.min(3,main.length)))].sort((a,b)=>(a.start||'99:99').localeCompare(b.start||'99:99'))
- return <section className="workspace-card grid gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] items-start"><div className="min-w-0"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 shrink-0 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">오늘의 주요 일정</h2><p className="text-xs text-slate-500">(Today's Key Schedule)</p></div></div><button type="button" className={outline} onClick={onOpen}>일일 상황판 (Daily Board)</button></div><HolidayLabel date={day}/>{!enabled?<p className="mt-3 text-sm text-slate-500">접근 설정 필요 (Activation required)</p>:data.error?<p className="mt-3 text-sm text-red-700">일정 조회 실패 (Schedule unavailable): {data.error}</p>:!data.ready?<p className="mt-3 text-sm text-slate-500">오늘 일정 확인 중 (Loading)</p>:!events.length?<p className="mt-4 text-sm text-slate-500">오늘 등록된 일정이 없습니다. (No scheduled events today.)</p>:<><p className="mt-3 text-xs text-slate-500">연구실 일정 (Lab events) {main.length}건 · 실험 일정 (events · Experiments) {experiments.length}건</p><div className="mt-2 divide-y divide-slate-100">{highlights.map(x=><HoverInfo key={x.id} detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>} className="flex flex-wrap items-start gap-2 py-2 text-sm"><span className="w-14 shrink-0 font-mono font-semibold tabular-nums text-slate-600">{x.start||'종일 (All day)'}</span><span className={'rounded px-2 py-0.5 text-[11px] '+(x.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')}>{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'}</span><span className="min-w-0 flex-1 break-words font-medium text-slate-800">{x.title}{x.status==='done'&&<span className="ml-2 text-xs font-normal text-slate-500">완료 (Completed)</span>}</span></HoverInfo>)}</div>{events.length>highlights.length&&<button type="button" onClick={onOpen} className="mt-2 text-xs font-semibold text-[#72582D] underline">나머지 (Remaining) {events.length-highlights.length}건 보기 (More)</button>}</>}</div><DashboardClock onDateChange={setDay}/></section>
+ const events=data.rows.filter(x=>x.date===day&&x.status!=='cancelled').sort((a,b)=>(a.start||'99:99').localeCompare(b.start||'99:99'))
+ const time=clockFormat.format(day===now.toLocaleDateString("sv-SE",{timeZone:"Asia/Seoul"})?now:new Date()).slice(0,5)
+ const next=events.find(x=>x.status!=='done'&&x.start&&x.start>=time)
+ const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
+ const wait=next?minutes(next.start)-minutes(time):0
+ const active=canProjects&&projectsLoaded&&!projectsFailed?projects.filter(p=>stageOf(p)==='projects'):null
+ const status=!enabled?'접근 설정 필요':data.error?'일정 조회 실패':!data.ready?'일정 확인 중…':!events.length?'오늘 등록된 일정이 없습니다.':''
+ const board=()=>openDate(day)
+ return <div className="gold-home">
+  <div className="gold-intro"><div><small>식육과학가공기술 연구실</small><h1>연구실 대시보드</h1></div>
+   <div><button onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/>공지 작성</button><button disabled={!enabled} onClick={onAdd}><Plus size={17}/>일정 등록</button></div>
+  </div>
+  <div className="gold-grid">
+   <div className="gold-left">
+    <section className="gold-hero">{ribbon}
+     <div>●　{next?'다음 일정':'오늘의 연구실'} {next&&<em>{wait===0?'지금':wait+'분 후'}</em>}</div>
+     <h2>{next?.title||status||'오늘의 일정 '+events.length+'건'}</h2>
+     {next?<p><Clock size={16}/>{next.start}{next.end&&' – '+next.end}{next.location&&<><MapPin size={16}/>{next.location}</>}</p>:<p>{dateFormat.format(now)}</p>}
+     <button onClick={board}>일일 상황판 보기 <ArrowUpRight size={16}/></button>
+    </section>
+    <article><h3>오늘 일정 {data.ready&&<em>{events.length}</em>}<button onClick={board}>일일 상황판 <ArrowUpRight size={15}/></button></h3>
+     <HolidayLabel date={day}/>
+     {status&&<p className="py-6">{status}</p>}
+     <div className="agenda-list">{events.map(x=><HoverInfo key={x.id} className="block" detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>}>
+      <button onClick={board} className="gold-event" data-next={x===next}>
+       <time>{x.start||'종일'}</time><i/><span><b>{x.title}</b><small>{x.location||x.ownerName}</small></span>
+       <em>{x.status==='done'?'완료':x.category==='experiment'?'실험':x.category==='meeting'?'회의':'연구실'}</em><ChevronRight size={16}/>
+      </button>
+     </HoverInfo>)}</div>
+     <div className="gold-time"><DashboardClock onDateChange={setDay}/></div>
+    </article>
+    <SummaryStrip {...{attendance,day,month,isAdmin,enabled,onNavigate}} active={active?.length??null} events={data.ready?events.length:'–'}/>
+   </div>
+   <div className="gold-right">
+    <MiniMonth {...{month,day,move,openDate,monthData}}/>
+    {canProjects&&<article><h3><b>주요 프로젝트</b><button onClick={()=>onNavigate('projects')}>전체 보기 <ArrowUpRight size={15}/></button></h3>
+     {!active?.length&&<p>{projectsFailed?'프로젝트 조회 실패':!projectsLoaded?'조회 중…':'진행 중인 프로젝트가 없습니다.'}</p>}
+     {active?.slice(0,3).map(p=>{
+      const {rate,year}=projectMetrics(p)
+      return <button key={p.id} className="gold-rate" onClick={()=>onNavigate('projects')}>
+       <i style={{'--rate':(rate??0)+'%'}}><FlaskConical size={18}/></i>
+       <span><b>{p.title}</b><small>{year}년 목표 달성률</small></span><strong>{rate===null?'목표 미설정':rate+'%'}</strong>
+      </button>
+     })}
+    </article>}
+   </div>
+  </div>
+ </div>
 }

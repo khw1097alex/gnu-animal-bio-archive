@@ -1,7 +1,7 @@
 import {GuideButton} from './Guide'
 import { stageOf } from './ResearchWorkflow'
 import {useState,useRef,useEffect} from 'react'
-import { CalendarDays, Menu, X, Microscope, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
+import { CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
 const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['schedule','일일 상황판 (Daily Board)',CalendarDays],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','내 근무 (Attendance)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','연구실 근무 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn],['groupNotice','공지 및 알림 (Group Notice)',Megaphone]]
 
 const staffKeys=['attendance','individual']
@@ -16,11 +16,10 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
  useEffect(()=>cancel,[])
  const hover=(e,show)=>{cancel();if(e.pointerType==='mouse')timer.current=setTimeout(show,180)}
  const close=()=>{cancel();setOpen(false);expand({});setCore('')}
- const row='w-full min-w-0 rounded-md px-2 py-2 text-left text-sm break-words hover:bg-[#38465A] focus-visible:outline focus-visible:outline-amber-300'
+ const row='w-full min-w-0 rounded-md px-2 py-2 text-left text-sm break-words hover:bg-amber-50 focus-visible:outline focus-visible:outline-amber-300'
  const arrow=(label,expanded,toggle)=><button type="button" aria-label={label} aria-expanded={expanded} onClick={()=>{cancel();toggle()}}
-  className="shrink-0 w-9 rounded-lg text-[#E5C681] hover:bg-[#38465A]"><span aria-hidden="true">{expanded?'▾':'▸'}</span></button>
- return <div className="min-w-0"
-
+  className="shrink-0 w-9 rounded-lg text-[#805a15] hover:bg-amber-50"><span aria-hidden="true">{expanded?'▾':'▸'}</span></button>
+ return <div className="gold-project"
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)&&!e.currentTarget.matches(':hover'))close()}}
   onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.currentTarget.querySelector('button').focus();close()}
    if(e.key==='ArrowDown'&&!open){e.preventDefault();setOpen(true)}}}>
@@ -29,21 +28,21 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
    {[['planning','기획 (Planning)'],['projects','수행 (Execution)'],['outputs','종료 (Closed)']].filter(([k])=>allowed.includes(k)).map(([key,label])=>
     <div key={key}>
      <div className="flex" onPointerEnter={e=>{hover(e,()=>expand(prev=>({...prev,[key]:true})))}} onPointerLeave={cancel}>
-      <button type="button" className={row+(key===activeTab?' bg-[#38465A] text-[#E5C681]':'')} onClick={()=>{close();onTabChange(key)}}>{label}</button>
+      <button type="button" className={row+(key===activeTab?' bg-amber-50 text-[#805a15]':'')} onClick={()=>{close();onTabChange(key)}}>{label}</button>
       {arrow(label+' 프로젝트 목록 (Project list)',!!expanded[key],()=>expand(prev=>({...prev,[key]:!prev[key]})))}
      </div>
      {expanded[key]&&<div className="max-h-64 overflow-y-auto ml-2 border-l border-slate-600 pl-1">
-      {!byStage(key).length&&<p className="p-2 text-xs text-slate-300">{hint||label+' 단계 과제 없음 (No projects in this stage)'}</p>}
+      {!byStage(key).length&&<p className="p-2 text-xs text-slate-600">{hint||label+' 단계 과제 없음 (No projects in this stage)'}</p>}
       {byStage(key).map(p=>key!=='projects'?
-       <button type="button" key={p.id} className={row+' text-[#E5C681]'} onClick={()=>{close();onOpenProject(p.id)}}>{p.title||'제목 미정 (Untitled)'}</button>
+       <button type="button" key={p.id} className={row+' text-[#805a15]'} onClick={()=>{close();onOpenProject(p.id)}}>{p.title||'제목 미정 (Untitled)'}</button>
        :<div key={p.id}>
        <div className="flex" onPointerEnter={e=>hover(e,()=>setCore(p.id))} onPointerLeave={cancel}>
-        <button type="button" className={row+' text-[#E5C681]'} onClick={()=>{close();onOpenProject(p.id)}}>{p.title}</button>
+        <button type="button" className={row+' text-[#805a15]'} onClick={()=>{close();onOpenProject(p.id)}}>{p.title}</button>
         {arrow(p.title+' 세부 프로젝트 (Subprojects)',core===p.id,()=>setCore(core===p.id?'':p.id))}
        </div>
        {core===p.id&&<div className="pl-2">
-        {!p.subprojects?.length&&<p className="p-2 text-xs text-slate-300">세부 프로젝트 없음 (No subprojects)</p>}
-        {p.subprojects?.map(sub=><button key={sub.id} type="button" className={row+' text-slate-200'} onClick={()=>{close();onOpenProject(p.id,sub.id)}}>↳ {sub.title}</button>)}
+        {!p.subprojects?.length&&<p className="p-2 text-xs text-slate-600">세부 프로젝트 없음 (No subprojects)</p>}
+        {p.subprojects?.map(sub=><button key={sub.id} type="button" className={row+' text-slate-700'} onClick={()=>{close();onOpenProject(p.id,sub.id)}}>↳ {sub.title}</button>)}
        </div>}
       </div>)}
      </div>}
@@ -52,40 +51,45 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
  </div>
 }
 export default function Header({menuProjects=[],projectHint='',onOpenProject:openProject,activeTab,onTabChange:changeTab,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
- const [expanded,setExpanded]=useState(false)
- const toggle=useRef(null)
- const onTabChange=key=>{setExpanded(false);changeTab(key)}
- const onOpenProject=(...args)=>{setExpanded(false);openProject(...args)}
- const group=keys=>menus.filter(([key])=>keys.includes(key)&&allowed.includes(key))
- const menu=([key,label,Icon])=>{const selected=activeTab===key||(key==='projects'&&['planning','outputs'].includes(activeTab));const split=label.indexOf(' (');const ko=split<0?label:label.slice(0,split);const en=split<0?'':label.slice(split+2,-1);return <button type="button" key={key} aria-current={selected?'page':undefined} onClick={()=>onTabChange(key)} className={'workspace-nav-item flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2.5 text-left transition '+(selected?'bg-[#38465A] text-white':'text-[#D3DAE5] hover:bg-[#2D3A4C]')}><Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]"><span lang="ko" className="block text-sm font-bold leading-snug break-keep text-[#E5C681]">{ko}</span>{en&&<span lang="en" className="mt-0.5 block text-[11px] font-normal leading-snug text-[#B4C0D0]">{en}</span>}</span></button>}
- const current=menus.find(([key])=>key===activeTab)?.[1]||({
-  approvals:'통합 승인관리 (Approvals)',planning:'프로젝트 기획 (Planning)',outputs:'종료 프로젝트 (Closed projects)'
- })[activeTab]||'연구실 관리 (Lab management)'
- return <>
- <header className="workspace-dark-sidebar workspace-sidebar lab-rail lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:z-30 lg:overflow-y-auto"
-  onKeyDown={e=>{if(e.key==='Escape'&&expanded&&!e.defaultPrevented){setExpanded(false);toggle.current?.focus()}}}>
-  <div className="lab-brand">
-   <button type="button" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="홈 · 대시보드 (Home)">
-    <Microscope aria-hidden="true"/>
-    <span>식육과학가공기술 연구실<small>Meat Science &amp; Processing Technology Lab</small></span>
+ const [panel,show]=useState('')
+ const root=useRef(null)
+ useEffect(()=>{
+  const outside=e=>{if(!root.current?.contains(e.target))show('')}
+  document.addEventListener('pointerdown',outside)
+  document.addEventListener('focusin',outside)
+  return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside)}
+ },[])
+ const toggle=name=>show(panel===name?'':name)
+ const onTabChange=key=>{show('');changeTab(key)}
+ const onOpenProject=(...args)=>{show('');openProject(...args)}
+ const group=keys=>keys.map(k=>menus.find(m=>m[0]===k)).filter(m=>m&&allowed.includes(m[0]))
+ const menu=([key,label,Icon])=><button type="button" key={key} title={label} aria-current={activeTab===key||(key==='projects'&&['planning','outputs'].includes(activeTab))?'page':undefined} onClick={()=>onTabChange(key)}>
+  <Icon size={17}/>{label.split(' (')[0]}
+ </button>
+ const management=<>
+  {group(staffKeys).map(menu)}
+  {isAdmin&&allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
+  {isAdmin&&group(teamKeys).map(menu)}
+  <GuideButton/><GuideButton full/>
+ </> 
+ const name=user?.displayName||user?.email||'연구원'
+ return <header ref={root} className="gold-header" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){root.current.querySelector('[data-panel="'+panel+'"]')?.focus();show('')}}}>
+  <div className="gold-bar">
+   <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science Lab 홈">
+    <svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="#b48427" strokeWidth="2.5" aria-hidden="true">
+     {[0,36,72,108,144].map(angle=><ellipse key={angle} cx="20" cy="20" rx="17" ry="6" transform={'rotate('+angle+' 20 20)'}/>)}
+    </svg>Meat Science <i>Lab</i>
    </button>
-   <button ref={toggle} className="lg:hidden p-2" aria-expanded={expanded} aria-controls="lab-nav" aria-label={expanded?'메뉴 닫기 (Close)':'메뉴 열기 (Menu)'} onClick={()=>setExpanded(!expanded)}>
-    {expanded?<X/>:<Menu/>}
+   <nav aria-label="주요 메뉴" data-open={panel==='mobile'}>
+    {group(['dashboard','schedule','projects','members','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
+    <button className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}>관리 <ChevronDown size={15}/></button>
+    <div className="gold-management" data-open={panel==='manage'}>{management}</div>
+   </nav>
+   <button className="gold-profile" data-panel="profile" aria-label="내 계정" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
+    <b>{name.slice(0,1)}</b><span>{name}</span><small>{researchRole}</small><ChevronDown size={15}/>
    </button>
+   {panel==='profile'&&<div className="gold-account"><b>{name}</b><p>{user?.email}</p><button onClick={onLogout}><LogOut size={16}/>로그아웃 (Sign out)</button></div>}
+   <button className="gold-mobile" data-panel="mobile" aria-expanded={panel==='mobile'} aria-label="메뉴" onClick={()=>toggle('mobile')}>{panel==='mobile'?<X/>:<Menu/>}</button>
   </div>
-  <nav id="lab-nav" aria-label="주요 메뉴 (Main Menu)" className={expanded?'block':'hidden lg:block'}>
-   <p>작업 공간 · Workspace</p>
-   {group(['dashboard','schedule','members','projects','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
-   {group(staffKeys).length>0&&<><p>내 업무 · Personal</p>{group(staffKeys).map(menu)}</>}
-   {isAdmin&&<><p>연구실 관리 · PI</p>
-    {allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
-    {group(teamKeys).map(menu)}</>}
-   <div className="mt-4"><GuideButton full/></div>
-  </nav>
  </header>
- <div className="lab-topbar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 backdrop-blur px-4 py-3 sm:px-7">
- <div className="font-bold text-slate-900">{current.split(' (')[0]} <span className="text-xs font-normal text-slate-500">{current.split(' (')[1]?.slice(0,-1)}</span></div>
- <div className="lab-user ml-auto flex flex-wrap items-center justify-end gap-3 text-sm">
- <div className="hidden sm:block"><GuideButton/></div>{authLoading?<span role="status" className="text-slate-500">인증 확인 중 (Checking authentication)...</span>:user?<><div className="flex items-center gap-2"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 font-semibold text-slate-700">{(user.displayName||user.email||'U').slice(0,1).toUpperCase()}</div><div className="min-w-0 text-right [overflow-wrap:anywhere]"><p className="font-semibold text-slate-800">{user.displayName||user.email}</p><p className="text-xs text-slate-500"><span className="sm:hidden">{researchRole||" "}</span><span className="hidden sm:inline">{researchRole?({PI:'PI · 연구책임자 (Principal Investigator)',PL:'PL · 연구관리자 (Project Leader)',PM:'PM · 연구원 (Project Member)'})[researchRole]:approved?'승인됨 (Approved)':'승인 필요 (Approval required)'}</span></p></div></div><button type="button" className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 hover:bg-slate-50" aria-label="로그아웃 (Sign out)" onClick={onLogout}><LogOut className="h-4 w-4"/><span className="hidden sm:inline">로그아웃 (Sign out)</span></button></>:<button type="button" className="flex items-center gap-3 rounded-lg border border-[#A6864A] bg-white px-4 py-2.5 font-medium text-slate-800 shadow-sm hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-60" disabled={loggingIn} onClick={onLogin}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.5a12 12 0 0 1 0-7.6v-5.3H5.8a20 20 0 0 0 0 18.2z"/><path fill="#EA4335" d="M24 11.5c3 0 5.7 1 7.8 3.1l5.8-5.8A19.3 19.3 0 0 0 24 3.5a20 20 0 0 0-18.2 11l6.8 5.3c1.6-4.8 6.1-8.3 11.4-8.3z"/></svg>{loggingIn?'로그인 중 (Signing in)...':'Google로 로그인 (Sign in with Google)'}</button>}
- </div></div></>
 }

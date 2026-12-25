@@ -28,7 +28,7 @@ async function workspace(user,signal,active){
  try{return (await import(/* @vite-ignore */ url)).default}finally{URL.revokeObjectURL(url)}
 }
 function Panel({children,logout}){
- return <main className="min-h-screen bg-slate-100 flex flex-col items-center justify-center gap-4 px-4 py-10 text-slate-800">
+ return <main className="gold-login min-h-screen bg-slate-100 flex flex-col items-center justify-center gap-4 px-4 py-10 text-slate-800">
   <div className="max-w-2xl w-full text-center space-y-4">{children}</div>
   {logout&&<button type="button" onClick={logout} className="underline text-sm">로그아웃 (Sign out)</button>}
  </main>
@@ -85,7 +85,7 @@ export default function AccessGate(){
  async function logout(){try{await signOut(auth)}catch{window.alert('로그아웃 실패 (Sign-out failed)')}}
  if(user)return <Session key={user.uid} user={user} logout={logout}/>
  return <Panel>{user===undefined?<p>{checking}</p>:<>
-  <button type="button" className="rounded-xl bg-[#202B3C] text-white px-7 py-4 font-medium shadow-sm" disabled={busy} onClick={enter}>{busy?'로그인 중 (Signing in…)':'Google 로그인 (Sign in with Google)'}</button>
+  <button type="button" className="gold-primary rounded-xl px-7 py-4 font-medium shadow-sm" disabled={busy} onClick={enter}>{busy?'로그인 중 (Signing in…)':'Google 로그인 (Sign in with Google)'}</button>
   {error&&<p role="alert">로그인에 실패했습니다. (Sign-in failed.)</p>}
  </>}</Panel>
 }

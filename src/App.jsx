@@ -11,7 +11,7 @@ import LinkedPerformance from './components/LinkedPerformance'
 
 import IndividualPerformance,{PerformanceAlerts,OverallPerformance} from './components/IndividualPerformance'
 import Attendance from './components/Attendance'
-import LabCalendar, {TodaySchedule} from './components/LabCalendar'
+import LabCalendar from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
 
 import { auth, db } from './firebase'
@@ -36,6 +36,7 @@ export default function App({user,access,enabled,handleLogout}) {
   const [memberPanel,showMembers]=useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [navigationRevision,setNavigationRevision]=useState(0)
+  const [newEvent,setNewEvent]=useState(false)
   const [attendanceDate,setAttendanceDate]=useState('')
   const [meetingRoute,setMeetingRoute]=useState(null)
 
@@ -56,6 +57,7 @@ export default function App({user,access,enabled,handleLogout}) {
   // Sidebar navigation always returns to the category root, even if already active.
   // Keep internal deep links (meeting, calendar) independent of this reset.
   const navigateRoot=key=>{
+    setNewEvent(false)
     showMembers(false)
     if(!allowed.includes(key))return
     setMeetingRoute(null)
@@ -115,7 +117,7 @@ export default function App({user,access,enabled,handleLogout}) {
   return (
     <GuideProvider tab={effectiveTab} allowed={allowed} navigate={navigateRoot}
       role={isAdmin?'PI':!approved?'All':access.data?.role==='PL'||displayProjects.some(p=>p.pl?.uid===user.uid&&p.pl.email===user.email)?'PL':'PM'}>
-    <div className="min-h-screen flex flex-col lg:pl-64 bg-[#EEF1F5] text-slate-900">
+    <div className="min-h-screen flex flex-col gold-app">
       <Header
         activeTab={effectiveTab}
         onTabChange={navigateRoot}
@@ -138,7 +140,7 @@ export default function App({user,access,enabled,handleLogout}) {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8 space-y-6">
+      <main className="mx-auto w-full max-w-[1350px] min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8 space-y-6">
         {/* 인증/권한 오류 안내 배너 */}
         {errorBanner && (
           <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -164,15 +166,15 @@ export default function App({user,access,enabled,handleLogout}) {
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
-          <TodaySchedule projects={displayProjects} userUid={user?.uid} isAdmin={isAdmin} key={'today-'+user?.uid} enabled={enabled} onOpen={()=>{setAttendanceDate('');navigate('schedule')}}/>
+          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} dashboard={{canProjects,projectsLoaded,projectsFailed,onNavigate:navigateRoot}}
+           onSelectDate={(day,add=false)=>{navigateRoot('schedule');setAttendanceDate(day);setNewEvent(add)}}/>
           {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
-          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} onSelectDate={day=>{setAttendanceDate(day);navigate('schedule')}}/>
           {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
-        {effectiveTab==='schedule' && <><button type="button" className="mb-3 text-sm underline" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기 (Back to dashboard)</button><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialDate={attendanceDate}/></>}
+        {effectiveTab==='schedule' && <><button type="button" className="mb-3 text-sm underline" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기 (Back to dashboard)</button><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
         {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice key={user.uid} isAdmin={isAdmin} account={user}
           senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
