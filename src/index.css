@@ -139,7 +139,7 @@
 }
 @media(max-width:960px){.gold-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){
- .gold-brand{font-size:14px;gap:5px!important}.gold-brand i{font-size:11px;letter-spacing:.4px}.gold-brand svg{width:29px}
+ .gold-brand{font-size:14px;gap:5px!important}.gold-brand i{font-size:11px;letter-spacing:.4px}
  .gold-profile span,.gold-profile small,.gold-profile svg,.gold-event>svg{display:none}
  .gold-app>main{padding:18px 12px}
  .gold-home{--gap:14px;font-size:14px}.gold-home article,.gold-hero{padding:18px}
@@ -156,3 +156,16 @@
 .gold-home h3>b{font-weight:700}
 .gold-bar .gold-project>div:first-child>button{justify-content:center}
 @media(max-width:420px){.gold-rate strong{font-size:14px}}
+
+.gold-brand .mspt-logo{width:132px;height:auto}
+.gold-brand>span{width:222px;font-size:16px;line-height:1.12}
+@media(max-width:1240px){
+ .gold-brand .mspt-logo{width:112px}
+ .gold-brand>span{width:190px;font-size:14px}
+}
+@media(max-width:620px){
+ .gold-brand .mspt-logo{width:clamp(76px,24vw,110px)}
+ .gold-brand>span{width:auto;font-size:12px;letter-spacing:-.2px;text-wrap:balance}
+ .gold-brand i{font-size:10px;letter-spacing:0}
+ .gold-bar{gap:6px}
+}

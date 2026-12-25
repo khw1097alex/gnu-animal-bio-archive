@@ -76,8 +76,16 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
  return <header ref={root} className="gold-header" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){root.current.querySelector('[data-panel="'+panel+'"]')?.focus();show('')}}}>
   <div className="gold-bar">
    <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science &amp; Processing Technology Lab. Management System 홈">
-    <svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="#b48427" strokeWidth="2.5" aria-hidden="true">
-     {[0,36,72,108,144].map(angle=><ellipse key={angle} cx="20" cy="20" rx="17" ry="6" transform={'rotate('+angle+' 20 20)'}/>)}
+    <svg className="mspt-logo" viewBox="308 18 890 377" aria-hidden="true" fill="#aa001c">
+     <path d="M313 383Q313 378 320 376Q335 372 335 355V170Q335 165 340 165H358Q380 165 397 186L487 302L509 274H540L566 244Q600 201 561 159A23 23 0 0 0 566 124Q650 130 651 211V354Q651 371 667 376Q680 382 670 389H584Q574 384 585 376Q590 372 590 357V266L489 387Q487 390 485 387L397 264V355Q397 371 411 377Q420 385 409 389H318Q313 389 313 383Z"/>
+     <path d="M455 160L521 50L573 82L552 116A23 23 0 0 0 532 155L506 192Z M459 171L498 195L488 210L478 205L474 211L455 200L459 192L450 186Z M450 237H490Q503 251 516 237H556L539 259H467Z"/>
+     <g transform="rotate(31 560 44)"><rect x="532" y="35" width="56" height="18" rx="3"/><rect x="540" y="51" width="40" height="9"/></g>
+     <g fill="#d2961b"><circle cx="548" cy="139" r="15"/><ellipse cx="503" cy="233" rx="10" ry="8"/></g>
+     <path fill="none" stroke="#aa001c" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" d="M741 336V225C741 207 756 204 763 219L800 290L838 219C845 204 859 207 859 225V336 M965 227C945 194 886 206 895 242C902 270 964 261 965 304C966 342 911 353 896 312 M1000 336V210H1038C1083 210 1083 273 1038 273H1000 M1096 210H1174 M1135 210V336"/>
+     <path d="M697 284C799 331 824 230 955 267S1089 211 1192 276C1103 227 1098 333 955 291S806 361 697 284Z" fill="white" stroke="white" strokeWidth="6"/>
+     <g fill="none" stroke="#d2961b" strokeWidth="4">
+      {[0,8,16].map(d=><path key={d} d={`M697 284C799 ${331+d*1.5} 824 ${230+d} 955 ${267+d}S1089 ${211+d*1.5} 1192 276`}/>)}
+     </g>
     </svg><span lang="en">Meat Science &amp; Processing Technology Lab.{' '}<i>Management System</i></span>
    </button>
    <nav aria-label="주요 메뉴" data-open={panel==='mobile'}>
