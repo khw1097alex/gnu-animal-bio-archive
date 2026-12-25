@@ -78,7 +78,6 @@
 .gold-home{font-size:15px;--gap:20px;overflow-wrap:anywhere}
 .gold-intro{justify-content:space-between;margin-bottom:26px;flex-wrap:wrap}
 .gold-intro h1,.gold-hero h2{font-size:clamp(23px,2.35vw,32px);font-weight:bold;line-height:1.35;letter-spacing:-.05em}
-.gold-intro small{color:var(--gold);font-weight:600;font-size:14px}
 .gold-intro button{border:1px solid #ddcca9;border-radius:12px;padding:11px 17px;font-weight:600;font-size:14px}
 .gold-intro button:first-child{background:white;color:var(--gold)}
 .gold-grid{display:grid;grid-template-columns:minmax(0,1.64fr) minmax(365px,1fr);gap:var(--gap)}
@@ -88,11 +87,18 @@
 .gold-home h3>button:last-child:not(:first-child),.gold-home h3 span{margin-left:auto;font-size:13px;font-weight:500;color:var(--gold)}
 .gold-home h3 span button{padding:6px}
 .gold-hero{position:relative;isolation:isolate;overflow:hidden;padding:32px 36px;color:#38290f;background:radial-gradient(ellipse at 80% 16%,#f9e7bd,transparent 53%),linear-gradient(110deg,#fff 18%,#fffbef 54%,#f6dea6);border-color:#e6cd97;min-height:240px}
-.gold-hero>svg{width:100%;height:100%;position:absolute;top:0;right:-3%;z-index:-1;mask-image:linear-gradient(to right,transparent 27%,black 62%)}
+.gold-hero>svg{width:100%;height:min(100%,285px);position:absolute;top:0;right:-3%;z-index:-1;mask-image:linear-gradient(to right,transparent 27%,black 62%)}
 .gold-hero h2{margin:22px 0 12px;max-width:68%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.gold-hero p{font-size:14px;max-width:66%;flex-wrap:wrap}
-.gold-hero button,.gold-hero>div{color:var(--gold);font-weight:600;font-size:14px}
-.gold-hero button{margin-top:32px}
+.gold-hero .featured-event{display:block;text-align:left;margin-top:20px;width:72%;overflow-wrap:anywhere}
+.featured-event strong{display:block;font-size:clamp(21px,2vw,30px);letter-spacing:-.04em;margin:6px 0}
+.featured-event span{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px}
+.gold-hero .agenda-list{margin-top:18px;border-radius:14px;padding:0 14px;background:#fffffff0}
+.agenda-list>span+span{border-top:1px solid var(--line)}
+.gold-hero .gold-time{text-align:left;color:#584729;font-size:14px}
+.gold-hero .gold-event{min-height:65px}
+@media(max-width:620px){.gold-hero .featured-event{width:100%}.gold-hero .agenda-list{padding:0 6px}.gold-event time{width:40px;font-size:13px}}
+.gold-hero .board-link,.today-heading{color:var(--gold);font-weight:600;font-size:14px}
+.gold-hero .board-link{margin-top:32px}
 .gold-home em{padding:4px 10px;font:500 12px Arial,sans-serif;background:#f9eaca;color:#795014;border-radius:9px;white-space:nowrap}
 .agenda-list{max-height:249px;overflow:auto}
 .gold-event,.gold-rate{width:100%;min-height:79px;text-align:left;padding:10px 2px}
@@ -139,7 +145,7 @@
  .gold-home{--gap:14px;font-size:14px}.gold-home article,.gold-hero{padding:18px}
  .gold-intro{gap:14px;margin-bottom:16px}.gold-intro button{padding:9px 13px}
  .gold-hero{min-height:195px}.gold-hero>svg{right:-33%;opacity:.65}
- .gold-hero h2,.gold-hero p{max-width:85%}.gold-hero button{margin-top:18px}
+ .gold-hero h2{max-width:95%}.gold-hero .board-link{margin-top:18px}
  .gold-home .gold-event,.gold-home .gold-rate{gap:9px}.gold-rate strong{font-size:16px}
  .gold-stats{gap:0}.gold-stats svg{display:none}.gold-stats button{gap:3px;font-size:12px}.gold-stats b{font-size:17px}
  .mini-month>*{width:30px}.workspace-field{font-size:16px}
