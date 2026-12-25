@@ -299,30 +299,36 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,attendance,month,move,o
  const wait=next?minutes(next.start)-minutes(time):0
  const active=canProjects&&projectsLoaded&&!projectsFailed?projects.filter(p=>stageOf(p)==='projects'):null
  const status=!enabled?'접근 설정 필요':data.error?'일정 조회 실패':!data.ready?'일정 확인 중…':!events.length?'오늘 등록된 일정이 없습니다.':''
+ const remaining=events.filter(x=>x!==next)
  const board=()=>openDate(day)
  return <div className="gold-home">
-  <div className="gold-intro"><div><small>식육과학가공기술 연구실</small><h1>연구실 대시보드</h1></div>
+  <div className="gold-intro"><div><h1>연구실 대시보드</h1></div>
    <div><button onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/>공지 작성</button><button disabled={!enabled} onClick={onAdd}><Plus size={17}/>일정 등록</button></div>
   </div>
   <div className="gold-grid">
    <div className="gold-left">
     <section className="gold-hero">{ribbon}
-     <div>●　{next?'다음 일정':'오늘의 연구실'} {next&&<em>{wait===0?'지금':wait+'분 후'}</em>}</div>
-     <h2>{next?.title||status||'오늘의 일정 '+events.length+'건'}</h2>
-     {next?<p><Clock size={16}/>{next.start}{next.end&&' – '+next.end}{next.location&&<><MapPin size={16}/>{next.location}</>}</p>:<p>{dateFormat.format(now)}</p>}
-     <button onClick={board}>일일 상황판 보기 <ArrowUpRight size={16}/></button>
-    </section>
-    <article><h3>오늘 일정 {data.ready&&<em>{events.length}</em>}<button onClick={board}>일일 상황판 <ArrowUpRight size={15}/></button></h3>
+     <div className="today-heading">●　오늘의 연구실 {data.ready&&<em>일정 {events.length}건</em>}</div>
+     <div className="gold-time"><DashboardClock onDateChange={setDay}/></div>
      <HolidayLabel date={day}/>
-     {status&&<p className="py-6">{status}</p>}
-     <div className="agenda-list">{events.map(x=><HoverInfo key={x.id} className="block" detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>}>
-      <button onClick={board} className="gold-event" data-next={x===next}>
+     {status&&<h2>{status}</h2>}
+     {next&&<HoverInfo className="block" detail={<><strong>{next.title}</strong>{next.category==='experiment'&&<ExperimentProject event={next} lookup={lookup}/>}<div>{[next.start,next.ownerName,next.location].filter(Boolean).join(' · ')}</div></>}>
+      <button className="featured-event" onClick={board}>
+       <span>다음 일정 · {wait===0?'지금':wait+'분 후'} <em>{next.category==='experiment'?'실험':next.category==='meeting'?'회의':'연구실'}</em></span>
+       <strong>{next.title}</strong>
+       <span><Clock size={16}/>{next.start}{next.end&&' – '+next.end}{next.location&&<><MapPin size={16}/>{next.location}</>}</span>
+      </button>
+     </HoverInfo>}
+     {remaining.length>0&&(
+     <div className="agenda-list">{remaining.map(x=><HoverInfo key={x.id} className="block" detail={<><strong>{x.title}</strong>{x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}<div>{[x.start,x.ownerName,x.location].filter(Boolean).join(' · ')}</div></>}>
+      <button onClick={board} className="gold-event">
        <time>{x.start||'종일'}</time><i/><span><b>{x.title}</b><small>{x.location||x.ownerName}</small></span>
        <em>{x.status==='done'?'완료':x.category==='experiment'?'실험':x.category==='meeting'?'회의':'연구실'}</em><ChevronRight size={16}/>
       </button>
      </HoverInfo>)}</div>
-     <div className="gold-time"><DashboardClock onDateChange={setDay}/></div>
-    </article>
+     )}
+     <button className="board-link" onClick={board}>일일 상황판 보기 <ArrowUpRight size={16}/></button>
+    </section>
     <SummaryStrip {...{attendance,day,month,isAdmin,enabled,onNavigate}} active={active?.length??null} events={data.ready?events.length:'–'}/>
    </div>
    <div className="gold-right">
