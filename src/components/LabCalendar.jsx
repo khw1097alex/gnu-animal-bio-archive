@@ -182,7 +182,7 @@ function CalendarEntry({items,lookup,more=false}){
 export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialDate}){
  const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
- const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7
+ const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
  const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
  const visible=data.rows.filter(x=>x.date===day).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||a.title.localeCompare(b.title))
  const canEdit=x=>isAdmin||x.ownerUid===userUid
@@ -207,9 +207,9 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  {data.error?<p className="text-sm text-red-700">일정 조회 실패 (Check Firebase rules): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
  {isAdmin&&<p className="text-xs text-slate-600">{attendance.error?'근무 조회 실패 (Could not load attendance)':!attendance.ready?'근무 현황 조회 중… (Loading attendance…)':'근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중(재택·외부 실험 포함), 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원 (Working / active members. Today includes remote and off-site work. Past days include completed shifts. Other statuses are in parentheses.)'}</p>}
  <p className="text-xs text-slate-600">대한민국 공휴일 (KR holidays) · 2018–2027년 제공</p>
- <div className="workspace-calendar-grid">{['월 (Mon)','화 (Tue)','수 (Wed)','목 (Thu)','금 (Fri)','토 (Sat)','일 (Sun)'].map((w,i)=><p key={w} className={'text-center text-[10px] sm:text-xs '+(i===6?'text-red-700':i===5?'text-blue-700':'text-slate-600')}>{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||'' ))
+ <div className="workspace-calendar-grid">{['일 (Sun)','월 (Mon)','화 (Tue)','수 (Wed)','목 (Thu)','금 (Fri)','토 (Sat)'].map((w,i)=><p key={w} className={'text-center text-[10px] sm:text-xs '+(i===0?'text-red-700':i===6?'text-blue-700':'text-slate-600')}>{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||'' ))
  const holiday=holidays[d],weekday=(offset+i)%7
- const color=holiday||weekday===6?'text-red-700':weekday===5?'text-blue-700':''
+ const color=holiday||weekday===0?'text-red-700':weekday===6?'text-blue-700':''
  return <button type="button" key={d} onClick={()=>openDate(d)} aria-pressed={d===day} className={'workspace-calendar-day '+(d===day?'border-[#8B6F3D] bg-[#F6F7F9] ring-1 ring-[#8B6F3D]':'border-[#E4E7EC] bg-white')}><span className={'block text-xs font-semibold '+color+(d===today()?' underline':'')}>{i+1}</span>
  {holiday&&<span title={holiday} aria-label={holiday} className="rounded bg-red-50 px-0.5 text-[10px] font-semibold leading-tight text-red-800 [overflow-wrap:anywhere] sm:text-xs">{holiday.startsWith('대체공휴일')?'대체공휴일':holiday}</span>}
  {events.slice(0,2).map(x=><CalendarEntry lookup={lookup} key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry lookup={lookup} more items={events.slice(2)}/>}{isAdmin&&showAttendanceOn(d)&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
