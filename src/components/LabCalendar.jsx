@@ -274,7 +274,7 @@ function TodaySchedule({projects,userUid,isAdmin,enabled,openDate,onAdd,canProje
   <div className={canProjects?"gold-grid":undefined}>
    <div className="gold-left">
     <section className="gold-hero">{ribbon}
-     <div className="today-heading">●　오늘의 연구실 (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) (Lab Today) {data.ready&&<em>일정 (Events) {events.length}건</em>}</div>
+     <div className="today-heading">●　오늘의 연구실 (Lab Today) {data.ready&&<em>일정 (Events) {events.length}건</em>}</div>
      <div className="gold-time"><DashboardClock onDateChange={setDay}/></div>
      <HolidayLabel date={day}/>
      {status&&<h2>{status}</h2>}
