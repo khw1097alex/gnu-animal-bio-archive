@@ -21,15 +21,39 @@ function RemoveMemberButton({record,enabled}){
  if(record.role==='PI'||isAdminEmail(record.email))return null
  return <div><button type="button" disabled={!enabled||busy} className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-40" onClick={remove}>{busy?'삭제 중 (Removing)...':'연구실원 삭제 (Remove Member)'}</button>{error&&<p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}</div>
 }
-function UserCard({record,enabled}){
+export function UserCard({record,enabled,onReviewed}){
  const [grants,setGrants]=useState(record.status==='pending'&&!Object.keys(record.permissions||{}).length?defaults('PM'):record.permissions||{})
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  useEffect(()=>{setGrants(record.status==='pending'&&!Object.keys(record.permissions||{}).length?defaults(record.role):record.permissions||{})},[record.role,record.permissions,record.status])
- async function save(status){if(!enabled)return;if(status!=='active'&&!window.confirm(status==='graduated'?'졸업자로 변경하고 접근을 종료하시겠습니까? 기존 기록은 보존됩니다. (Mark as graduated and close access? Records will be kept.)':status==='rejected'?'가입 신청을 거절하시겠습니까? (Reject this application?)':'접근을 정지하시겠습니까? (Suspend access?)'))return;setBusy(true);setError('');try{await updateDoc(doc(db,'lab_users',record.id),{status,...(status==='graduated'?{graduatedAt:serverTimestamp()}:{}),role:'PM',permissions:Object.fromEntries(FEATURES.map(([k])=>[k,k!=='performance'&&Boolean(grants[k])])),reviewedAt:serverTimestamp()})}catch{setError('저장 실패 (Save failed)')}finally{setBusy(false)}}
+ async function save(status){if(!enabled)return;if(status!=='active'&&!window.confirm(status==='graduated'?'졸업자로 변경하고 접근을 종료하시겠습니까? 기존 기록은 보존됩니다. (Mark as graduated and close access? Records will be kept.)':status==='rejected'?'가입 신청을 거절하시겠습니까? (Reject this application?)':'접근을 정지하시겠습니까? (Suspend access?)'))return;setBusy(true);setError('');try{await updateDoc(doc(db,'lab_users',record.id),{status,...(status==='graduated'?{graduatedAt:serverTimestamp()}:{}),role:'PM',permissions:Object.fromEntries(FEATURES.map(([k])=>[k,k!=='performance'&&Boolean(grants[k])])),reviewedAt:serverTimestamp()});onReviewed?.(p.name||record.email,status)}catch{setError('저장 실패 (Save failed)')}finally{setBusy(false)}}
  const p=record.profile||{}
+ const permissions=<fieldset disabled={busy}><legend className="font-semibold">기능별 접근 권한 (Feature Access)</legend><div className="grid gap-2 sm:grid-cols-2 mt-2">{FEATURES.filter(([k])=>k!=='performance').map(([k,label])=><label key={k} className={'flex gap-2 items-center rounded-lg border p-3 '+(grants[k]?'bg-[#F3EBDD] border-[#D9DEE6]':'border-[#E4E7EC]')}><input type="checkbox" checked={Boolean(grants[k])} onChange={e=>setGrants(g=>({...g,[k]:e.target.checked}))}/>{label}</label>)}</div></fieldset>
+ if(record.status==='pending'){
+  const count=FEATURES.filter(([key])=>key!=='performance'&&grants[key]).length
+  return <article className={panel+' break-words'}>
+   <h3 className="font-bold">{p.name} · {p.degree}</h3>
+   <p>{p.affiliation}<br/>{record.email}</p>
+   <details>
+    <summary className="cursor-pointer">상세 정보 (Profile)</summary>
+    {p.photo?.startsWith?.('data:image/jpeg;base64,')&&<img src={p.photo} alt="프로필" className="h-16 w-16 rounded-lg object-cover"/>}
+    <p>{p.englishName} · {p.englishAffiliation}</p>
+    <p>{p.researchArea} {p.englishResearchArea}</p>
+    <p>연구자번호 {p.researcherNumber||'—'} · ORCID {p.orcid||'—'}</p>
+    <p>신청일 {record.createdAt?.toDate?.().toLocaleString('ko-KR')||'—'}</p>
+   </details>
+   <details><summary className="cursor-pointer">접근 권한 {count}개 (Access)</summary>{permissions}</details>
+   {!record.consentedAt&&<p role="alert">개인정보 동의 기록이 없어 승인할 수 없습니다.</p>}
+   {!count&&<p role="alert">승인하려면 접근 권한을 선택하세요.</p>}
+   <div className="flex flex-wrap gap-2">
+    <button disabled={!enabled||busy||!record.consentedAt||!count} className={button} onClick={()=>save('active')}>승인 (Approve)</button>
+    <button disabled={!enabled||busy} className="rounded-lg border px-3 py-2" onClick={()=>save('rejected')}>거절 (Reject)</button>
+   </div>
+   {error&&<p role="alert">{error}</p>}
+  </article>
+ }
  return <article className={panel}><div className="flex gap-3 items-start">{typeof p.photo==='string'&&p.photo.startsWith('data:image/jpeg;base64,')&&<img src={p.photo} alt="프로필 (Profile)" className="h-16 w-16 rounded-lg object-cover"/>}<div><h2 className="font-bold">{p.name} / {p.englishName}</h2><p>{record.email}</p><p className="text-sm">{p.affiliation} / {p.englishAffiliation||p.affiliation} · {p.degree}</p><p className="text-sm">{p.researchArea} {p.englishResearchArea&&' / '+p.englishResearchArea}</p><p className="text-xs text-slate-600">개인정보 동의 (Privacy consent): {record.consentedAt?'완료 (Recorded)':'미기록 (Not recorded)'}</p><p className="text-sm">연구자번호 (Researcher ID): {p.researcherNumber||'—'} · ORCID: {p.orcid||'—'}</p><p className="font-medium">신청일 (Applied): {record.createdAt?.toDate?.().toLocaleString('ko-KR')||'—'}</p><p className="font-medium">상태 (Status): {({graduated:'졸업자',pending:'승인 대기 (Pending)',active:'승인 (Approved)',suspended:'정지 (Suspended)',rejected:'거절 (Rejected)'})[record.status]||record.status}</p></div></div>
- <fieldset><legend className="font-semibold">기능별 접근 권한 (Feature Access)</legend><div className="grid gap-2 sm:grid-cols-2 mt-2">{FEATURES.filter(([k])=>k!=='performance').map(([k,label])=><label key={k} className={'flex gap-2 items-center rounded-lg border p-3 '+(grants[k]?'bg-[#F3EBDD] border-[#D9DEE6]':'border-[#E4E7EC]')}><input type="checkbox" checked={Boolean(grants[k])} onChange={e=>setGrants(g=>({...g,[k]:e.target.checked}))}/>{label}</label>)}</div></fieldset>
+ {permissions}
  <div className="flex flex-wrap gap-2"><button disabled={!enabled||busy||!record.consentedAt||!Object.values(grants).some(Boolean)} className={button} onClick={()=>save('active')}>{record.status==='active'?'권한 변경 저장 (Save Access)':'승인 및 연구실원 등록 (Approve & Register)'}</button>{record.status==='active'&&<button disabled={!enabled||busy} className="rounded-lg border px-3 py-2" onClick={()=>save('graduated')}>졸업 처리 (Mark as graduated)</button>}<button disabled={!enabled||busy} className="rounded-lg border px-3 py-2" onClick={()=>save('suspended')}>접속 정지 (Suspend)</button><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>save('rejected')}>거절 (Reject)</button></div><RemoveMemberButton record={record} enabled={enabled}/>{error&&<p role="alert">{error}</p>}</article>
 }
 const statusNames={graduated:'졸업자 (Graduated)',pending:'승인 대기 (Pending)',active:'승인 완료 (Approved)',suspended:'접근 정지 (Suspended)',rejected:'거절 (Rejected)'}
