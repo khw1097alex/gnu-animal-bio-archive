@@ -75,10 +75,10 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
  const name=user?.displayName||user?.email||'연구원'
  return <header ref={root} className="gold-header" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){root.current.querySelector('[data-panel="'+panel+'"]')?.focus();show('')}}}>
   <div className="gold-bar">
-   <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science Lab 홈">
+   <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science &amp; Processing Technology Lab. Management System 홈">
     <svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="#b48427" strokeWidth="2.5" aria-hidden="true">
      {[0,36,72,108,144].map(angle=><ellipse key={angle} cx="20" cy="20" rx="17" ry="6" transform={'rotate('+angle+' 20 20)'}/>)}
-    </svg>Meat Science <i>Lab</i>
+    </svg><span lang="en">Meat Science &amp; Processing Technology Lab.{' '}<i>Management System</i></span>
    </button>
    <nav aria-label="주요 메뉴" data-open={panel==='mobile'}>
     {group(['dashboard','schedule','projects','members','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}

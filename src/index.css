@@ -57,8 +57,10 @@
 .gold-header{position:sticky;top:0;z-index:30;background:white;border-bottom:1px solid var(--line)}
 .gold-bar{max-width:1278px;width:94%;margin:auto;min-height:76px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gold-bar button,.gold-bar nav,.gold-project>div:first-child,.gold-intro,.gold-intro div+div,.gold-home button,.gold-home h3,.gold-hero p,.gold-stats,.gold-home h3 span{display:flex;align-items:center;gap:8px}
-.gold-brand{font:700 23px Georgia,serif;letter-spacing:-1px;white-space:nowrap}
-.gold-brand i{color:#966711;font-weight:400}
+.gold-brand{font:700 17px/1.18 Georgia,serif;letter-spacing:-.4px;text-align:left;min-width:0;padding-block:8px;text-wrap:balance}
+.gold-brand svg,.gold-profile,.gold-mobile{flex-shrink:0}
+.gold-brand i{display:block;color:#906315;font:600 12px/1.4 Arial,sans-serif;letter-spacing:1px;margin-top:3px}
+.gold-bar nav{flex-shrink:0}
 .gold-bar nav{gap:21px;color:#544a3b;font-size:14px;font-weight:500}
 .gold-bar nav>button,.gold-project>div:first-child button{height:76px;border-bottom:3px solid transparent}
 .gold-bar nav>button:not(.manage) svg,.gold-project>div:first-child svg,.gold-bar .gold-mobile,.gold-management{display:none}
@@ -131,7 +133,7 @@
 }
 @media(max-width:960px){.gold-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){
- .gold-brand{font-size:18px;gap:4px!important}.gold-brand svg{width:29px}
+ .gold-brand{font-size:14px;gap:5px!important}.gold-brand i{font-size:11px;letter-spacing:.4px}.gold-brand svg{width:29px}
  .gold-profile span,.gold-profile small,.gold-profile svg,.gold-event>svg{display:none}
  .gold-app>main{padding:18px 12px}
  .gold-home{--gap:14px;font-size:14px}.gold-home article,.gold-hero{padding:18px}
