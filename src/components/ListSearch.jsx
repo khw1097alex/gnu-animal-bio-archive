@@ -16,7 +16,7 @@ export function useListSearch(){
   })
  }
  function controls(label,count,total){
-  return <div data-no-export className="flex flex-wrap items-center gap-2 rounded-xl border border-[#eadfc9] bg-[#fffcf6] p-3 text-sm">
+  return <div data-no-export className="list-search flex flex-wrap items-center gap-2 rounded-xl border border-[#eadfc9] bg-[#fffcf6] p-3 text-sm">
    <label className="min-w-0 flex-1 basis-56">
     <span className="block mb-1 font-semibold text-[#72582D]">{label}</span>
     <input type="search" autoComplete="off" value={query} onChange={e=>setQuery(e.target.value)}
