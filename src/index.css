@@ -321,3 +321,36 @@ main[data-workspace] .text-slate-500,main[data-workspace] .text-slate-600{color:
  main[data-workspace] h2{font-size:17px}
  main[data-workspace] .workspace-card{overflow-wrap:anywhere}
 }
+
+main[data-workspace="schedule"] .day-back{width:auto;color:var(--gold);font-weight:600;font-size:14px;min-height:44px}
+.day-back:hover{text-decoration:underline}
+.day-tools,.day-picker,.day-tools .day-add{display:flex;align-items:center;gap:10px}
+.day-tools{flex-wrap:wrap}
+.day-picker,.day-today{background:#fff;border:1px solid #e2d3b7;border-radius:12px;color:var(--gold)}
+.day-picker{gap:0}
+.day-picker button{display:grid;place-items:center;width:44px;height:44px;border-radius:11px}
+main[data-workspace] .day-picker input[type=date]:not([aria-invalid=true]){
+ border:0;border-inline:1px solid var(--line);border-radius:0;width:162px;min-height:0;height:32px;padding:0 10px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;text-align:center
+}
+.day-today{min-height:46px;padding:0 14px;font-size:14px;font-weight:600}
+.day-tools small{font-size:12px;font-weight:500}
+.day-tools .day-add{margin-left:auto;justify-content:center;gap:6px}
+.day-tools .day-add svg{flex:none}
+.day-picker button:enabled:hover,.day-today:enabled:hover{background:#fff5e1}
+.day-tools :disabled{opacity:.5}
+@media(max-width:780px){
+ .day-tools{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+ .day-picker{grid-column:1/-1}
+ main[data-workspace] .day-picker input[type=date]:not([aria-invalid=true]){flex:1;min-width:0;width:0}
+ .day-tools .day-add{width:100%}
+ main[data-workspace] .day-tools button.day-add,.day-today{padding:6px 8px;min-height:48px;height:100%;line-height:1.3}
+ .day-tools small{display:block}
+}
+@media(max-width:480px){
+ main[data-workspace="schedule"] .page-title{gap:6px}
+ main[data-workspace="schedule"] .day-back{font-size:12px}
+}
+
+.day-back small{font-size:inherit}
+@media(max-width:370px){.day-back small{display:block}}
+@media(min-width:781px){main[data-workspace] .day-tools button.day-add{min-height:46px}}
