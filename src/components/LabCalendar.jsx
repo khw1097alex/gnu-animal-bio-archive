@@ -234,11 +234,14 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  {holiday&&<span title={holiday} aria-label={holiday} className="rounded bg-red-50 px-0.5 text-[10px] font-semibold leading-tight text-red-800 [overflow-wrap:anywhere] sm:text-xs">{holiday.startsWith('대체공휴일')?'대체공휴일':holiday}</span>}
  {events.slice(0,2).map(x=><CalendarEntry lookup={lookup} key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry lookup={lookup} more items={events.slice(2)}/>}{isAdmin&&showAttendanceOn(d)&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
  </section>}
- {boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">{day}</h2></div><button type="button" className={btn} disabled={!data.ready||busy} onClick={()=>{eventSearch.clear();setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> {isAdmin?'일정 등록 (Add Event)':'실험 일정 등록 (Add Experiment)'}</button></div>
- <div className="flex flex-wrap items-center gap-2"><label className="text-sm">조회 날짜 (Date)<input type="date" className={field} value={day} min="2000-01-01" max="2099-12-31" disabled={changing} onChange={e=>visit(e.target.value)}/></label>
- <button type="button" className={outline} disabled={changing||day==='2000-01-01'} onClick={()=>stepDay(-1)}>‹ 전날 (Prev)</button>
- <button type="button" className={outline} disabled={changing} onClick={()=>visit(today())}>오늘 (Today)</button>
- <button type="button" className={outline} disabled={changing||day==='2099-12-31'} onClick={()=>stepDay(1)}>다음 날 (Next) ›</button>
+ {boardOnly&&<section className={panel}><div className="day-tools">
+  <div className="day-picker" role="group" aria-label="날짜 이동 (Change date)">
+   <button type="button" aria-label="전날 (Previous day)" title="전날 (Previous day)" disabled={changing||day==='2000-01-01'} onClick={()=>stepDay(-1)}><ChevronLeft size={18}/></button>
+   <input type="date" aria-label="조회 날짜 (Date)" value={day} min="2000-01-01" max="2099-12-31" disabled={changing} onChange={e=>visit(e.target.value)}/>
+   <button type="button" aria-label="다음 날 (Next day)" title="다음 날 (Next day)" disabled={changing||day==='2099-12-31'} onClick={()=>stepDay(1)}><ChevronRight size={18}/></button>
+  </div>
+  <button type="button" className="day-today" disabled={changing} onClick={()=>visit(today())}>오늘 <small>(Today)</small></button>
+  <button type="button" className={btn+' day-add'} disabled={!data.ready||busy} onClick={()=>{eventSearch.clear();setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> <span>{isAdmin?'일정 등록':'실험 일정 등록'} <small>({isAdmin?'Add Event':'Add Experiment'})</small></span></button>
  </div><HolidayLabel date={day}/>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
  {data.ready&&!changing&&eventSearch.controls('일정·담당자·장소 검색 (Event, owner, location)',visible.length,dailyRows.length)}
  {adding&&<EventForm key={day+'new'} day={day} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setAdding(false)}/>}
