@@ -11,6 +11,17 @@ const field='w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white 
 export function WorkflowOverview({projects,onNavigate,allowed,current,loading=false,sample=false}){
  const stages=WORKFLOW.filter(([key])=>!allowed||allowed.includes(key))
  if(!stages.length)return null
+ if(current)return <section className="stage-strip">
+  <div className="stage-total"><b>프로젝트 단계 (Stages)</b>
+   <span>{sample?'예시 데이터 (Examples)':loading?'조회 중… (Loading…)':<>핵심 (Core) {projects.length} · 세부 (Subprojects) {projects.reduce((n,p)=>n+(p.subprojects?.length||0),0)}</>}</span>
+  </div>
+  <nav aria-label="프로젝트 단계 (Project stages)">
+   {stages.map(([key,ko,en,Icon])=><button key={key} type="button" aria-current={current===key?'step':undefined} onClick={()=>{if(current!==key)onNavigate(key)}}>
+    <Icon size={19} aria-hidden="true"/><span>{ko}<small>({en})</small></span>
+    <strong>{loading||sample?'—':projects.filter(p=>stageOf(p)===key).length}</strong>
+   </button>)}
+  </nav>
+ </section>
  return <section className={box+' space-y-3'}>
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h2 className="text-xl font-semibold">{current?'프로젝트 (Projects)':'프로젝트 진행 현황 (Project progress)'}</h2>
