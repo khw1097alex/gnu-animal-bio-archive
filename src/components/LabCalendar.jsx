@@ -1,3 +1,4 @@
+import {useListSearch} from './ListSearch'
 import {holidays} from '../services/koreanHolidays'
 import {displayTerm} from '../services/displayTerm'
 import {createPortal} from 'react-dom'
@@ -186,7 +187,21 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
  const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
  const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
- const visible=data.rows.filter(x=>x.date===day).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||a.title.localeCompare(b.title))
+ const eventSearch=useListSearch()
+ const dailyRows=data.rows.filter(x=>x.date===day).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||a.title.localeCompare(b.title))
+ const visible=eventSearch.filter(dailyRows,x=>[x.title,x.ownerName,x.location,labels[x.category],statusLabels[x.status]])
+ const changing=busy||adding||Boolean(editing)
+ function visit(date){
+  if(changing||!/^20\d\d-\d\d-\d\d$/.test(date))return
+  setMonth(date.slice(0,7))
+  select(date)
+  eventSearch.clear()
+ }
+ function stepDay(offset){
+  const date=new Date(day+'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate()+offset)
+  visit(date.toISOString().slice(0,10))
+ }
  const canEdit=x=>isAdmin||x.ownerUid===userUid
  function select(d){setDay(d);setAdding(false);setEditing(null);setError('')}
  function openDate(d){if(onSelectDate)onSelectDate(d);else select(d)}
@@ -200,7 +215,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
   try{
    if(existing){await runTransaction(db,async tx=>{const ref=doc(db,'lab_calendar',month,'events',existing.id),s=await tx.get(ref);if(!s.exists()||(!isAdmin&&s.data().ownerUid!==userUid)||s.data().updatedAt?.seconds!==existing.updatedAt?.seconds||s.data().updatedAt?.nanoseconds!==existing.updatedAt?.nanoseconds)throw Error('일정이 변경되었습니다. 다시 선택하세요. (Event changed.)');tx.update(ref,payload)})}
    else await addDoc(collection(db,'lab_calendar',month,'events'),{...payload,ownerUid:userUid,ownerName:memberName||auth.currentUser.displayName||'Researcher',createdAt:serverTimestamp()})
-   setAdding(false);setEditing(null)
+   eventSearch.clear();setAdding(false);setEditing(null)
   }catch(e){setError('저장 실패 (Save failed): '+(e.code||e.message))}finally{setBusy(false)}
  }
  return <section className="space-y-4">{attendance.loaders}
@@ -219,10 +234,15 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  {holiday&&<span title={holiday} aria-label={holiday} className="rounded bg-red-50 px-0.5 text-[10px] font-semibold leading-tight text-red-800 [overflow-wrap:anywhere] sm:text-xs">{holiday.startsWith('대체공휴일')?'대체공휴일':holiday}</span>}
  {events.slice(0,2).map(x=><CalendarEntry lookup={lookup} key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry lookup={lookup} more items={events.slice(2)}/>}{isAdmin&&showAttendanceOn(d)&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
  </section>}
- {boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-[#72582D]">{day} · 실험실 일일 상황판 (Daily lab board)</h2><p className="text-xs text-slate-600">(Daily Laboratory Board)</p></div><button type="button" className={btn} disabled={!data.ready||busy} onClick={()=>{setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> {isAdmin?'일정 등록 (Add Event)':'실험 일정 등록 (Add Experiment)'}</button></div>
- <div className="flex flex-wrap items-center gap-2"><label className="text-sm">조회 날짜 (Date)<input type="date" className={field} value={day} min="2000-01-01" max="2099-12-31" onChange={e=>{if(e.target.value){setMonth(e.target.value.slice(0,7));select(e.target.value)}}}/></label><button type="button" className={outline} onClick={()=>{setMonth(today().slice(0,7));select(today())}}>오늘 (Today)</button></div><HolidayLabel date={day}/>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
+ {boardOnly&&<section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold text-[#72582D]">{day} · 실험실 일일 상황판 (Daily lab board)</h2><p className="text-xs text-slate-600">(Daily Laboratory Board)</p></div><button type="button" className={btn} disabled={!data.ready||busy} onClick={()=>{eventSearch.clear();setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> {isAdmin?'일정 등록 (Add Event)':'실험 일정 등록 (Add Experiment)'}</button></div>
+ <div className="flex flex-wrap items-center gap-2"><label className="text-sm">조회 날짜 (Date)<input type="date" className={field} value={day} min="2000-01-01" max="2099-12-31" disabled={changing} onChange={e=>visit(e.target.value)}/></label>
+ <button type="button" className={outline} disabled={changing||day==='2000-01-01'} onClick={()=>stepDay(-1)}>‹ 전날 (Prev)</button>
+ <button type="button" className={outline} disabled={changing} onClick={()=>visit(today())}>오늘 (Today)</button>
+ <button type="button" className={outline} disabled={changing||day==='2099-12-31'} onClick={()=>stepDay(1)}>다음 날 (Next) ›</button>
+ </div><HolidayLabel date={day}/>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
+ {data.ready&&!changing&&eventSearch.controls('일정·담당자·장소 검색 (Event, owner, location)',visible.length,dailyRows.length)}
  {adding&&<EventForm key={day+'new'} day={day} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setAdding(false)}/>}
- {['lab','experiment'].map(group=><div key={group} className="space-y-2"><h3 className="font-semibold text-sm">{group==='lab'?'연구실 주요 일정 (Lab Events)':'연구원 실험 일정 (Experiments)'}</h3>{visible.filter(x=>(x.category==='experiment')===(group==='experiment')).map(x=><article key={x.id} className="rounded-lg border border-[#E4E7EC] p-3 space-y-1 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><b className="break-words">{x.title}</b><span className="text-xs text-slate-600">{statusLabels[x.status]}</span></div><p className="text-xs text-slate-600">{x.start||'시간 미정 (TBD)'}{x.end?' – '+x.end:''} · {x.ownerName} · {labels[x.category]}</p>{x.location&&<p className="break-words">장소·장비 (Location and equipment): {x.location}</p>}{x.notes&&<p className="whitespace-pre-wrap break-words">{x.notes}</p>}{canEdit(x)&&<button type="button" className={outline} onClick={()=>{setEditing(x.id);setAdding(false);setError('')}}>수정 (Edit)</button>}{editing===x.id&&<EventForm key={x.id} day={day} existing={x} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setEditing(null)}/>}</article>)}{data.ready&&!visible.some(x=>(x.category==='experiment')===(group==='experiment'))&&<p className="text-xs text-slate-500">등록 일정 없음 (No events)</p>}</div>)}
+ {['lab','experiment'].map(group=><div key={group} className="space-y-2"><h3 className="font-semibold text-sm">{group==='lab'?'연구실 주요 일정 (Lab Events)':'연구원 실험 일정 (Experiments)'}</h3>{visible.filter(x=>(x.category==='experiment')===(group==='experiment')).map(x=><article key={x.id} className="rounded-lg border border-[#E4E7EC] p-3 space-y-1 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><b className="break-words">{x.title}</b><span className="text-xs text-slate-600">{statusLabels[x.status]}</span></div><p className="text-xs text-slate-600">{x.start||'시간 미정 (TBD)'}{x.end?' – '+x.end:''} · {x.ownerName} · {labels[x.category]}</p>{x.location&&<p className="break-words">장소·장비 (Location and equipment): {x.location}</p>}{x.notes&&<p className="whitespace-pre-wrap break-words">{x.notes}</p>}{canEdit(x)&&<button type="button" className={outline} onClick={()=>{setEditing(x.id);setAdding(false);setError('')}}>수정 (Edit)</button>}{editing===x.id&&<EventForm key={x.id} day={day} existing={x} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setEditing(null)}/>}</article>)}{data.ready&&!visible.some(x=>(x.category==='experiment')===(group==='experiment'))&&<p className="text-xs text-slate-500">{eventSearch.active?'검색 결과 없음 (No matches)':'등록 일정 없음 (No events)'}</p>}</div>)}
  {isAdmin&&showAttendanceOn(day)&&<div className="border-t border-[#E4E7EC] pt-3"><h3 className="text-sm font-semibold">근무 현황 (Attendance)</h3>{attendance.error?<p className="text-xs text-red-700">근무 조회 실패 (Could not load attendance): {attendance.error}</p>:!attendance.ready?<p className="text-xs">근무 조회 중 (Loading)</p>:day>today()?<p className="text-xs text-slate-600">미래 일자는 집계하지 않습니다. (Future dates are excluded.)</p>:<DailyAttendance key={day} attendance={attendance} day={day}/>}<p className="mt-2 text-xs text-slate-600">지각·조퇴 등 중복 집계 가능 · 현재 승인 연구실원 기준 (Status counts can overlap. Based on active members.)</p></div>}{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<p className="text-xs text-slate-600">공유 일정은 승인 연구실원에게 공개됩니다. 근무 상세정보는 PI 및 본인만 확인할 수 있습니다. (Shared events are visible to approved members. Only you and the PI can view your attendance details.)</p></section>}
 
  </section>
