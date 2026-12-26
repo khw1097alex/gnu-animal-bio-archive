@@ -1,3 +1,4 @@
+import {useListSearch} from './ListSearch'
 import {deleteSubproject} from '../services/archiveService'
 import {Hint,GuideButton} from './Guide'
 import {displayTerm} from '../services/displayTerm'
@@ -159,7 +160,9 @@ export default function ResearchProjects({
   const majorOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.map(p=>String(p.year||'미지정')))).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))], [stageProjects])
   const middleOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor).map(p=>p.title).filter(Boolean))).sort()], [stageProjects,selectedMajor])
   const minorOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)).map(phaseLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))], [stageProjects,selectedMajor,selectedMiddle])
-  const filteredProjects = useMemo(() => stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[stageProjects,selectedMajor,selectedMiddle,selectedMinor])
+  const projectSearch=useListSearch()
+  const scopedProjects = useMemo(() => stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[stageProjects,selectedMajor,selectedMiddle,selectedMinor])
+  const filteredProjects=projectSearch.filter(scopedProjects,p=>[p.title,p.englishTitle,p.year,p.pl?.name,...(p.subprojects||[]).flatMap(s=>[s.title,s.englishTitle])])
 
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
@@ -326,6 +329,7 @@ export default function ResearchProjects({
           </form>
         )}
 
+        {projectSearch.controls('핵심·세부 프로젝트 검색 (Find projects and subprojects)',filteredProjects.length,scopedProjects.length)}
         {/* 3단 분류 체계 + 과제 바로가기 드롭다운 필터 */}
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1.55fr)] items-end pt-1">
           <div className="min-w-0 flex flex-col justify-end">
