@@ -22,7 +22,7 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
  const close=()=>{cancel();setOpen(false);expand({});setCore('')}
  const row='w-full min-w-0 rounded-md px-2 py-2 text-left text-sm break-words hover:bg-amber-50 focus-visible:outline focus-visible:outline-amber-300'
  const arrow=(label,expanded,toggle)=><button type="button" aria-label={label} aria-expanded={expanded} onClick={()=>{cancel();toggle()}}
-  className="shrink-0 w-9 rounded-lg text-[#805a15] hover:bg-amber-50"><span aria-hidden="true">{expanded?'▾':'▸'}</span></button>
+  className="shrink-0 w-9 rounded-lg text-[#805a15] hover:bg-amber-50"><ChevronDown className="nav-caret" size={15} aria-hidden="true"/></button>
  return <div className="gold-project"
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)&&!e.currentTarget.matches(':hover'))close()}}
   onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.currentTarget.querySelector('button').focus();close()}
@@ -96,11 +96,11 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
    </button>
    <nav aria-label="주요 메뉴 (Main menu)" data-open={panel==='mobile'}>
     {group(['dashboard','schedule','projects','members','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
-    <button className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}><MenuLabel label="관리 (Manage)"/><ChevronDown size={15}/></button>
+    <button data-selected={[...staffKeys,...teamKeys,"approvals"].includes(activeTab)} className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}><MenuLabel label="관리 (Manage)"/><ChevronDown size={15}/></button>
     <div className="gold-management" data-open={panel==='manage'}>{management}</div>
    </nav>
    <button className="gold-profile" data-panel="profile" aria-label="내 계정 (Account)" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
-    <b>{name.slice(0,1)}</b><span>{name}</span><small>{researchRole}</small><ChevronDown size={15}/>
+    <b>{name.slice(0,1)}</b><span>{name}{researchRole&&<small>{researchRole}</small>}</span><ChevronDown size={15}/>
    </button>
    {panel==='profile'&&<div className="gold-account"><b>{name}</b><p>{user?.email}</p><button onClick={onLogout}><LogOut size={16}/>로그아웃 (Sign out)</button></div>}
    <button className="gold-mobile" data-panel="mobile" aria-expanded={panel==='mobile'} aria-label="메뉴 (Menu)" onClick={()=>toggle('mobile')}>{panel==='mobile'?<X/>:<Menu/>}</button>

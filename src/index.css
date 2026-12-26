@@ -433,3 +433,45 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 [data-review-target]{border-radius:14px;outline:2px solid #c38b26;outline-offset:4px}
 .pi-results>section>button{min-height:48px}
 @media(max-width:660px){#pi-requests,[data-review-target]{scroll-margin-top:150px}}
+
+.gold-header{box-shadow:0 3px 14px #49361406}
+.gold-bar .gold-profile{font-size:14px;font-weight:600;color:#372c24;text-align:left;line-height:1.35}
+.gold-profile b{text-align:center;background:#fcf1d7;box-shadow:inset 0 0 0 1px #eed9ae}
+.gold-profile small{display:block;font-size:11px;letter-spacing:.08em;color:var(--gold);margin-top:2px}
+.gold-bar .gold-project button .nav-caret{display:block}
+.gold-bar button[aria-expanded=true]>.nav-caret,.gold-bar .manage[aria-expanded=true]>svg,.gold-profile[aria-expanded=true]>svg{transform:rotate(180deg)}
+.gold-bar button:focus-visible{outline:2px solid #ad802a;outline-offset:2px}
+.gold-bar .menu-label{font-weight:600;letter-spacing:-.025em}
+.gold-bar .menu-label small{margin-top:3px;font-size:11px;letter-spacing:0;color:#70675d}
+@media(min-width:1121px){
+ .gold-bar{width:96%;min-height:82px}
+ .gold-bar .gold-brand{gap:12px}
+ .gold-brand .mspt-logo{width:108px}
+ .gold-brand>span{font-size:16px;letter-spacing:-.025em}
+ .gold-brand i{letter-spacing:.22em;font-size:10px}
+ .gold-bar nav{gap:3px;align-self:stretch;color:#3c332b}
+ .gold-bar nav>button,.gold-bar .gold-project>div:first-child{height:54px;padding:0 11px;border:0;border-radius:12px;justify-content:center;gap:4px}
+ .gold-bar .gold-project{display:flex;align-items:center;height:100%}
+ .gold-bar .gold-project>div:first-child{padding-right:3px}
+ .gold-bar .gold-project>div:first-child button{height:54px;border:0}
+ .gold-bar .gold-project>div:first-child>button{width:24px}
+ .gold-bar nav>button:hover,.gold-bar .gold-project>div:first-child:hover{background:#faf7f0}
+ .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]),.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]){color:#815608;background:linear-gradient(115deg,#fff8e9,#faebca);box-shadow:inset 0 0 0 1px #eed8a8}
+ .gold-bar .gold-profile{border-left:1px solid var(--line);padding-left:18px}
+ .gold-bar .gold-profile span{max-width:76px}
+}
+@media(min-width:1121px) and (max-width:1310px){
+ .gold-bar .gold-brand{gap:9px}
+ .gold-brand .mspt-logo{width:92px}
+ .gold-brand>span{font-size:15px}
+ .gold-bar nav>button,.gold-bar .gold-project>div:first-child{padding-inline:7px}
+ .gold-bar .gold-project>div:first-child{padding-right:0}
+ .gold-bar .gold-profile{padding-left:12px}
+ .gold-bar .gold-profile span{max-width:58px;display:block}
+ .gold-bar .gold-profile small{display:block}
+}
+@media(max-width:1120px){
+ .gold-bar nav>button,.gold-bar .gold-project>div:first-child button{border:0;border-radius:10px}
+ .gold-bar nav button[aria-current]{background:#fcf0d7}
+ .gold-bar .gold-mobile,.gold-bar .gold-profile{min-height:44px}
+}
