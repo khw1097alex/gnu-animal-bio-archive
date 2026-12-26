@@ -1,3 +1,4 @@
+import PageTitle from './components/PageTitle'
 import {useListSearch} from './components/ListSearch'
 import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
@@ -141,7 +142,7 @@ export default function App({user,access,enabled,handleLogout}) {
         onLogout={handleLogout}
       />
 
-      <main className="mx-auto w-full max-w-[1350px] min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8 space-y-6">
+      <main data-workspace={effectiveTab==='dashboard'?undefined:effectiveTab} className="mx-auto w-full max-w-[1350px] min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8 space-y-6">
         {/* 인증/권한 오류 안내 배너 */}
         {errorBanner && (
           <div className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -175,7 +176,7 @@ export default function App({user,access,enabled,handleLogout}) {
           <div className="dashboard-panels">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
-        {effectiveTab==='schedule' && <><button type="button" className="mb-3 text-sm underline" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기 (Back to dashboard)</button><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
+        {effectiveTab==='schedule' && <><PageTitle page="schedule"><button type="button" className="page-secondary" onClick={()=>navigate('dashboard')}>← 대시보드로 돌아가기 (Back to dashboard)</button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
         {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice key={user.uid} isAdmin={isAdmin} account={user}
           senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
@@ -187,6 +188,7 @@ export default function App({user,access,enabled,handleLogout}) {
         </div>}
         {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>{showMembers(true);navigate('approvals')}}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
           <section className="space-y-4">
+          <PageTitle page={effectiveTab}/>
           <WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} current={effectiveTab} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>
           <ResearchProjects
             key={effectiveTab+'-'+navigationRevision}
@@ -326,8 +328,9 @@ function GroupNotice({isAdmin,account,senderName,projects}){
   }finally{setBusy(false)}
  }
  const field='mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3'
- return <section className="workspace-card space-y-5 rounded-xl border bg-white p-5">
-  <h1 className="text-xl font-bold text-[#72582D]">연구실 공지 · 단톡방 및 이메일 (Lab notices · Group chat and email)</h1>
+ return <section className="space-y-5">
+  <PageTitle page="groupNotice"/>
+  <div className="workspace-card space-y-5 rounded-xl border bg-white p-5">
   <p className="text-sm break-words">발신 계정 (Sender) · {senderName} {senderEmail}</p>
   <div className="grid gap-5 lg:grid-cols-2">
    <fieldset disabled={busy} onChange={()=>setStatus('')} className="min-w-0 space-y-4 text-sm">
@@ -344,7 +347,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
    </fieldset>
    <div className="min-w-0 space-y-4 text-sm">
     <h2 className="font-semibold">메시지 미리보기 (Preview)</h2>
-    <div className="rounded-xl bg-[#B2C7D9] p-4"><p className="ml-auto w-fit max-w-full select-all whitespace-pre-wrap break-words rounded-xl rounded-tr-none bg-[#FEE500] p-3 leading-relaxed text-slate-900">{title.trim()||body.trim()?message:'공지 제목과 내용을 입력하면 여기에 표시됩니다. (Your title and message will appear here.)'}</p></div>
+    <div className="rounded-xl bg-[#faf6ee] border border-[#ecdfca] p-4"><p className="ml-auto w-fit max-w-full select-all whitespace-pre-wrap break-words rounded-xl rounded-tr-none bg-[#ffeab9] p-3 leading-relaxed text-slate-900">{title.trim()||body.trim()?message:'공지 제목과 내용을 입력하면 여기에 표시됩니다. (Your title and message will appear here.)'}</p></div>
     <div className="flex flex-wrap gap-2">
      {canShare&&<button type="button" disabled={!ready} className="rounded-lg bg-[#FEE500] px-4 py-2 font-semibold text-slate-900 disabled:opacity-50" onClick={()=>deliver(false)}>공유 메뉴 열기 (Share)</button>}
      <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>공지 복사 (Copy notice)</button>
@@ -373,6 +376,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
     </fieldset>
     <p role="status" className="font-semibold">{status}</p>
    </div>
+  </div>
   </div>
  </section>
 }
@@ -422,7 +426,7 @@ function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
  </section>
  const loading=!members||Object.keys(queues).length<JSON.parse(ids).length*2
  return <section className="space-y-4">
-  <h1 className="text-2xl font-bold">통합 승인관리 (Approval center)</h1>
+  <PageTitle page="approvals"/>
   <nav className="flex flex-wrap gap-2">{[[false,'승인 대기 (Pending approvals)'],[true,'처리 내역 · 연구실원 관리 (Members)']].map(([v,label])=><button key={label} type="button" aria-pressed={memberPanel===v} className={button+(memberPanel===v?' bg-[#72582D] text-white':' bg-white')} onClick={()=>showMembers(v)}>{label}</button>)}</nav>
   {memberPanel?<UserManagement enabled={enabled}/>:<>
   <label>근무 기준 월 (Attendance month) <input className={button} type="month" value={month} onChange={e=>{if(/^20\d\d-\d\d$/.test(e.target.value))select(e.target.value)}}/> · 성과 (Performance) {period} · 가입 전체 (All applications)</label>
