@@ -224,12 +224,46 @@ html, body, button, input, select, textarea, .break-all {
  .gold-bar nav>button:not(.manage),.gold-project>div:first-child button{height:auto;min-height:48px;text-align:left}
 }
 @media(max-width:620px){
- .gold-intro>div+div{flex-wrap:wrap}
+ .gold-intro>div+div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;align-items:stretch}
+ .gold-intro button{justify-content:center;padding:9px 4px;gap:5px}
  .gold-home .gold-event{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:10px 0}
  .gold-event i,.gold-event>svg{display:none}
  .gold-event em{grid-column:2;justify-self:start}
- .gold-home .gold-rate b{font-size:15px}
+ .gold-home .gold-rate b{font-size:16px}
  .gold-home .today-heading,.gold-home h3{font-size:17px}
  .gold-rate span small{font-size:12px}
  .gold-rate svg{padding:5px}
+}
+
+.dashboard-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:stretch}
+.dashboard-panels:empty{display:none}
+.dashboard-panels>section{min-width:0;overflow-wrap:anywhere}
+.dashboard-panels>section:only-child{grid-column:1/-1}
+@media(min-width:1280px){
+ .dashboard-panels{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dashboard-panels>section{padding:20px}
+}
+.gold-grid,.gold-left,.gold-right{align-items:stretch}
+.gold-left>.gold-hero,.gold-right>article{flex-grow:1}
+.gold-intro>div+div{align-items:stretch}
+.gold-rate i,.gold-event time{flex-shrink:0}
+@media(max-width:640px){
+ .gold-home{font-size:16px}
+ .gold-home article,.gold-hero{padding:16px}
+ .gold-home .gold-rate{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;padding:14px 0;align-items:start}
+ .gold-rate i{grid-row:1/3}
+ .gold-home .gold-rate strong{grid-column:2;text-align:left}
+ .gold-rate strong small{display:inline;margin-left:5px}
+ .gold-home .gold-rate span small,.gold-home .gold-event small,.gold-home .lab-label small{font-size:13px;line-height:1.45}
+ .gold-home .gold-event{font-size:16px;line-height:1.5}
+ .gold-hero .gold-event time{font-size:14px;width:auto}
+ .gold-hero>svg{opacity:.34}
+ .gold-hero .board-link,.gold-home h3 button,.lab-calendar-head button,.workspace-button{min-height:44px}
+ .lab-month button{width:44px}
+ .workspace-field,main input:not([type=checkbox]):not([type=radio]),main select,main textarea{font-size:16px;max-width:100%}
+ .dashboard-panels .text-xs{font-size:13px;line-height:1.5}
+ .dashboard-panels .text-sm{font-size:15px;line-height:1.55}
+ .workspace-calendar-grid>p{font-size:11px;line-height:1.4}
+ .workspace-calendar-day>span:first-child{font-size:14px}
+ .workspace-calendar-day>.truncate{padding-inline:1px}
 }
