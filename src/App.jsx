@@ -275,6 +275,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
  const valid=!!start&&!!end&&end>start
  const stamp=t=>t.replace(/[-:]/g,'')+'00'
  const schedule=event&&valid?'\n\n일시 (한국 시간) (Date and time, KST) '+start.replace('T',' ')+' ~ '+end.replace('T',' ')+(place.trim()?'\n장소 (Location) '+place.trim():''):''
+ const previewTime=new Date()
  const message=subject+'\n\n'+body.trim()+schedule+signature
  const ready=!!title.trim()&&!!body.trim()&&!busy&&(!event||valid)
  const calendar=(guests)=>'https://calendar.google.com/calendar/render?'+new URLSearchParams({
@@ -347,7 +348,20 @@ function GroupNotice({isAdmin,account,senderName,projects}){
    </fieldset>
    <div className="min-w-0 space-y-4 text-sm">
     <h2 className="font-semibold">메시지 미리보기 (Preview)</h2>
-    <div className="rounded-xl bg-[#faf6ee] border border-[#ecdfca] p-4"><p className="ml-auto w-fit max-w-full select-all whitespace-pre-wrap break-words rounded-xl rounded-tr-none bg-[#ffeab9] p-3 leading-relaxed text-slate-900">{title.trim()||body.trim()?message:'공지 제목과 내용을 입력하면 여기에 표시됩니다. (Your title and message will appear here.)'}</p></div>
+    <div className="rounded-2xl bg-[#B2C7D9] px-4 py-5 sm:px-6 sm:py-6">
+     <div className="mx-auto mb-5 w-fit rounded-full bg-[#435c72]/65 px-3 py-1 text-xs text-white">
+      {new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'}).format(previewTime)}
+     </div>
+     <div className="flex items-end justify-end gap-2">
+      <span className="shrink-0 pb-0.5 text-[11px] text-[#32495b]">
+       {new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hour12:true}).format(previewTime)}
+      </span>
+      <div className="relative min-w-0 max-w-[80%] rounded-[14px] rounded-tr-[4px] bg-[#FEE500] px-3.5 py-2.5 text-[15px] leading-[1.55] text-[#191919] shadow-sm">
+       <svg aria-hidden="true" className="absolute -right-2 top-0" width="12" height="15" viewBox="0 0 12 15"><path fill="#FEE500" d="M0 0H12Q6 3 2 15H0Z"/></svg>
+       <p className="select-all whitespace-pre-wrap [overflow-wrap:anywhere]">{title.trim()||body.trim()?message:'공지 제목과 내용을 입력하면 여기에 표시됩니다. (Your title and message will appear here.)'}</p>
+      </div>
+     </div>
+    </div>
     <div className="flex flex-wrap gap-2">
      {canShare&&<button type="button" disabled={!ready} className="rounded-lg bg-[#FEE500] px-4 py-2 font-semibold text-slate-900 disabled:opacity-50" onClick={()=>deliver(false)}>공유 메뉴 열기 (Share)</button>}
      <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>공지 복사 (Copy notice)</button>
