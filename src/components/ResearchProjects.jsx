@@ -161,9 +161,14 @@ export default function ResearchProjects({
   const middleOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor).map(p=>p.title).filter(Boolean))).sort()], [stageProjects,selectedMajor])
   const minorOptions = useMemo(() => ['전체',...Array.from(new Set(stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)).map(phaseLabel))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))], [stageProjects,selectedMajor,selectedMiddle])
   const projectSearch=useListSearch()
+  const [filtersOpen,setFiltersOpen]=useState(false)
+  const filterCount=[selectedMajor,selectedMiddle,selectedMinor].filter(v=>v!=='전체').length
   const scopedProjects = useMemo(() => stageProjects.filter(p=>(selectedMajor==='전체'||String(p.year||'미지정')===selectedMajor)&&(selectedMiddle==='전체'||p.title===selectedMiddle)&&(selectedMinor==='전체'||phaseLabel(p)===selectedMinor)),[stageProjects,selectedMajor,selectedMiddle,selectedMinor])
   const filteredProjects=projectSearch.filter(scopedProjects,p=>[p.title,p.englishTitle,p.year,p.pl?.name,...(p.subprojects||[]).flatMap(s=>[s.title,s.englishTitle])])
-
+  const shortcuts=filteredProjects.flatMap(p=>[
+    {id:p.id,label:'['+p.year+'] '+p.title+' · '+phaseLabel(p)},
+    ...(workflowStage==='projects'?(p.subprojects||[]).map(s=>({id:p.id,sub:s.id,label:'↳ '+s.title+' · '+p.title})):[])
+  ])
   const selectedProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
     [projects, selectedProjectId],
@@ -252,19 +257,9 @@ export default function ResearchProjects({
   return (
     <section className="space-y-6">
       {/* 상단 연구 분류 체계 필터 패널 */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <FolderTree className="h-5 w-5 text-emerald-700" />
-              <h2 className="text-base font-bold text-slate-900">
-                {workflowStage==='projects'?'수행 중인 핵심 프로젝트 (Active core projects)':workflowStage==='planning'?'기획 중인 프로젝트 (Projects in planning)':'종료된 프로젝트 (Closed projects)'}
-              </h2>
-            </div>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {workflowStage==='projects'?'핵심 프로젝트를 열고 세부 프로젝트를 선택해 실험을 설계하고 결과를 기록하세요. (Open a core project and choose a subproject to plan experiments and record results.)':workflowStage==='planning'?'제안서와 관련 자료를 정리하고, 과제가 선정되면 수행 단계로 이동하세요. (Organize proposals and references. Move funded projects to execution.)':'종료된 프로젝트의 발표, 특허, 논문과 기술이전 실적을 관리하세요. (Manage presentations, patents, papers and technology transfers for closed projects.)'}
-            </p>
-          </div>
+      <div className="workspace-card project-tools space-y-4">
+        <div className="project-heading">
+          <h2>핵심 프로젝트 <small>(Core Projects)</small></h2>
 
           {isAdmin && (
             <button
@@ -280,7 +275,7 @@ export default function ResearchProjects({
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
-                  <span>{stageConfig[1]} 단계 프로젝트 등록 (Register project)</span>
+                  <span>프로젝트 등록 (Add Project)</span>
                 </>
               )}
             </button>
@@ -329,13 +324,31 @@ export default function ResearchProjects({
           </form>
         )}
 
-        {projectSearch.controls('핵심·세부 프로젝트 검색 (Find projects and subprojects)',filteredProjects.length,scopedProjects.length)}
+        <div className="project-lookup">
+          {projectSearch.controls('핵심·세부 검색 (Search projects)',filteredProjects.length,scopedProjects.length)}
+          <label>바로 열기 (Quick open)
+           <select value="" disabled={!shortcuts.length} onChange={e=>{
+            if(!e.target.value)return
+            const item=shortcuts[Number(e.target.value)]
+            setQuickSub(item.sub||'')
+            setSelectedProjectId(item.id)
+            setDetailTab(item.sub?'subprojects':entryTab)
+            window.scrollTo(0,0)
+           }}>
+            <option value="">선택 (Select)</option>
+            {shortcuts.map((item,i)=><option key={i} value={i}>{item.label}</option>)}
+           </select>
+          </label>
+          <button type="button" className="page-secondary" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(!filtersOpen)}>필터 (Filters) {filterCount||''} {filtersOpen?'▴':'▾'}</button>
+        </div>
+        {(filterCount>0||projectSearch.active)&&<div className="filter-summary">
+         <span>{[selectedMajor,selectedMiddle,selectedMinor].filter(x=>x!=='전체').join(' · ')}</span>
+         <button type="button" onClick={()=>{handleMajorChange('전체');projectSearch.clear()}}>전체 초기화 (Reset all)</button>
+        </div>}
         {/* 3단 분류 체계 + 과제 바로가기 드롭다운 필터 */}
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1.55fr)] items-end pt-1">
-          <div className="min-w-0 flex flex-col justify-end">
-            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">개시연도 (Start year)</span><span className="block font-normal text-slate-500">(Start Year)</span>
-            </label>
+        {filtersOpen&&<div className="project-filters">
+          <label>개시연도 (Start year)
+
             <select
               value={selectedMajor}
               onChange={(e) => handleMajorChange(e.target.value)}
@@ -347,11 +360,9 @@ export default function ResearchProjects({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="min-w-0 flex flex-col justify-end">
-            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">핵심 프로젝트명 (Core project title)</span><span className="block font-normal text-slate-500">(Core Project Title)</span>
-            </label>
+          </label>
+          <label>핵심 프로젝트 (Core project)
+
             <select
               value={selectedMiddle}
               onChange={(e) => handleMiddleChange(e.target.value)}
@@ -363,11 +374,9 @@ export default function ResearchProjects({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="min-w-0 flex flex-col justify-end">
-            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-slate-600">
-              <span className="block break-keep">연차 (Project year)</span><span className="block font-normal text-slate-500">(Project Year)</span>
-            </label>
+          </label>
+          <label>연차 (Project year)
+
             <select
               value={selectedMinor}
               onChange={(e) => setSelectedMinor(e.target.value)}
@@ -379,34 +388,14 @@ export default function ResearchProjects({
                 </option>
               ))}
             </select>
-          </div>
-          <div className="min-w-0 flex flex-col justify-end">
-            <label className="mb-1.5 flex min-h-9 flex-col justify-end text-xs font-semibold leading-tight text-[#8B6F3D]">
-              <span className="block break-keep">핵심 프로젝트 바로 열기 (선택) (Open core project directly)</span><span className="block font-normal text-slate-500">(Open Core Project)</span>
-            </label>
-            <select
-              value=""
-              onChange={(e) => {
-                if (e.target.value) {
-                  setSelectedProjectId(e.target.value)
-                  setDetailTab(entryTab)
-                }
-              }}
-              className="w-full min-w-0 h-11 rounded-xl border border-[#CBB78E] bg-[#FAF8F3] px-3 text-sm text-[#72582D] focus:border-[#A6864A] focus:bg-white focus:outline-none"
-            >
-              <option value="">프로젝트 선택 (Select Project)</option>
-              {filteredProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.year}] {p.title} · {phaseLabel(p)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+          </label>
+        </div>}
+
       </div>
 
       {/* 프로젝트 카드 목록 */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {!filteredProjects.length&&<p className="workspace-card p-5 text-center text-sm">{filterCount||projectSearch.active?'조건에 맞는 프로젝트가 없습니다. (No matching projects.)':'이 단계에 등록된 프로젝트가 없습니다. (No projects in this stage.)'}</p>}
+      <div className="project-results grid gap-4 md:grid-cols-2">
         {filteredProjects.map((proj) => {
           const role = getProjectRole(userEmail, proj)
           const roleMeta = ROLE_LABEL[role]
@@ -423,20 +412,18 @@ export default function ResearchProjects({
           return (
             <article
               key={proj.id}
-              onPointerEnter={e=>{if(e.pointerType==='mouse'&&workflowStage==='projects')expandCard(proj.id)}}
-              onPointerLeave={e=>{if(e.pointerType==='mouse'&&!e.currentTarget.contains(document.activeElement))expandCard('')}}
-              onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))expandCard('')}}
+
               onKeyDown={e=>{if(e.key==='Escape')expandCard('')}}
               onClick={() => {
                 setSelectedProjectId(proj.id)
                 setDetailTab(entryTab)
               }}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-400 hover:shadow-sm cursor-pointer"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-[#c89a47] hover:shadow-sm cursor-pointer"
             >
               <div>
                 {/* 대분류 > 중분류 > 소분류 (연도) 경로 배지 */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
+                  <span className="text-[11px] font-semibold text-[#79551a] bg-[#fff8e8] border border-[#efdbac] rounded-full px-2.5 py-0.5">
                     {proj.year} · {phaseLabel(proj)}{proj.participationType&&PARTICIPATION_TYPES[proj.participationType]?' · '+PARTICIPATION_TYPES[proj.participationType]:''}
                   </span>
                   <span
@@ -468,15 +455,15 @@ export default function ResearchProjects({
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span>문헌 (Literature) {(proj.literature || []).length}건</span>
                     <span>
                       체크리스트 (Checklist) {doneChecklist}/{totalChecklist}
                     </span>
                     <span>실적 (Results) {(proj.achievements || []).length}건</span>
                   </div>
-                  <button type="button" className="font-semibold text-emerald-700">
-                    {workflowStage==='projects'?'세부 프로젝트 (Subprojects) '+(proj.subprojects||[]).length+'건 · 실험 보기 (items · Experiments)':workflowStage==='planning'?'기획 기록 보기 (View planning notes)':'후속 성과 보기 (View follow-up results)'} →
+                  <button type="button" className="font-semibold text-[#805a15]">
+                    {workflowStage==='projects'?'세부 프로젝트 (Subprojects) '+(proj.subprojects||[]).length+'건':workflowStage==='planning'?'기획 기록 보기 (View planning notes)':'후속 성과 보기 (View follow-up results)'} →
                   </button>
                 </div>
               </div>
