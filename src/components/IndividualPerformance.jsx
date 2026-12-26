@@ -1,3 +1,4 @@
+import PageTitle from './PageTitle'
 import {useListSearch,memberFields} from './ListSearch'
 import {Hint} from './Guide'
 import {displayTerm} from '../services/displayTerm'
@@ -378,7 +379,7 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
  async function addGoal(e){e.preventDefault();if(!canStudent||locked)return;const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(!Object.hasOwn(indicators,val(f,'category'))||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
- return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">개인성과관리 (My performance)</h1><p className="text-sm text-slate-600">(Individual Performance Management)</p></div>
+ return <section className="space-y-4"><PageTitle page="individual"/>
  {enabled&&!isAdmin&&userUid&&<PerformanceAlerts uid={userUid}/>}
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
  <div className={panel+' grid gap-3 sm:grid-cols-3'}>{isAdmin&&<label className="text-sm">연구실원 (Researcher)<select className={field} value={selected} onChange={e=>{setSelected(e.target.value);setError('')}}><option value="">선택 (Select)</option>{members.map(r=><option key={r.id} value={r.id}>{r.profile?.name} / {r.profile?.englishName} · {r.role}</option>)}</select></label>}<label className="text-sm">연도 (Year)<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label><label className="text-sm">반기 (Half-year)<select className={field} value={half} onChange={e=>setHalf(Number(e.target.value))}><option value={1}>상반기 (Jan–Jun)</option><option value={2}>하반기 (Jul–Dec)</option></select></label></div>
@@ -499,7 +500,7 @@ export function OverallPerformance({enabled,isAdmin,projects,projectNotice}){
  const period=year+'-H'+half
  const months=Array.from({length:6},(_,i)=>year+'-'+String(i+1+(half-1)*6).padStart(2,'0'))
  return <section className="min-w-0 space-y-4">
-  <h1 className="text-2xl font-bold">전체 관리 · 성과관리 (Lab management · Performance)</h1>
+  <PageTitle page="performance"/>
   <div className={panel+' flex flex-wrap gap-4 items-end'}>
    <label>연도 (Year)<input className={field} type="number" min="2000" max="2099" value={year} onChange={e=>setYear(e.target.value)}/></label>
    <label>평가 기간 (Review period)<select className={field} value={half} onChange={e=>setHalf(e.target.value)}><option value="1">상반기 (First half)</option><option value="2">하반기 (Second half)</option></select></label>
