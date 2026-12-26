@@ -1,3 +1,4 @@
+import PageTitle from './PageTitle'
 import {useListSearch,memberFields} from './ListSearch'
 import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, runTransaction } from 'firebase/firestore'
@@ -69,7 +70,7 @@ export function UserManagement({enabled,pendingOnly=false}){
  const {records,loading,error}=useMemberRecords(true)
  const [filter,setFilter]=useState(pendingOnly?'pending':'all'),[search,setSearch]=useState('')
  const matches=records.filter(r=>(filter==='all'||r.status===filter)&&[r.profile?.name,r.profile?.englishName,r.email,r.profile?.affiliation].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
- return <section className="space-y-4"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원 승인관리</h1><p className="text-sm text-slate-600">(Membership Approval · PI Only)</p></div>
+ return <section className="space-y-4"><div><h2 className="text-2xl font-bold text-[#72582D]">연구실원 승인관리</h2><p className="text-sm text-slate-600">(Membership Approval · PI Only)</p></div>
  {!enabled&&<p role="status" className="rounded-lg border border-[#D9DEE6] bg-[#F6F7F9] p-3 text-sm">승인 저장 및 학생 가입에는 Firebase 접근 설정 활성화가 필요합니다. (Activate Firebase access before registration.)</p>}
  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{Object.entries(statusNames).map(([k,v])=><button key={k} type="button" onClick={()=>setFilter(k)} className={'rounded-lg border p-3 text-left '+(filter===k?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')}><p className="text-xs">{v}</p><p className="text-2xl font-semibold text-[#72582D]">{records.filter(r=>r.status===k).length}</p></button>)}</div>
  <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} className={field+' flex-1'} placeholder="이름, 이메일, 소속 검색 (Search name, email, affiliation)"/><select value={filter} onChange={e=>setFilter(e.target.value)} className="rounded-lg border border-[#D9DEE6] p-2"><option value="all">전체 신청자 (All Applicants)</option>{Object.entries(statusNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
@@ -81,7 +82,7 @@ export function ApprovedMembers({isAdmin,user,ownRecord,enabled,onManage}){
  const directorySearch=useListSearch()
  const list=isAdmin?records.filter(r=>r.status==='active'):ownRecord?.status==='active'?[ownRecord]:[]
  const matches=isAdmin?directorySearch.filter(list,memberFields):list
- return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원 현황</h1><p className="text-sm text-slate-600">(Approved Members)</p></div>{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</div>
+ return <section className="space-y-4"><PageTitle page="members">{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</PageTitle>
  {isAdmin&&<div className={panel}><b>김현욱 (Hyun-Wook Kim) · PI</b><p className="text-sm text-slate-600">연구책임자 (Principal Investigator)</p></div>}
  {!isAdmin&&<p className="text-xs text-slate-600">개인정보 보호를 위해 본인의 등록 정보만 표시됩니다. (Only your own profile is displayed.)</p>}
  {!enabled&&<p>승인 시스템 활성화 필요 (Access activation required).</p>}
