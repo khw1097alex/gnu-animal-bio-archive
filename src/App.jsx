@@ -1,3 +1,4 @@
+import {useListSearch} from './components/ListSearch'
 import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
@@ -261,6 +262,8 @@ function GroupNotice({isAdmin,account,senderName,projects}){
   if(!byEmail.has(email))byEmail.set(email,{email,name:contact.name||contact.displayName||'프로젝트 참여자 (Project member)'})
  }
  const members=[...byEmail.values()]
+ const recipientSearch=useListSearch()
+ const shownContacts=recipientSearch.filter(members,m=>[m.name,m.email])
  const selected=members.filter(m=>chosen.includes(m.email)).map(m=>m.email)
  const recipients=[...new Set([...selected,...addresses.filter(validAddress)])]
 
@@ -351,7 +354,9 @@ function GroupNotice({isAdmin,account,senderName,projects}){
      <legend className="font-semibold">이메일 수신자 (Email recipients) · {recipients.length}명</legend>
      <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===selected.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택 (Select all)</label>
      {isAdmin?directory&&<p>{directory}</p>:<p>본인, PI 및 내 프로젝트 참여자입니다. 이전 참여자가 포함될 수 있으니 발송 전에 확인하세요. (Check project contacts before sending.)</p>}
-     <div className="max-h-52 divide-y overflow-y-auto">{members.map(m=><label key={m.email} className="flex items-center gap-2 py-2"><input type="checkbox" checked={selected.includes(m.email)} onChange={e=>choose(e.target.checked?[...selected,m.email]:selected.filter(v=>v!==m.email))}/><span className="break-all">{m.name} · {m.email}</span></label>)}</div>
+     {recipientSearch.controls('수신자 검색 (Find recipients)',shownContacts.length,members.length)}
+     <p role="status">선택 (Selected) {selected.length}명 · 전체 선택은 명단 전체에 적용됩니다. (Select all includes hidden contacts.)</p>
+     <div className="max-h-52 divide-y overflow-y-auto">{shownContacts.map(m=><label key={m.email} className="flex items-center gap-2 py-2"><input type="checkbox" checked={selected.includes(m.email)} onChange={e=>choose(e.target.checked?[...selected,m.email]:selected.filter(v=>v!==m.email))}/><span className="break-all">{m.name} · {m.email}</span></label>)}</div>
      {!isAdmin&&<label className="block">추가 이메일 (Additional emails)
       <input className={field} value={extra} onChange={e=>setExtra(e.target.value)} placeholder="여러 주소는 쉼표로 구분 (Comma-separated)" aria-invalid={invalid}/>
       {invalid&&<span role="alert" className="text-red-700">이메일 주소를 확인하세요. (Check email addresses.)</span>}

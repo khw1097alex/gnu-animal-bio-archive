@@ -1,3 +1,4 @@
+import {useListSearch,memberFields} from './ListSearch'
 import {Hint} from './Guide'
 import {displayTerm} from '../services/displayTerm'
 import {useEffect,useState,useCallback,useMemo} from 'react'
@@ -359,6 +360,8 @@ function LeaveBoard({policy,initialUid,isAdmin,userUid,members,today,year,setYea
 export default function Attendance({userUid,isAdmin,enabled,initialUid='',initialDate=''}){
  const today=useDay(),now=useClock(),policyState=useAttendancePolicy(enabled),[month,setMonth]=useState((initialDate||dateKST()).slice(0,7)),[selected,setSelected]=useState(initialDate||dateKST()),[person,setPerson]=useState(initialUid),[type,setType]=useState('lab'),[note,setNote]=useState(''),[year,setYear]=useState((initialDate||today).slice(0,4)),kind='correction',[busy,setBusy]=useState(false),[error,setError]=useState(''),[showRequest,setShowRequest]=useState(false),[reviewNote,setReviewNote]=useState('')
  const dir=useLive(['lab_users'],Boolean(isAdmin&&enabled)),members=dir.rows.filter(r=>r.status==='active')
+ const rosterSearch=useListSearch()
+ const rosterMatches=rosterSearch.filter(members,memberFields)
  const uid=isAdmin?person:userUid,valid=Boolean(uid&&enabled&&/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(month))
  const data=useMonth(uid,month,valid),current=useMonth(userUid,today.slice(0,7),enabled&&!isAdmin&&!!userUid)
  const todayRecord=current.days.find(x=>x.id===today),todayRequest=current.requests.find(x=>x.id===today),r=data.requests.find(x=>x.id===selected),raw=data.days.find(x=>x.id===selected),d=effective(raw,r),ready=data.ready&&valid
@@ -400,7 +403,7 @@ export default function Attendance({userUid,isAdmin,enabled,initialUid='',initia
  {isAdmin&&enabled&&<AttendanceHeatmap month={month} enabled={enabled} onSelect={(uid,day)=>{setPerson(uid);setSelected(day)}}/>}
  {enabled&&userUid&&<LeaveBoard policy={policyState.ready&&!policyState.error?policyState.policy:undefined} initialUid={initialUid} key={userUid+year+isAdmin} {...{userUid,isAdmin,dir,members,year,setYear,today}}/>}
  {isAdmin&&enabled&&policyState.ready&&<PolicyEditor key={policyState.policy?.updatedAt?.seconds||'default'} state={policyState} enabled={enabled}/>}
- {isAdmin&&enabled&&<section className={panel}><h3 className="font-semibold">연구실원 상세 조회 (Member details) · {today}</h3><p className="text-xs text-slate-600">Daily Member Attendance · PI Only</p>{members.map(p=><RosterRow key={p.id+today} p={p} day={today} onSelect={id=>{setPerson(id);setMonth(today.slice(0,7));setSelected(today)}}/>)}{!members.length&&<p className="text-sm text-slate-500">승인 연구실원 없음 (No active members)</p>}</section>}
+ {isAdmin&&enabled&&<section className={panel}><h3 className="font-semibold">연구실원 상세 조회 (Member details) · {today}</h3><p className="text-xs text-slate-600">Daily Member Attendance · PI Only</p>{rosterSearch.controls('근무자 검색 (Find a member)',rosterMatches.length,members.length)}{rosterMatches.map(p=><RosterRow key={p.id+today} p={p} day={today} onSelect={id=>{setPerson(id);setMonth(today.slice(0,7));setSelected(today)}}/>)}{!members.length&&<p className="text-sm text-slate-500">승인 연구실원 없음 (No active members)</p>}</section>}
  <div className={panel+' grid gap-2 sm:grid-cols-2'}>{isAdmin&&<label className="text-sm">연구실원 (Member)<select className={field} value={person} onChange={e=>setPerson(e.target.value)}><option value="">선택 (Select)</option>{members.map(p=><option key={p.id} value={p.id}>{p.profile?.name} / {p.profile?.englishName}</option>)}</select></label>}<label className="text-sm">조회 월 (Month)<input type="month" className={field} value={month} min="2000-01" max="2099-12" onChange={e=>{if(e.target.value){setMonth(e.target.value);setSelected(e.target.value+'-01')}}}/></label></div>
  {dir.error&&<p className="text-red-700 text-sm">{dir.error}</p>}{data.error?<p className="text-red-700 text-sm">근무 데이터 조회 실패 (Check Firestore rules): {data.error}</p>:!uid?<p className={panel}>연구실원을 선택하세요. (Select member.)</p>:!ready?<p className={panel}>근무 데이터 연결 확인 중 (Loading attendance).</p>:<>
  <Stats data={totals(data.days,data.requests)}/><Calendar month={month} days={data.days} requests={data.requests} selected={selected} onSelect={setSelected} today={today}/>

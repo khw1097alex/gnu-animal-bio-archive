@@ -1,3 +1,4 @@
+import {useListSearch,memberFields} from './ListSearch'
 import {Hint} from './Guide'
 import {displayTerm} from '../services/displayTerm'
 import {AttendanceReference} from './Attendance'
@@ -437,6 +438,7 @@ function indicatorTotals(goals){
  return [...groups.values()].sort((a,b)=>a.key.localeCompare(b.key,'ko'))
 }
 function OverallRows({members,period,months,projects,projectNotice}){
+ const performanceSearch=useListSearch()
  const [data,setData]=useState({})
  const [selected,select]=useState('')
  const ids=JSON.stringify(members.map(m=>m.id).sort())
@@ -455,6 +457,7 @@ function OverallRows({members,period,months,projects,projectNotice}){
  if(failed.length)return <p role="alert" className={panel}>성과 조회 실패 (Could not load performance) · {failed.map(m=>m.name).join(', ')}. 누락을 방지하기 위해 합계 표시를 중지했습니다. (Totals hidden to avoid omissions.)</p>
  if(members.some(m=>!Array.isArray(data[m.id])))return <p className={panel}>개인별 성과를 불러오는 중입니다. (Loading individual results.)</p>
  const people=members.map(m=>({...m,goals:data[m.id],assignments:participation(projects,m.id,months)}))
+ const shownPeople=performanceSearch.filter(people,memberFields)
  const all={id:'',name:'전체 합계 (Grand total)',goals:people.flatMap(m=>m.goals),assignments:people.flatMap(m=>m.assignments)}
  const focus=people.find(m=>m.id===selected)||all
  const totals=memberTotals(all.goals,all.assignments)
@@ -464,11 +467,12 @@ function OverallRows({members,period,months,projects,projectNotice}){
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['연구실원 (Lab members)',people.length+'명'],['등록 목표 (Goals)',totals[0]+'건'],['최종 승인 (Final approvals)',totals[3]+'건'],['전체 달성률 (Overall attainment)',totals[4]]].map(([label,value])=><div key={label} className={panel}><p className="text-sm text-slate-600">{label}</p><b className="text-2xl">{value}</b></div>)}</div>
   <section className={panel}>
    <h2 className="font-semibold">연구원별 성과 현황 (Performance by researcher)</h2>
+   {performanceSearch.controls('연구원 검색 (Find a researcher)',shownPeople.length,people.length)}
    <p className="text-sm text-slate-600">이름을 선택하면 아래에서 개인별 실적을 볼 수 있습니다. 반기별 동일 지표를 합산하며 승인된 실적만 포함합니다. (Select a name for details. Matching metrics are combined for the half-year and only approved results count.)</p>
    {projectNotice&&<p role="status">{projectNotice}</p>}
    <div className="overflow-x-auto"><table className="w-full text-sm">
     <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-3">연구원 (Researcher)</th>{['등록 목표 (Goals)','목표 승인 대기 (Goal pending)','실적 승인 대기 (Result pending)','최종 승인 (Final approvals)','달성률 (Attainment)','핵심 참여 (Core projects)','세부 참여 (Subprojects)'].map(h=><th className={cell} key={h}>{h}</th>)}</tr></thead>
-    <tbody>{[...people,all].map(m=><tr key={m.id||'total'} className={'border-t border-slate-100 '+(m===focus?'bg-amber-50 ':'')+(m===all?'font-bold':'')}>
+    <tbody>{[...shownPeople,all].map(m=><tr key={m.id||'total'} className={'border-t border-slate-100 '+(m===focus?'bg-amber-50 ':'')+(m===all?'font-bold':'')}>
      <th scope="row" className="px-3 text-left whitespace-nowrap"><button type="button" aria-pressed={m===focus} className="text-[#72582D] underline underline-offset-4" onClick={()=>select(m.id)}>{m.name}</button></th>
      {memberTotals(m.goals,m.assignments).map((v,i)=><td key={i} className={cell}>{projectNotice&&i>=5?'—':v}</td>)}
     </tr>)}</tbody>

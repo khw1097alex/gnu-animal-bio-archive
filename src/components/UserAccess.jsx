@@ -1,3 +1,4 @@
+import {useListSearch,memberFields} from './ListSearch'
 import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, runTransaction } from 'firebase/firestore'
 import { db, auth } from '../firebase'
@@ -77,11 +78,14 @@ export function UserManagement({enabled,pendingOnly=false}){
 }
 export function ApprovedMembers({isAdmin,user,ownRecord,enabled,onManage}){
  const {records,loading,error}=useMemberRecords(Boolean(isAdmin))
+ const directorySearch=useListSearch()
  const list=isAdmin?records.filter(r=>r.status==='active'):ownRecord?.status==='active'?[ownRecord]:[]
+ const matches=isAdmin?directorySearch.filter(list,memberFields):list
  return <section className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#72582D]">연구실원 현황</h1><p className="text-sm text-slate-600">(Approved Members)</p></div>{isAdmin&&<button className={button} onClick={onManage}>연구실원 승인관리 (Membership Approval)</button>}</div>
  {isAdmin&&<div className={panel}><b>김현욱 (Hyun-Wook Kim) · PI</b><p className="text-sm text-slate-600">연구책임자 (Principal Investigator)</p></div>}
  {!isAdmin&&<p className="text-xs text-slate-600">개인정보 보호를 위해 본인의 등록 정보만 표시됩니다. (Only your own profile is displayed.)</p>}
  {!enabled&&<p>승인 시스템 활성화 필요 (Access activation required).</p>}
- {isAdmin&&loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map(r=><article key={r.uid} className={panel}><div className="flex items-start gap-3">{r.profile?.photo?.startsWith('data:image/jpeg;base64,')&&<img className="h-16 w-16 rounded-lg object-cover" src={r.profile.photo} alt="프로필 (Profile)"/>}<div className="min-w-0 break-words"><b>{r.profile?.name} / {r.profile?.englishName}</b><p className="text-sm">PM · {ROLE_LABELS.PM}</p><p className="text-sm">{r.profile?.degree}</p></div></div><p className="text-sm break-words">{r.email}</p><p className="text-sm">{r.profile?.affiliation} / {r.profile?.englishAffiliation}</p><p className="text-sm">{r.profile?.researchArea} {r.profile?.englishResearchArea}</p>{isAdmin&&<RemoveMemberButton record={r} enabled={enabled}/>}</article>)}</div>}
+ {isAdmin&&!loading&&!error&&directorySearch.controls('이름·소속·연구 분야 (Name, affiliation, research area)',matches.length,list.length)}
+ {isAdmin&&loading?<p>불러오는 중 (Loading)...</p>:error?<p role="alert">{error}</p>:<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{matches.map(r=><article key={r.uid} className={panel}><div className="flex items-start gap-3">{r.profile?.photo?.startsWith('data:image/jpeg;base64,')&&<img className="h-16 w-16 rounded-lg object-cover" src={r.profile.photo} alt="프로필 (Profile)"/>}<div className="min-w-0 break-words"><b>{r.profile?.name} / {r.profile?.englishName}</b><p className="text-sm">PM · {ROLE_LABELS.PM}</p><p className="text-sm">{r.profile?.degree}</p></div></div><p className="text-sm break-words">{r.email}</p><p className="text-sm">{r.profile?.affiliation} / {r.profile?.englishAffiliation}</p><p className="text-sm">{r.profile?.researchArea} {r.profile?.englishResearchArea}</p>{isAdmin&&<RemoveMemberButton record={r} enabled={enabled}/>}</article>)}</div>}
  {!loading&&!list.length&&<p className="text-sm text-slate-600">승인된 연구실원이 없습니다. (No approved members.)</p>}</section>
 }
