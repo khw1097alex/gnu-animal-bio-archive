@@ -71,9 +71,11 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
   <Icon size={17}/><MenuLabel label={label}/>
  </button>
  const management=<>
+  {isAdmin&&<><div className="manage-label">시스템 관리 (PI)</div>
+   {allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
+   {group(teamKeys).map(menu)}
+   <div className="manage-label">내 업무 (My work)</div></>}
   {group(staffKeys).map(menu)}
-  {isAdmin&&allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
-  {isAdmin&&group(teamKeys).map(menu)}
   <GuideButton/><GuideButton full/>
  </> 
  const name=user?.displayName||user?.email||'연구원'
