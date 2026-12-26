@@ -3,7 +3,7 @@ import {useListSearch} from './components/ListSearch'
 import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import ReportExport,{REPORT_TITLES} from './components/ReportExport'
@@ -164,7 +164,7 @@ export default function App({user,access,enabled,handleLogout}) {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
-        {effectiveTab==='approvals' && isAdmin && <ApprovalCenter key={navigationRevision} memberPanel={memberPanel} showMembers={showMembers} enabled={enabled} projects={displayProjects} uid={user.uid}/>}
+        {effectiveTab==='approvals' && isAdmin && <ApprovalCenter navigate={navigateRoot} key={navigationRevision} memberPanel={memberPanel} showMembers={showMembers} enabled={enabled} projects={displayProjects} uid={user.uid}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
@@ -395,7 +395,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
  </section>
 }
 
-function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
+function ApprovalCenter({navigate,memberPanel,showMembers,enabled,projects,uid}){
  const [month,select]=useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7))
  const [members,setMembers]=useState(null),[queues,setQueues]=useState({}),[opened,open]=useState(null)
  const [error,fail]=useState(''),[reset,prepare]=useState(null),[busy,working]=useState(false)
@@ -421,6 +421,8 @@ function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
   return ()=>{live=false;stops.forEach(stop=>stop())}
  },[ids,month,period])
  const [notice,notify]=useState('')
+ const [kind,pick]=useState('all')
+ const search=useListSearch()
  const people=members||[],list=Object.values(queues).flatMap(a=>a||[])
  const groups=[['signup','가입 (Membership)',people.filter(m=>m.status==='pending').map(m=>({uid:m.id,key:m.id,type:'signup'}))],
   ['leave','휴가·외출·출장 (Leave, outings and trips)',list.filter(x=>x.kind==='leave')],['correction','근무 정정 (Attendance corrections)',list.filter(x=>x.kind==='correction')],
@@ -435,23 +437,93 @@ function ApprovalCenter({memberPanel,showMembers,enabled,projects,uid}){
    fail('선택한 프로젝트 삭제 완료 (Selected projects deleted)')
   }catch(e){fail('삭제 중단 · 남은 목록을 확인하세요. (Deletion stopped. Check the remaining projects.) '+e.message)}finally{prepare(null);working(false)}
  }
- if(opened)return <section className="space-y-3"><button className={button} onClick={()=>open(null)}>← 통합 승인관리 (Back to approvals)</button>
-  {opened.type==='work'?<Attendance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialDate={opened.date}/>:<IndividualPerformance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialMonth={month} projects={projects}/>}
+ const focusPending=useRef(false)
+ function jump(node){
+  if(!node||!focusPending.current)return
+  requestAnimationFrame(()=>{
+   if(node.isConnected&&focusPending.current){
+    focusPending.current=false
+    node.focus({preventScroll:true})
+    node.scrollIntoView({block:'start'})
+   }
+  })
+ }
+ function browse(key){
+  pick(key)
+  search.clear()
+  requestAnimationFrame(()=>{
+   const target=document.getElementById('pi-requests')
+   target?.focus({preventScroll:true})
+   target?.scrollIntoView({block:'start'})
+  })
+ }
+ if(opened)return <section className="space-y-3"><button className={button} onClick={()=>{focusPending.current=false;open(null);requestAnimationFrame(()=>document.getElementById("pi-requests")?.focus())}}>← 통합 승인관리 (Back to approvals)</button>
+  {opened.type==='work'?<Attendance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialDate={opened.date||opened.key} reviewItem={opened} onReviewReady={jump}/>:<IndividualPerformance enabled={enabled} userUid={uid} isAdmin initialUid={opened.uid} initialMonth={month} reviewItem={opened} onReviewReady={jump} projects={projects}/>}
  </section>
  const loading=!members||Object.keys(queues).length<JSON.parse(ids).length*2
- return <section className="space-y-4">
+ const partial=Object.values(queues).includes(null)
+ const complete=!loading&&!partial&&!error
+ const total=groups.reduce((n,[,,rows])=>n+rows.length,0)
+ const byId=new Map(people.map(m=>[m.id,m]))
+ const scoped=groups.filter(([key])=>kind==='all'||key===kind)
+ const matches=scoped.map(([key,title,rows])=>[key,title,search.filter(rows,x=>{
+  const m=byId.get(x.uid)
+  return [m?.profile?.name,m?.profile?.englishName,m?.email,x.date,x.title,title]
+ })]).filter(([, ,rows])=>rows.length)
+ const count=matches.reduce((n,[,,rows])=>n+rows.length,0)
+ const currentMonth=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7)
+ function changeMonth(value){
+  if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(value)||value===month)return
+  setQueues({})
+  select(value)
+  notify('')
+ }
+ const changeBy=offset=>{
+  const d=new Date(month+'-01T00:00:00Z')
+  d.setUTCMonth(d.getUTCMonth()+offset)
+  changeMonth(d.toISOString().slice(0,7))
+ }
+ return <section className="space-y-4 pi-center">
   <PageTitle page="approvals"/>
-  <nav className="flex flex-wrap gap-2">{[[false,'승인 대기 (Pending approvals)'],[true,'처리 내역 · 연구실원 관리 (Members)']].map(([v,label])=><button key={label} type="button" aria-pressed={memberPanel===v} className={button+(memberPanel===v?' bg-[#72582D] text-white':' bg-white')} onClick={()=>showMembers(v)}>{label}</button>)}</nav>
+  <nav className="pi-destinations" aria-label="시스템 관리 (PI)">
+   <button type="button" aria-pressed={!memberPanel} onClick={()=>{showMembers(false);browse("all")}}>승인 대기 (Pending) · {complete?total:'–'}</button>
+   <button type="button" aria-pressed={memberPanel} onClick={()=>showMembers(true)}>회원·권한 (Members)</button>
+   <button type="button" onClick={()=>navigate('teamAttendance')}>근무 관리 (Attendance) ›</button>
+   <button type="button" onClick={()=>navigate('performance')}>성과 관리 (Performance) ›</button>
+  </nav>
   {memberPanel?<UserManagement enabled={enabled}/>:<>
-  <label>근무 기준 월 (Attendance month) <input className={button} type="month" value={month} onChange={e=>{if(/^20\d\d-\d\d$/.test(e.target.value))select(e.target.value)}}/> · 성과 (Performance) {period} · 가입 전체 (All applications)</label>
-  {error&&<p role="alert">{error}</p>}
-  {Object.values(queues).includes(null)?<p role="alert">일부 신청 조회 실패 · 목록이 불완전합니다. (Some requests could not be loaded. List incomplete.)</p>:loading?<p>신청 조회 중… (Loading requests…)</p>:null}
-  <p role="status">{notice}</p>
-  <div className="grid gap-3 md:grid-cols-2">{groups.map(([key,title,rows])=><section key={key} className="workspace-card rounded-xl border bg-white p-4"><h2 className="font-semibold">{title} · {loading?'…':rows.length+'건'}</h2>
-   {!loading&&!error&&!rows.length&&<p className="text-sm text-slate-500">대기 중인 신청이 없습니다.</p>}
+  <section className="workspace-card space-y-4">
+   <div className="pi-period">
+    <div><h2>검토할 신청 (Requests)</h2>
+     <p>근무 (Attendance) {month} · 성과 (Performance) {period} · 가입 전체 (All signups)</p>
+    </div>
+    <div className="pi-month">
+     <button type="button" aria-label="이전 달 (Previous month)" disabled={month==='2000-01'} onClick={()=>changeBy(-1)}>‹</button>
+     <input type="month" min="2000-01" max="2099-12" aria-label="조회 월 (Month)" value={month} onChange={e=>changeMonth(e.target.value)}/>
+     <button type="button" aria-label="다음 달 (Next month)" disabled={month==='2099-12'} onClick={()=>changeBy(1)}>›</button>
+     <button type="button" onClick={()=>changeMonth(currentMonth)}>이번 달 (This month)</button>
+    </div>
+   </div>
+   <div className="pi-types" role="group" aria-label="신청 유형 (Request type)">
+    {[['all','전체 (All)',total],...groups.map(([key,title,rows])=>[key,title,rows.length])].map(([key,title,size])=>
+     <button type="button" key={key} aria-pressed={kind===key} aria-controls="pi-requests" onClick={()=>browse(key)}>
+      <span>{title.split(' (')[0]}<small>({title.split(' (')[1]}</small></span><strong>{complete?size:'–'}</strong>
+     </button>)}
+   </div>
+  </section>
+  <div id="pi-requests" tabIndex={-1} className="space-y-3">
+   <h2>{kind==='all'?'승인 대기 (Pending approvals)':groups.find(([key])=>key===kind)?.[1]} · {complete?count+'건':'…'}</h2>
+   {search.controls('이름·이메일·신청 내용 (Name, email or request)',count,scoped.reduce((n,[,,rows])=>n+rows.length,0))}
+   {error&&<p role="alert">{error}</p>}
+   {partial?<p role="alert">일부 신청 조회 실패 · 목록이 불완전합니다. (Some requests could not be loaded. List incomplete.)</p>:loading&&!error?<p>신청 조회 중… (Loading requests…)</p>:null}
+   {notice&&<p role="status">{notice}</p>}
+   {complete&&!count&&<p role="status">{search.active?'검색 결과가 없습니다. (No matches.)':'대기 중인 신청이 없습니다. (No pending requests.)'}</p>}
+   {(kind!=='all'||search.active)&&<button type="button" className="page-secondary" onClick={()=>{pick('all');search.clear()}}>전체 보기 (Reset filters)</button>}
+  <div className="pi-results">{matches.map(([key,title,rows])=><section key={key} className="workspace-card space-y-3"><h2>{title} · {rows.length}건</h2>
    {key==='signup'?rows.map(x=><UserCard key={x.uid} record={people.find(m=>m.id===x.uid)} enabled={enabled}
-    onReviewed={(name,status)=>notify(name+' 님 · '+(status==='active'?'승인 완료':'거절 완료'))}/>):rows.map(x=>{const m=people.find(m=>m.id===x.uid);return <button key={x.uid+x.key} onClick={()=>open(x)} className="mt-2 block w-full break-words rounded-lg border p-3 text-left text-sm hover:bg-slate-50">{m?.profile?.name||m?.email} · {x.date||x.title?.split('\n')[0]||'가입 신청 (Membership application)'} · 검토 (Review) ›</button>})}
+    onReviewed={(name,status)=>notify(name+' 님 · '+(status==='active'?'승인 완료':'거절 완료'))}/>):rows.map(x=>{const m=byId.get(x.uid);return <button type="button" key={x.uid+':'+x.key} onClick={()=>{focusPending.current=true;open({...x,date:x.date||x.key,reviewPeriod:period})}} className="mt-2 block w-full break-words rounded-lg border p-3 text-left text-sm hover:bg-slate-50">{m?.profile?.name||m?.email} · {[x.date,x.title?.split('\n')[0]].filter(Boolean).join(' · ')||title} · 검토 (Review) ›</button>})}
   </section>)}</div>
+  </div>
   {legacy.length>0&&<details className="rounded-xl border bg-white p-4"><summary>PI 전용 · 기존 프로젝트 정리 (PI only · Clean up old projects)</summary>
   <p className="my-3">업데이트 전 등록된 과제와 연구계획서 첨부파일, 세부 과제, 연결된 회의·실험 기록 및 해당 공개 실험 일정을 영구 삭제합니다. 외부 Drive 원본과 독립된 개인 성과는 유지합니다. (Permanently delete listed pre-update projects, attached plans, subprojects, meetings, experiment records and their shared events. External Drive files and individual performance records are kept.)</p>
   {!reset?<button className={button} onClick={()=>prepare([...legacy])}>삭제 대상 확인 (Review deletion list)</button>:<>
