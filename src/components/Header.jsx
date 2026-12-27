@@ -1,7 +1,7 @@
 import {GuideButton} from './Guide'
 import { stageOf } from './ResearchWorkflow'
 import {useState,useRef,useEffect} from 'react'
-import { CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
+import { Bell, CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
 function MenuLabel({label}){
  const [ko,en]=label.split(' (')
  return <span className="menu-label">{ko}{en&&<small lang="en">({en}</small>}</span>
@@ -54,7 +54,7 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
   </div>}
  </div>
 }
-export default function Header({menuProjects=[],projectHint='',onOpenProject:openProject,activeTab,onTabChange:changeTab,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
+export default function Header({workCount=0,menuProjects=[],projectHint='',onOpenProject:openProject,activeTab,onTabChange:changeTab,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
  const [panel,show]=useState('')
  const root=useRef(null)
  useEffect(()=>{
@@ -75,6 +75,7 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
    {allowed.includes('approvals')&&menu(['approvals','통합 승인관리 (Approvals)',ClipboardCheck])}
    {group(teamKeys).map(menu)}
    <div className="manage-label">내 업무 (My work)</div></>}
+  {allowed.includes('work')&&menu(['work','업무 센터 (Work Center)',Bell])}
   {group(staffKeys).map(menu)}
   <GuideButton/><GuideButton full/>
  </> 
@@ -99,6 +100,7 @@ export default function Header({menuProjects=[],projectHint='',onOpenProject:ope
     <button data-selected={[...staffKeys,...teamKeys,"approvals"].includes(activeTab)} className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}><MenuLabel label="관리 (Manage)"/><ChevronDown size={15}/></button>
     <div className="gold-management" data-open={panel==='manage'}>{management}</div>
    </nav>
+   {allowed.includes('work')&&<button className="work-bell" type="button" aria-current={activeTab==='work'?'page':undefined} aria-label={'업무 및 알림 (Work Center) '+workCount} title="업무 및 알림 (Work Center)" onClick={()=>onTabChange('work')}><Bell size={20}/>{workCount>0&&<b>{workCount>99?'99+':workCount}</b>}</button>}
    <button className="gold-profile" data-panel="profile" aria-label="내 계정 (Account)" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
     <b>{name.slice(0,1)}</b><span>{name}{researchRole&&<small>{researchRole}</small>}</span><ChevronDown size={15}/>
    </button>
