@@ -475,3 +475,26 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
  .gold-bar nav button[aria-current]{background:#fcf0d7}
  .gold-bar .gold-mobile,.gold-bar .gold-profile{min-height:44px}
 }
+
+.gold-bar .work-bell{position:relative;flex:none;justify-content:center;width:40px;height:42px;color:var(--gold);border-radius:12px}
+.work-bell:hover,.work-bell[aria-current]{background:#fff4d8}
+.work-bell b{position:absolute;top:0;right:0;background:#932b32;color:white;border-radius:12px;padding:1px 5px;font-size:11px;line-height:16px}
+@media(min-width:1121px) and (max-width:1380px){.gold-bar .gold-profile span{display:none}.gold-bar{gap:6px}}
+@media(max-width:1120px){.gold-bar .work-bell{margin-left:auto}.gold-bar .gold-profile{margin-left:0}}
+@media(max-width:660px){.gold-bar .work-bell{position:absolute;right:94px;top:10px}}
+.work-center nav,.work-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.work-center nav button,.work-center .work-actions button,.work-row>button+button,.work-date{border:1px solid #e2d3b7;border-radius:12px;padding:10px 14px;min-height:44px;font-size:14px;color:#694812;font-weight:600;background:white}
+.work-center nav button[aria-pressed=true],.work-center .work-actions .gold-primary{background:var(--foil);color:#392608}
+.work-center button:hover{box-shadow:inset 0 0 0 1px #b48e4d}
+.work-center label{display:block;font-size:14px;font-weight:600;color:#624613}
+.work-center label :is(input,textarea,select){display:block;width:100%;font-weight:400;margin-top:4px}
+.work-center textarea{min-height:145px}
+.work-row,.work-center article.work-actions{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.work-row button:first-child{flex:1;text-align:left;border-radius:10px;padding:8px;min-width:0}
+.work-row small{display:block;color:#655b50}
+.work-row span{font-size:13px;color:var(--gold)}
+.work-date{display:block;text-align:left;width:100%}
+.work-center button:disabled{opacity:.6}
+@media(max-width:640px){.work-center nav{display:grid;grid-template-columns:1fr 1fr}.work-center nav button{padding:8px 4px}.work-row{flex-wrap:wrap}.work-row button:first-child{flex-basis:100%}.work-row button+button{margin-left:auto}}
+
+@media(min-width:661px) and (max-width:800px){.gold-bar .gold-profile span{display:none}}
