@@ -1,3 +1,4 @@
+import WorkCenter,{useWork,useApprovalQueues} from './components/WorkCenter'
 import PageTitle from './components/PageTitle'
 import {useListSearch} from './components/ListSearch'
 import GuideProvider,{Welcome} from './components/Guide'
@@ -49,11 +50,12 @@ export default function App({user,access,enabled,handleLogout}) {
   const planEnabled=Boolean(isAdmin&&planConfig.uid===user?.uid&&planConfig.enabled)
   const approved=Boolean(user?.emailVerified) && enabled && access.loaded && !access.error && access.data?.status==='active'
   const allowed=FEATURES.map(([key])=>key).filter(key=>isAdmin || (key!=='performance' && approved && access.data.permissions?.[key]===true))
-  if(isAdmin||approved)allowed.push('attendance','groupNotice')
+  if(isAdmin||approved)allowed.push('attendance','groupNotice','work')
   if(allowed.includes('projects')) allowed.push('planning','outputs')
   if(isAdmin) allowed.push('approvals','teamAttendance')
   if(allowed.includes('dashboard')) allowed.push('schedule')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
+  const work=useWork(user.uid,isAdmin,enabled&&(approved||isAdmin),allowed.includes('schedule'))
   const canProjects=allowed.includes('projects')
   const navigate=key=>{if(allowed.includes(key)){setMeetingRoute(null);setActiveTab(key)}}
   // Sidebar navigation always returns to the category root, even if already active.
@@ -120,7 +122,7 @@ export default function App({user,access,enabled,handleLogout}) {
     <GuideProvider tab={effectiveTab} allowed={allowed} navigate={navigateRoot}
       role={isAdmin?'PI':!approved?'All':access.data?.role==='PL'||displayProjects.some(p=>p.pl?.uid===user.uid&&p.pl.email===user.email)?'PL':'PM'}>
     <div className="min-h-screen flex flex-col gold-app">
-      <Header
+      <Header workCount={work.count}
         activeTab={effectiveTab}
         onTabChange={navigateRoot}
         menuProjects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
@@ -164,6 +166,7 @@ export default function App({user,access,enabled,handleLogout}) {
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
         {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
+        {effectiveTab==='work'&&(isAdmin||approved)&&<WorkCenter work={work} uid={user.uid} pi={isAdmin} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} go={navigateRoot} openDay={date=>{navigateRoot('schedule');setAttendanceDate(date)}}/>}
         {effectiveTab==='approvals' && isAdmin && <ApprovalCenter navigate={navigateRoot} key={navigationRevision} memberPanel={memberPanel} showMembers={showMembers} enabled={enabled} projects={displayProjects} uid={user.uid}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
@@ -397,29 +400,13 @@ function GroupNotice({isAdmin,account,senderName,projects}){
 
 function ApprovalCenter({navigate,memberPanel,showMembers,enabled,projects,uid}){
  const [month,select]=useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7))
- const [members,setMembers]=useState(null),[queues,setQueues]=useState({}),[opened,open]=useState(null)
+ const [members,setMembers]=useState(null),[opened,open]=useState(null)
  const [error,fail]=useState(''),[reset,prepare]=useState(null),[busy,working]=useState(false)
  const period=month.slice(0,4)+'-H'+(Number(month.slice(-2))<=6?1:2)
  useEffect(()=>onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},s=>{
   if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)setMembers(s.docs.map(d=>({...d.data(),id:d.id})))
  },()=>fail('명단 조회 실패 (Could not load members)')),[])
- const ids=JSON.stringify((members||[]).filter(m=>m.status==='active').map(m=>m.id).sort())
- useEffect(()=>{
-  setQueues({})
-  let live=true
-  const stops=JSON.parse(ids).flatMap(id=>[
-   ['work',collection(db,'lab_attendance',id,'months',month,'requests')],
-   ['goal',collection(db,'lab_performance',id,'periods',period,'goals')]
-  ].map(([type,ref])=>{
-   const put=rows=>{if(live)setQueues(prev=>({...prev,[type+id]:rows}))}
-   return onSnapshot(ref,{includeMetadataChanges:true},s=>{
-    if(s.metadata.fromCache||s.metadata.hasPendingWrites)return
-    put(s.docs.map(d=>({...d.data(),key:d.id,uid:id,type})).filter(x=>type==='work'?x.status==='pending':
-     !['project','service'].includes(x.category)&&(x.status==='submitted'||(['planned','revision'].includes(x.status)&&!(x.piEditCount>0&&x.piEditReason==='PI 목표 승인')))))
-   },()=>put(null))
-  }))
-  return ()=>{live=false;stops.forEach(stop=>stop())}
- },[ids,month,period])
+ const {queues,ids}=useApprovalQueues(members,month,period)
  const [notice,notify]=useState('')
  const [kind,pick]=useState('all')
  const search=useListSearch()
@@ -474,7 +461,6 @@ function ApprovalCenter({navigate,memberPanel,showMembers,enabled,projects,uid})
  const currentMonth=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,7)
  function changeMonth(value){
   if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(value)||value===month)return
-  setQueues({})
   select(value)
   notify('')
  }
