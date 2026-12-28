@@ -1,5 +1,5 @@
 import {Hint} from './Guide'
-import {useState} from 'react'
+import {useState,useRef,useEffect} from 'react'
 import SubprojectRecords from './SubprojectRecords'
 import DetailWorkspace from './DetailWorkspace'
 import {OUTPUT_TYPES,CONTRIBUTION_ROLES,OUTPUT_STATUS,SUB_STATUS,reportingYear,projectOutputs,confirmedOutputs,outputKey,safeUrl,annualOutputSummary} from '../services/performanceModel'
@@ -65,10 +65,24 @@ function OutputForm({initial,people,canConfirm,busy,onSave,onCancel,allowIncompl
  return <form onSubmit={submit} className={panel}><Heading ko="성과 활용 계획" en="Output Plan"/><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">성과 유형 (Type)<select className={field} value={type} onChange={e=>setType(e.target.value)}><SelectOptions values={OUTPUT_TYPES}/></select></label><label className="text-sm">목표 시기 (Target Date) *<input required={!allowIncomplete||status==='completed'} type="date" name="targetDate" defaultValue={initial?.targetDate} className={field}/></label><label className="text-sm sm:col-span-2">성과 제목 (Title) *<input required={!allowIncomplete||status==='completed'} name="title" defaultValue={initial?.title} className={field}/></label><label className="text-sm">진행 상태 (Status)<select className={field} value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(OUTPUT_STATUS).filter(([k])=>k!=='completed'||canConfirm||initial?.status==='completed').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>{status==='completed'&&<label className="text-sm">실제 성과일 (Actual Date) *<input required type="date" name="actualDate" defaultValue={initial?.actualDate} className={field}/></label>}<label className="text-sm">성과 식별번호 (DOI / Patent / Output ID)<input name="identifier" required={status==='completed'} defaultValue={initial?.identifier} className={field}/></label><label className="text-sm">증빙 (Evidence / URL)<input name="evidence" required={status==='completed'} defaultValue={initial?.evidence} className={field}/></label><label className="text-sm sm:col-span-2">활용 계획 및 비고 (Plan & Notes)<textarea name="notes" rows={3} defaultValue={initial?.notes} className={field}/></label></div>
  <fieldset className="border-t border-[#E4E7EC] pt-3"><legend className="text-sm font-medium">저자 · 발명자 · 참여자 (Contributors)</legend><div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><select aria-label="연구자 선택 (Select researcher)" className={field} value={person} onChange={e=>setPerson(e.target.value)}><option value="">연구자 선택 (Select)</option>{people.map(p=><option key={p.uid} value={p.uid}>{p.name}</option>)}</select><select aria-label="기여 역할 (Contribution role)" className={field} value={role} onChange={e=>setRole(e.target.value)}><SelectOptions values={CONTRIBUTION_ROLES}/></select><button type="button" className={outline} disabled={!person||contributors.some(c=>c.uid===person&&c.role===role)} onClick={()=>{const p=people.find(p=>p.uid===person);if(p)setContributors([...contributors,{...p,role}]);setPerson('')}}>추가 (Add)</button></div>{contributors.map((c,i)=><div key={c.uid+'-'+c.role} className="flex items-center justify-between gap-2 border-b border-slate-100 py-2 text-sm"><span>{i+1}. {c.name} · {CONTRIBUTION_ROLES[c.role]}</span><button type="button" className={outline} onClick={()=>setContributors(contributors.filter((_,j)=>i!==j))}>제거 (Remove)</button></div>)}</fieldset>{error&&<p role="alert" className="text-red-700 text-sm">{error}</p>}<div className="flex gap-2"><button disabled={busy} className={btn}>저장 (Save)</button><button type="button" onClick={onCancel} className={outline}>취소 (Cancel)</button></div></form>
 }
-export function Subprojects({project,directory,canEdit,canEditDetails=canEdit,canCreate=canEdit,canConfirm,onSave,onCreate,initialSelection='',initialTab='design',initialCreate=false,hideList=false,canDraft=canCreate,onRegistered,meetingManage=false,meetingMember=false,meetingPreview=false,userUid='',allowIncomplete=false}){
+export function Subprojects({project,directory,canEdit,canEditDetails=canEdit,canCreate=canEdit,canConfirm,onSave,onCreate,initialSelection='',initialTab='design',initialCreate=false,hideList=false,canDraft=canCreate,onRegistered,onRememberSub,meetingManage=false,meetingMember=false,meetingPreview=false,userUid='',allowIncomplete=false}){
  const subs=project.subprojects||[]
  const [selected,setSelected]=useState(initialSelection),[editSub,setEditSub]=useState(false),[newSub,setNewSub]=useState(initialCreate&&canDraft),[editOutput,setEditOutput]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [subTab,setSubTab]=useState(initialTab)
+ const editor=useRef(null)
+ const trigger=useRef(null)
+ useEffect(()=>{
+  if(editSub&&canEditDetails&&subTab==='design'){
+   editor.current?.focus({preventScroll:true})
+   editor.current?.scrollIntoView({block:'start'})
+  }
+ },[editSub,canEditDetails,subTab])
+ function closeEditor(){
+  setEditSub(false)
+  setError('')
+  trigger.current?.focus({preventScroll:true})
+  trigger.current?.scrollIntoView({block:'center'})
+ }
  const sub=subs.find(s=>s.id===selected)
  const peopleMap=new Map()
  for(const p of [project.pl,...(project.members||[])])if(p?.uid)peopleMap.set(p.uid,{uid:p.uid,name:p.name||'Researcher'})
@@ -78,21 +92,53 @@ export function Subprojects({project,directory,canEdit,canEditDetails=canEdit,ca
  // Preserve references to legacy PI identifiers in existing records.
  if(project.pi?.uid&&ADMIN_EMAILS[0]&&(project.subprojects||[]).some(s=>(s.participantIds||[]).includes('pi:'+ADMIN_EMAILS[0])||(s.outputs||[]).some(o=>(o.contributors||[]).some(c=>c.uid==='pi:'+ADMIN_EMAILS[0]))))peopleMap.set('pi:'+ADMIN_EMAILS[0],{uid:'pi:'+ADMIN_EMAILS[0],name:'김현욱 (기존 기록 / Legacy PI)'})
  const people=[...peopleMap.values()]
- async function persist(next,message,slot){setBusy(true);setError('');try{await onSave({subprojects:next,...(Number.isInteger(slot)?{editedSubIndex:slot}:{})},message);return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- const patchSub=async next=>persist(subs.map(s=>s.id===next.id?next:s),'세부 프로젝트 변경 (Detailed project updated)')
- async function saveSub(next){const existing=subs.some(s=>s.id===next.id);if(existing&&!canEditDetails||!existing&&!canCreate)return;if(next.startDate&&next.dueDate&&next.startDate>next.dueDate){setError('시작일과 목표일을 확인하세요. (Check dates.)');return}if(await (existing?persist(subs.map(s=>s.id===next.id?next:s),'세부 프로젝트 저장 (Detailed project saved)',canEdit?undefined:sub.storageIndex):createSub(next))){setSelected(next.id);setSubTab('design');setNewSub(false);setEditSub(false);onRegistered?.(next.id)}}
+ async function persist(next,message,slot){setBusy(true);setError('');try{await onSave({subprojects:next,...(Number.isInteger(slot)?{editedSubIndex:slot}:{})},message);return true}catch(e){setError(e.code==='permission-denied'?'저장 권한이 없습니다. 담당 PL 지정과 Firestore 규칙을 확인하세요. (Check PL assignment and Firestore rules.)':e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
+ const patchSub=async next=>{
+  if(!canEdit){
+   if(!canEditDetails||subTab!=='team'||next.id!==sub?.id)return false
+   if(!next.participantIds?.length){setError('참여자를 한 명 이상 유지하세요. (Keep at least one participant.)');return false}
+   return saveSub({...sub,participantIds:next.participantIds})
+  }
+  return persist(subs.map(s=>s.id===next.id?next:s),'세부 프로젝트 변경 (Detailed project updated)')
+ }
+ async function saveSub(next){const existing=subs.some(s=>s.id===next.id);if(existing&&!canEditDetails||!existing&&!canCreate)return;if(next.startDate&&next.dueDate&&next.startDate>next.dueDate){setError('시작일과 목표일을 확인하세요. (Check dates.)');return}const saved=await (existing?persist(subs.map(s=>s.id===next.id?next:s),'세부 프로젝트 저장 (Detailed project saved)',canEdit?undefined:sub.storageIndex):createSub(next))
+  if(saved){
+   setSelected(next.id)
+   if(!existing)setSubTab('design')
+   setNewSub(false)
+   if(editSub)closeEditor()
+   if(!existing)onRegistered?.(next.id)
+  }
+  return saved
+ }
  async function createSub(next){setBusy(true);setError('');try{await onCreate(next);return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
  async function saveOutput(o){if(!sub)return;if(o.status==='completed'&&projectOutputs(project).some(x=>x.id!==o.id&&x.status==='completed'&&outputKey(x)===outputKey(o))){setError('이미 등록된 확정 성과입니다. (Duplicate confirmed output.)');return}if(await patchSub({...sub,outputs:(sub.outputs||[]).some(x=>x.id===o.id)?sub.outputs.map(x=>x.id===o.id?o:x):[...(sub.outputs||[]),o]}))setEditOutput(null)}
  return <section className="space-y-4">{!hideList&&<div className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><Heading ko="세부 프로젝트" en="Detailed Projects"/>{canCreate&&<button type="button" className={btn} onClick={()=>{setNewSub(true);setEditSub(false);setEditOutput(null)}}>+ 세부 핵심 프로젝트 생성 (New Detailed Project)</button>}</div><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{subs.map(s=><button key={s.id} type="button" onClick={()=>{setSelected(s.id);setSubTab('design');setNewSub(false);setEditSub(false);setEditOutput(null)}} className={'text-left rounded-lg border p-3 '+(selected===s.id?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')}><b>{s.title}</b><p className="text-xs text-slate-600">{s.englishTitle}</p><p className="text-xs mt-2">{SUB_STATUS[s.status]} · 성과 (Outputs) {(s.outputs||[]).length}</p></button>)}</div>{!subs.length&&<p className="text-sm text-slate-500">등록된 세부 프로젝트 없음 (No detailed projects)</p>}</div>}
  {hideList&&!newSub&&!sub&&canDraft&&<div className={panel}><Heading ko="세부 프로젝트 등록" en="Register Detailed Project"/><p className="text-sm text-slate-600">새로운 세부 프로젝트를 등록하거나 상단 목록에서 기존 프로젝트를 선택하세요. (Register a new detailed project or select one above.)</p><button type="button" className={btn} onClick={()=>{setNewSub(true);setError('')}}>+ 세부 프로젝트 등록 (New Detailed Project)</button></div>}
  {newSub&&canDraft&&<><SubprojectForm key="new" allowIncomplete={allowIncomplete} people={people} busy={busy} saveBlocked={!canCreate} onSave={saveSub} onCancel={()=>setNewSub(false)}/>{!canCreate&&<p role="status" className="rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3 text-sm">등록 양식은 확인할 수 있지만 실제 저장에는 승인된 담당 과제, 실제 과제 데이터 및 Firebase 보안 설정이 필요합니다. (Saving requires an assigned project, live project data and activated Firebase access controls.)</p>}</>}
- {sub&&!newSub&&<><div className={panel}><Heading ko={sub.title} en={sub.englishTitle||'Detailed Project'}/><div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">{[['design','실험 설계','Experimental Design'],['team','참여자 · 알림','Team & Alerts'],['literature','문헌조사','Literature'],['meetings','회의 · 체크리스트','Meetings & Tasks'],['results','결과 공유','Results Sharing'],['outputs','연구성과 관리','Research Outputs']].map(([k,ko,en])=><button key={k} type="button" aria-current={subTab===k?'page':undefined} onClick={()=>{setSubTab(k);setEditSub(false);setEditOutput(null)}} className={'rounded-lg border p-3 text-center '+(subTab===k?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-[#E4E7EC] bg-white text-[#6F675E]')}><span className="block text-sm font-medium">{ko}</span><span className="block text-xs">({en})</span></button>)}</div></div>
- {['team','literature','meetings'].includes(subTab)&&<SubprojectRecords key={sub.id+subTab} sub={sub} project={project} people={people} tab={subTab} meetingManage={meetingManage} meetingMember={meetingMember} meetingPreview={meetingPreview} userUid={userUid} canEdit={canEdit} busy={busy} onSave={patchSub}/>}
- {subTab==='design'&&<><div className={panel}><div className="flex justify-between gap-2"><Heading ko={sub.title} en={sub.englishTitle||'Experimental Design'}/>{canEditDetails&&<button type="button" className={outline} onClick={()=>setEditSub(!editSub)}>세부 프로젝트 수정 (Edit Detailed Project)</button>}</div><p className="text-sm text-slate-600">{SUB_STATUS[sub.status]} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</p><p className="text-sm whitespace-pre-wrap">{sub.objective}</p><h4 className="text-sm font-medium">실험 설계 (Experimental Design)</h4><p className="text-sm whitespace-pre-wrap break-words">{sub.design||'미입력 (Not entered)'}</p></div>
+ {sub&&!newSub&&<><div className={panel}><Heading ko={sub.title} en={sub.englishTitle||'Detailed Project'}/><div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">{[['design','실험 설계','Experimental Design'],['team','참여자 · 알림','Team & Alerts'],['literature','문헌조사','Literature'],['meetings','회의 · 체크리스트','Meetings & Tasks'],['results','결과 공유','Results Sharing'],['outputs','연구성과 관리','Research Outputs']].map(([k,ko,en])=><button key={k} type="button" aria-current={subTab===k?'page':undefined} onClick={()=>{onRememberSub?.(sub.id,k);setSubTab(k);setError('');setEditSub(false);setEditOutput(null)}} className={'rounded-lg border p-3 text-center '+(subTab===k?'border-[#A6864A] bg-[#F3EBDD] text-[#72582D]':'border-[#E4E7EC] bg-white text-[#6F675E]')}><span className="block text-sm font-medium">{ko}</span><span className="block text-xs">({en})</span></button>)}</div></div>
+ {['team','literature','meetings'].includes(subTab)&&<SubprojectRecords key={sub.id+subTab} sub={sub} project={project} people={people} tab={subTab} meetingManage={meetingManage} meetingMember={meetingMember} meetingPreview={meetingPreview} userUid={userUid} canEdit={canEdit} canEditParticipants={canEditDetails} busy={busy} onSave={patchSub}/>}
+ {subTab==='design'&&<>
+  <div className={panel}>
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <Heading ko={sub.title} en={sub.englishTitle||'Experimental Design'}/>
+    {canEditDetails&&<button type="button" ref={trigger} className={editSub?outline:btn} disabled={busy} aria-expanded={editSub}
+     onClick={()=>{if(editSub)closeEditor();else{setError('');setEditSub(true)}}}>
+     {editSub?'수정 닫기 (Close editor)':'세부 프로젝트 수정 (Edit Detailed Project)'}
+    </button>}
+   </div>
+   {editSub&&canEditDetails?<div ref={editor} tabIndex={-1} style={{scrollMarginTop:110}} className="outline-none">
+    <SubprojectForm key={sub.id} allowIncomplete={allowIncomplete} people={people} initial={sub} busy={busy} onSave={saveSub} onCancel={closeEditor}/>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+   </div>:<><p className="text-sm text-slate-600">{SUB_STATUS[sub.status]} · {sub.startDate||'—'} ~ {sub.dueDate||'—'}</p><p className="text-sm whitespace-pre-wrap">{sub.objective}</p><h4 className="text-sm font-medium">실험 설계 (Experimental Design)</h4><p className="text-sm whitespace-pre-wrap break-words">{sub.design||'미입력 (Not entered)'}</p></>}
+  </div>
+  <div hidden={editSub&&canEditDetails}>
  <DetailWorkspace key={sub.id+'-experiment'} project={project} sub={sub} kind="experiment" canEdit={canEdit} meetingManage={meetingManage} meetingMember={meetingMember} preview={meetingPreview} userUid={userUid}/>
- {editSub&&canEditDetails&&<SubprojectForm key={sub.id} allowIncomplete={allowIncomplete} people={people} initial={sub} busy={busy} onSave={saveSub} onCancel={()=>setEditSub(false)}/>}</>}
+  </div>
+ </>}
  {subTab==='results'&&<div className={panel}><Heading ko="실험 결과 공유" en="Results Sharing"/>{(sub.results||[]).map(r=><article key={r.id} className="border-b border-slate-100 py-2 text-sm"><b>{r.title}</b><p className="text-xs text-slate-500">{r.date}</p><p className="whitespace-pre-wrap break-words">{r.notes}</p>{safeUrl(r.url)&&<a href={r.url} target="_blank" rel="noreferrer" className="underline text-[#8B6F3D]">결과 자료 (Result Document)</a>}</article>)}{canEdit&&<form className="space-y-2" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);if(await patchSub({...sub,results:[...(sub.results||[]),{id:id(),title:val(f,'title'),date:val(f,'date'),notes:val(f,'notes'),url:val(f,'url')}]}))form.reset()}}><input required name="title" className={field} placeholder="결과 제목 (Result Title)"/><input required type="date" name="date" className={field}/><textarea required name="notes" rows={3} className={field} placeholder="결과 요약 (Results Summary)"/><input name="url" type="url" className={field} placeholder="결과 자료 링크 (Result URL)"/><button disabled={busy} className={btn}>결과 공유 (Share Result)</button></form>}</div>}
  {subTab==='outputs'&&<div className={panel}><div className="flex justify-between gap-2"><Heading ko="성과 활용 계획 및 실적" en="Output Plans & Achievements"/>{canEdit&&<button type="button" className={btn} onClick={()=>setEditOutput({})}>+ 성과 계획 (Add Output)</button>}</div>{(sub.outputs||[]).map(o=><article key={o.id} className="border-b border-slate-100 py-3 text-sm"><div className="flex items-start justify-between gap-2"><div><b>{o.title}</b><p className="text-xs text-slate-600">{OUTPUT_TYPES[o.type]} · {OUTPUT_STATUS[o.status]}</p></div>{canEdit&&(o.status!=='completed'||canConfirm)&&<button type="button" className={outline} onClick={()=>setEditOutput(o)}>수정 (Edit)</button>}</div><p>목표일 (Target): {o.targetDate} {o.actualDate&&' · 실제 (Actual): '+o.actualDate}</p><p>{(o.contributors||[]).map(c=>c.name+' · '+CONTRIBUTION_ROLES[c.role]).join(' / ')}</p>{o.identifier&&<p>식별번호 (ID): {o.identifier}</p>}{o.evidence&&<p className="break-all">증빙 (Evidence): {o.evidence}</p>}</article>)}{editOutput&&canEdit&&<OutputForm allowIncomplete={allowIncomplete} key={editOutput.id||'new-output'} initial={editOutput} people={people} canConfirm={canConfirm} busy={busy} onSave={saveOutput} onCancel={()=>setEditOutput(null)}/>}<p className="text-xs text-slate-600">핵심 프로젝트 목표와 관계없이 성과를 추가할 수 있습니다. PI 확정 실적만 핵심 프로젝트 달성 성과에 합산하며 등록 연구자의 UID로 개인 성과를 연계합니다. (PI confirms outputs; registered member IDs link individual performance.)</p></div>}</>}
- {error&&<p role="alert" className="text-red-700">{error}</p>}</section>
+ {error&&!(editSub&&canEditDetails&&subTab==="design")&&<p role="alert" className="text-red-700">{error}</p>}</section>
 }
+
 
