@@ -54,7 +54,7 @@ function ProjectMenu({trigger,projects,hint,activeTab,onTabChange,onOpenProject,
   </div>}
  </div>
 }
-export default function Header({workCount=0,menuProjects=[],projectHint='',onOpenProject:openProject,activeTab,onTabChange:changeTab,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
+export default function Header({onProfile,profileName,workCount=0,menuProjects=[],projectHint='',onOpenProject:openProject,activeTab,onTabChange:changeTab,user,isAdmin,authLoading,loggingIn,hasGeminiKey,onOpenKeyModal,onLogin,onLogout,allowed=[],approved=false,researchRole=null}){
  const [panel,show]=useState('')
  const root=useRef(null)
  useEffect(()=>{
@@ -79,7 +79,7 @@ export default function Header({workCount=0,menuProjects=[],projectHint='',onOpe
   {group(staffKeys).map(menu)}
   <GuideButton/><GuideButton full/>
  </> 
- const name=user?.displayName||user?.email||'연구원'
+ const name=profileName||user?.displayName||user?.email||'연구원'
  return <header ref={root} className="gold-header" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){root.current.querySelector('[data-panel="'+panel+'"]')?.focus();show('')}}}>
   <div className="gold-bar">
    <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science &amp; Processing Technology Lab. Management System 홈">
@@ -104,8 +104,9 @@ export default function Header({workCount=0,menuProjects=[],projectHint='',onOpe
    <button className="gold-profile" data-panel="profile" aria-label="내 계정 (Account)" aria-expanded={panel==='profile'} onClick={()=>toggle('profile')}>
     <b>{name.slice(0,1)}</b><span>{name}{researchRole&&<small>{researchRole}</small>}</span><ChevronDown size={15}/>
    </button>
-   {panel==='profile'&&<div className="gold-account"><b>{name}</b><p>{user?.email}</p><button onClick={onLogout}><LogOut size={16}/>로그아웃 (Sign out)</button></div>}
+   {panel==='profile'&&<div className="gold-account"><b>{name}</b><p>{user?.email}</p>{onProfile&&<button type="button" onClick={()=>{show('');onProfile()}}>프로필·이메일 설정 (Profile &amp; email)</button>}<button onClick={onLogout}><LogOut size={16}/>로그아웃 (Sign out)</button></div>}
    <button className="gold-mobile" data-panel="mobile" aria-expanded={panel==='mobile'} aria-label="메뉴 (Menu)" onClick={()=>toggle('mobile')}>{panel==='mobile'?<X/>:<Menu/>}</button>
   </div>
  </header>
 }
+
