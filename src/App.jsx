@@ -1,3 +1,5 @@
+import {Onboarding} from './components/Application'
+import {ProfileDialog,primary,useRecipients,deliveryWarning} from './components/ContactSettings'
 import WorkCenter,{useWork,useApprovalQueues} from './components/WorkCenter'
 import PageTitle from './components/PageTitle'
 import {useListSearch} from './components/ListSearch'
@@ -36,6 +38,7 @@ import {
 
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App({user,access,enabled,handleLogout}) {
+  const [profileOpen,openProfile]=useState(false)
   const [memberPanel,showMembers]=useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [navigationRevision,setNavigationRevision]=useState(0)
@@ -122,7 +125,8 @@ export default function App({user,access,enabled,handleLogout}) {
     <GuideProvider tab={effectiveTab} allowed={allowed} navigate={navigateRoot}
       role={isAdmin?'PI':!approved?'All':access.data?.role==='PL'||displayProjects.some(p=>p.pl?.uid===user.uid&&p.pl.email===user.email)?'PL':'PM'}>
     <div className="min-h-screen flex flex-col gold-app">
-      <Header workCount={work.count}
+       {approved&&profileOpen&&<ProfileDialog close={()=>openProfile(false)}><Onboarding key={user.uid} user={user} record={access.data}/></ProfileDialog>}
+      <Header onProfile={approved?()=>openProfile(true):null} profileName={access.data?.profile?.name} workCount={work.count}
         activeTab={effectiveTab}
         onTabChange={navigateRoot}
         menuProjects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
@@ -182,14 +186,14 @@ export default function App({user,access,enabled,handleLogout}) {
         {effectiveTab==='schedule' && <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
         {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice key={user.uid} isAdmin={isAdmin} account={user}
-          senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
+          ownAddress={primary(access.data)||user.email} senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
           projects={projectsLoaded&&!isProjectsSamplePreview?displayProjects:[]}/>} 
         {isAdmin && effectiveTab==='teamAttendance' && <Attendance key={'team-'+user.uid} userUid={user.uid} isAdmin={isAdmin} enabled={enabled}/>}
         {effectiveTab==='individual' && <IndividualPerformance key={'individual-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다. (Project access required.)':projectsFailed?'참여 내역을 불러오지 못했습니다. (Could not load participation records.)':!projectsLoaded?'참여 내역 조회 중… (Loading participation…)':''}/>}
         {isAdmin && effectiveTab==='performance' && <div>
           <OverallPerformance enabled={enabled} isAdmin={isAdmin} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} projectNotice={!canProjects?'프로젝트 조회 권한이 필요합니다. (Project access required.)':projectsFailed?'참여 내역을 불러오지 못했습니다. (Could not load participation records.)':!projectsLoaded?'참여 내역 조회 중… (Loading participation…)':''}/>
         </div>}
-        {effectiveTab==='members' ? <ApprovedMembers isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>{showMembers(true);navigate('approvals')}}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
+        {effectiveTab==='members' ? <ApprovedMembers onProfile={()=>openProfile(true)} isAdmin={isAdmin} user={user} ownRecord={access.data} enabled={enabled} onManage={()=>{showMembers(true);navigate('approvals')}}/> : ['planning','projects','outputs'].includes(effectiveTab) ? (
           <section className="space-y-4">
           <PageTitle page={effectiveTab}/>
           <WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} current={effectiveTab} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>
@@ -237,7 +241,7 @@ function noticeBase64(value){
 }
 
 const validAddress=value=>typeof value==='string'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value)
-function GroupNotice({isAdmin,account,senderName,projects}){
+function GroupNotice({ownAddress,isAdmin,account,senderName,projects}){
  const senderEmail=account.email.toLowerCase()
  const signature='\n\n보낸 사람 (From) · '+(senderName||senderEmail)
  const [extra,setExtra]=useState('')
@@ -250,7 +254,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
   return onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},snap=>{
   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){setMembers([]);setDirectory('명단 연결 중… (Connecting to the directory…)');return}
   const list=snap.docs.map(d=>d.data()).filter(m=>m.status==='active'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(m.email||''))
-   .map(m=>({email:m.email.toLowerCase(),name:m.profile?.name||m.profile?.englishName||m.email}))
+   .map(m=>({email:primary(m).toLowerCase(),name:m.profile?.name||m.profile?.englishName||m.email}))
   const unique=[...new Map(list.map(m=>[m.email,m])).values()].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
   setMembers(unique);choose(old=>old.filter(e=>e===senderEmail||unique.some(m=>m.email===e)))
   setDirectory(unique.length?'':'이메일이 등록된 승인 연구원이 없습니다. (No approved members with email addresses.)')
@@ -260,13 +264,16 @@ function GroupNotice({isAdmin,account,senderName,projects}){
   ...ADMIN_EMAILS.map(email=>({name:'연구책임자 (PI)',email})),
   ...projects.flatMap(p=>[p.pl,...(Array.isArray(p.members)?p.members:[])])
  ]
- const byEmail=new Map([[senderEmail,{name:'본인 (My account)',email:senderEmail}]])
+ const routes=useRecipients(isAdmin?[]:contacts)
+ const own=ownAddress.toLowerCase()
+ const byEmail=new Map([[own,{name:'본인 (My account)',email:own}]])
  for(const contact of contacts){
   if(!validAddress(contact?.email))continue
-  const email=contact.email.toLowerCase()
+  if(contact.uid===account.uid)continue
+  const email=routes.address(contact)
   if(!byEmail.has(email))byEmail.set(email,{email,name:contact.name||contact.displayName||'프로젝트 참여자 (Project member)'})
  }
- const members=[...byEmail.values()]
+ const members=routes.ready?[...byEmail.values()]:[]
  const recipientSearch=useListSearch()
  const shownContacts=recipientSearch.filter(members,m=>[m.name,m.email])
  const selected=members.filter(m=>chosen.includes(m.email)).map(m=>m.email)
@@ -289,7 +296,7 @@ function GroupNotice({isAdmin,account,senderName,projects}){
  const gmail='https://mail.google.com/mail/?'+new URLSearchParams({view:'cm',fs:'1',authuser:senderEmail,bcc:recipients.join(','),su:subject,body:mailBody})
  async function sendMail(){
   const user=auth.currentUser
-  if(!ready||!recipients.length||!user?.emailVerified||invalid||user.uid!==account.uid||user.email?.toLowerCase()!==senderEmail)return
+  if(!routes.ready||!ready||!recipients.length||!user?.emailVerified||invalid||user.uid!==account.uid||user.email?.toLowerCase()!==senderEmail)return
   if(!window.confirm(subject+'\n\n'+recipients.join('\n')+'\n\n위 '+recipients.length+'명에게 숨은참조로 발송할까요? (Send to these recipients via Bcc?)'))return
   setBusy(true);setStatus('Google 발송 권한 확인 중… (Checking Google permissions…)')
   let sending=false
@@ -371,8 +378,9 @@ function GroupNotice({isAdmin,account,senderName,projects}){
     </div>
     <p className="text-slate-600">{canShare?'공유 메뉴에서 카카오톡과 연구실 단톡방을 선택해 전송하세요. 카카오톡이 보이지 않으면 공지를 복사해 붙여넣으세요. (Choose KakaoTalk and the lab chat. If unavailable, copy and paste instead.)':'공지를 복사한 뒤 카카오톡 연구실 단톡방에 붙여넣고 전송하세요. (Copy and paste into the lab chat.)'} 작성 내용은 화면을 벗어나면 저장되지 않습니다. (Drafts are lost when you leave this page.)</p>
     <fieldset disabled={busy} className="space-y-3 border-t pt-4" onChange={()=>setStatus('')}>
-     <legend className="font-semibold">이메일 수신자 (Email recipients) · {recipients.length}명</legend>
+     <legend className="font-semibold">대표 이메일 수신자 (Email recipients) · {recipients.length}명</legend>
      <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===selected.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택 (Select all)</label>
+     {!routes.ready&&<p>대표 주소 확인 중 (Loading recipients…)</p>}{routes.failed&&<p role="alert">{deliveryWarning}</p>}
      {isAdmin?directory&&<p>{directory}</p>:<p>본인, PI 및 내 프로젝트 참여자입니다. 이전 참여자가 포함될 수 있으니 발송 전에 확인하세요. (Check project contacts before sending.)</p>}
      {recipientSearch.controls('수신자 검색 (Find recipients)',shownContacts.length,members.length)}
      <p role="status">선택 (Selected) {selected.length}명 · 전체 선택은 명단 전체에 적용됩니다. (Select all includes hidden contacts.)</p>
@@ -382,12 +390,12 @@ function GroupNotice({isAdmin,account,senderName,projects}){
       {invalid&&<span role="alert" className="text-red-700">이메일 주소를 확인하세요. (Check email addresses.)</span>}
      </label>}
      <div className="flex flex-wrap gap-2">
-      <button type="button" className="rounded-lg bg-[#72582D] px-3 py-2 text-white disabled:opacity-50" disabled={!ready||invalid||!recipients.length} onClick={sendMail}>이메일 발송 (숨은참조) (Send email via Bcc)</button>
-      <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={!ready||invalid||!recipients.length} onClick={()=>window.open(gmail,'_blank','noopener,noreferrer')}>Gmail 작성창 열기 (Compose in Gmail)</button>
+      <button type="button" className="rounded-lg bg-[#72582D] px-3 py-2 text-white disabled:opacity-50" disabled={!routes.ready||!ready||invalid||!recipients.length} onClick={sendMail}>이메일 발송 (숨은참조) (Send email via Bcc)</button>
+      <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-50" disabled={!routes.ready||!ready||invalid||!recipients.length} onClick={()=>window.open(gmail,'_blank','noopener,noreferrer')}>Gmail 작성창 열기 (Compose in Gmail)</button>
      </div>
      {event&&<>
       <p>메일에는 개인 일정 저장 링크가 포함됩니다. 아래 버튼은 별도 초대용입니다. 참석자에게 다른 참석자의 주소가 보일 수 있습니다. (The email includes a personal calendar link. The button below creates a separate invitation that may show guest addresses.)</p>
-      <button type="button" disabled={!ready||invalid} className="rounded-lg border border-blue-300 px-3 py-2 text-blue-800 disabled:opacity-50" onClick={()=>window.open(calendar(true),'_blank','noopener,noreferrer')}>Google 캘린더에 추가 · 참석자 (Add to Google Calendar · Guests) {recipients.length}명</button>
+      <button type="button" disabled={!routes.ready||!ready||invalid} className="rounded-lg border border-blue-300 px-3 py-2 text-blue-800 disabled:opacity-50" onClick={()=>window.open(calendar(true),'_blank','noopener,noreferrer')}>Google 캘린더에 추가 · 참석자 (Add to Google Calendar · Guests) {recipients.length}명</button>
       <p>Google 캘린더에서 참석자를 확인하고 저장하세요. (Review guests and save in Google Calendar.)</p>
      </>}
     </fieldset>
@@ -520,3 +528,4 @@ function ApprovalCenter({navigate,memberPanel,showMembers,enabled,projects,uid})
   </>}
  </section>
 }
+
