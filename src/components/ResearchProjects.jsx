@@ -98,7 +98,7 @@ function buildMailtoHref(project, updateSummary, routes) {
     ``,
     `- 분류 체계 (Classification): ${project.year} > ${project.title} > ${phaseLabel(project)}`,
     `- 과제명 (Project): ${project.title}`,
-    `- Project Leader(PL): ${project.pl?.name || '-'} (${project.pl?.email || '-'})`,
+    `- Project Leader(PL): ${project.pl?.name || '-'} (${routes.address(project.pl) || '-'})`,
     `- 업데이트 내용 (Update): ${updateSummary}`,
     ``,
     `웹사이트에서 상세 내용과 체크리스트를 확인해 주세요. (Check the website for details and action items.)`,
