@@ -6,7 +6,7 @@ import {AttendanceReference} from './Attendance'
 import {useEffect,useState,useRef} from 'react'
 import {collection,doc,onSnapshot,addDoc,setDoc,serverTimestamp,runTransaction} from 'firebase/firestore'
 import {db} from '../firebase'
-import {FlaskConical,FolderKanban,BookOpen,GraduationCap,Award,Brain,ChevronRight,LayoutGrid,Plus} from 'lucide-react'
+import {FlaskConical,FolderKanban,BookOpen,GraduationCap,Award,Brain,ChevronRight,LayoutGrid,Plus,Trash2} from 'lucide-react'
 import {confirmedOutputs,OUTPUT_TYPES,CONTRIBUTION_ROLES,outputKey,safeUrl} from '../services/performanceModel'
 const panel='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5 space-y-3'
 const field='block w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2 text-sm'
@@ -122,7 +122,7 @@ async function checkedChange(ref,g,write){
  return runTransaction(db,async tx=>{
   const snapshot=await tx.get(ref),current=snapshot.data()
   if(!current||[...auditKeys,'piEditCount','piEditReason'].some(k=>current[k]!==g[k]))throw Error('성과가 변경되었습니다. 최신 내용을 확인한 뒤 다시 시도하세요. (Record changed. Review the latest version and try again.)')
-  write(tx,current)
+  await write(tx,current)
  })
 }
 // Record approval using the existing PI-only, immutable edit history.
@@ -260,7 +260,41 @@ function PIEditHistory({base,g}){
  const history=useLive([...base,'goals',g.id,'pi_edits'],Boolean(g.piEditCount))
  return <details className="rounded border border-[#E4E7EC] p-2 text-xs"><summary className="cursor-pointer text-[#72582D]">PI 승인·수정 이력 (PI approval and edit history) · {g.piEditCount}건</summary>{history.error&&<p className="text-red-700">{history.error}</p>}{!history.ready&&!history.error&&<p>조회 중 (Loading)</p>}{[...history.rows].sort((a,b)=>Number(b.id)-Number(a.id)).map(h=><div key={h.id} className="border-t border-[#E4E7EC] py-2 space-y-1"><p className="font-medium">기록 (Records) {h.id} · {h.editedAt?.toDate?.().toLocaleString('ko-KR')||''}</p><p className="whitespace-pre-wrap break-words">수정 사유 (Reason for edit): {displayTerm(h.reason)}</p><p>수정 전 (Before edit): {h.before?.title} · {h.before?.actual}/{h.before?.target} {h.before?.unit} · {statuses[h.before?.status]}</p>{[['summary','성과 (Performance)'],['evidence','증빙 (Evidence)'],['reason','미달 사유 (Reason for shortfall)'],['feedback','PI 의견 (PI comments)'],['linkedKey','연계 성과 (Linked output)']].map(([k,l])=>h.before?.[k]?<p key={k} className="whitespace-pre-wrap break-words">{l}: {h.before[k]}</p>:null)}</div>)}</details>
 }
-function GoalCard({g,base,canStudent,isAdmin,locked,linked,perform}){
+function DeleteGoal({base,g,member}){
+ const [busy,setBusy]=useState(false)
+ const [error,setError]=useState('')
+ async function remove(){
+  if(busy)return
+  const message=[
+   '개인성과 1건을 삭제하시겠습니까? (Delete this performance record?)',
+   member+' · '+base[3],goalDisplay(g.title),
+   stateLabel(g)+' · '+g.actual+' / '+g.target+' '+displayTerm(g.unit),
+   '목표와 실적이 함께 삭제되며 되돌릴 수 없습니다. 연결된 프로젝트는 유지됩니다.',
+   'The goal and result will be permanently deleted. Linked projects will remain.'
+  ].join('\n')
+  if(!window.confirm(message))return
+  setBusy(true)
+  setError('')
+  try{
+   const ref=doc(db,...base,'goals',g.id)
+   await checkedChange(ref,g,async tx=>{
+    const evaluation=await tx.get(doc(db,...base,'summary','evaluation'))
+    if(evaluation.exists())throw Error('반기 평가가 확정되어 삭제할 수 없습니다. (Evaluation finalized.)')
+    tx.delete(ref)
+   })
+  }catch(e){
+   setError(e.code?'삭제하지 못했습니다. PI 권한과 연결 상태를 확인하세요. (Check PI access and connection.)':e.message)
+  }finally{setBusy(false)}
+ }
+ return <span className="inline-flex flex-wrap items-center gap-2">
+  <button type="button" disabled={busy} onClick={remove} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">
+   <Trash2 size={15} aria-hidden="true"/>{busy?'삭제 중 (Deleting…)':'성과 삭제 (Delete)'}
+  </button>
+  {error&&<span role="alert" className="text-sm text-red-700">{error}</span>}
+ </span>
+}
+
+function GoalCard({g,base,member,canStudent,isAdmin,locked,linked,perform}){
  const [actual,setActual]=useState(String(g.actual??0)),[summary,setSummary]=useState(g.summary||''),[evidence,setEvidence]=useState(g.evidence||''),[reason,setReason]=useState(g.reason||''),[linkedKey,setLinkedKey]=useState(g.linkedKey||''),[feedback,setFeedback]=useState(g.feedback||'')
  useEffect(()=>{setActual(String(g.actual??0));setSummary(g.summary||'');setEvidence(g.evidence||'');setReason(g.reason||'');setLinkedKey(g.linkedKey||'');setFeedback(g.feedback||'')},[g.status,g.actual,g.summary,g.evidence,g.reason,g.linkedKey,g.feedback])
  const [piEditing,setPIEditing]=useState(false)
@@ -271,7 +305,7 @@ function GoalCard({g,base,canStudent,isAdmin,locked,linked,perform}){
  const ref=doc(db,...base,'goals',g.id)
  function submit(e){e.preventDefault();if(!editable)return;const n=Number(actual);if(!Number.isInteger(n)||n<1||n>100000||!summary.trim()||(n>0&&!evidence.trim()&&!linkedKey)||(n<g.target&&!reason.trim()))return perform(async()=>{throw Error('실적, 증빙 및 미달 사유를 확인하세요. (Check results, evidence and reason.)')});return perform(()=>checkedChange(ref,g,tx=>tx.update(ref,{actual:n,summary:summary.trim(),evidence:evidence.trim(),reason:reason.trim(),linkedKey,status:'submitted',submittedAt:serverTimestamp()})))}
  function approve(status){if(status==='revision'&&!feedback.trim())return perform(async()=>{throw Error('수정 요청 사유를 입력하세요. (Enter revision feedback.)')});return perform(()=>checkedChange(ref,g,tx=>tx.update(ref,{status,feedback:feedback.trim(),reviewedAt:serverTimestamp()})))}
- return <article className="rounded-lg border border-[#E4E7EC] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{goalDisplay(g.title.split('\n')[0])}</b>{g.title.includes('\n')&&<p className="whitespace-pre-line break-words text-sm text-slate-700">{goalDisplay(g.title.split('\n').slice(1).join('\n'))}</p>}<p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 (Previous monthly goal) '+g.month+' · ':''}반기 목표 (Half-year goal) {g.target} {displayTerm(g.unit)}</p></div><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-[#72582D]">{stateLabel(g)}</span>{isAdmin&&!locked&&<button type="button" className={outline} onClick={()=>setPIEditing(v=>!v)}>{piEditing?'닫기 (Close)':'성과 수정 (Edit)'}</button>}</div></div>{piEditing&&isAdmin&&!locked&&<PIEditGoal g={g} base={base} linked={linked} perform={perform} onCancel={()=>setPIEditing(false)}/>}
+ return <article className="rounded-lg border border-[#E4E7EC] p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><div><b className="break-words">{goalDisplay(g.title.split('\n')[0])}</b>{g.title.includes('\n')&&<p className="whitespace-pre-line break-words text-sm text-slate-700">{goalDisplay(g.title.split('\n').slice(1).join('\n'))}</p>}<p className="text-xs text-slate-600">{categories[g.category]} · {g.month?'기존 월별 목표 (Previous monthly goal) '+g.month+' · ':''}반기 목표 (Half-year goal) {g.target} {displayTerm(g.unit)}</p></div><div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-[#72582D]">{stateLabel(g)}</span>{isAdmin&&!locked&&<button type="button" className={outline} onClick={()=>setPIEditing(v=>!v)}>{piEditing?'닫기 (Close)':'성과 수정 (Edit)'}</button>}{isAdmin&&!locked&&!piEditing&&<DeleteGoal base={base} g={g} member={member}/>}</div></div>{piEditing&&isAdmin&&!locked&&<PIEditGoal g={g} base={base} linked={linked} perform={perform} onCancel={()=>setPIEditing(false)}/>}
  <div className="flex items-center gap-2"><div className="h-2 flex-1 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:Math.min(100,rate(g))+'%'}}/></div><b className="text-red-700">승인 기준 (Approval criteria) {rate(g)}%</b></div>
  {needsGoal(g)&&!locked&&!piEditing&&(isAdmin?<button type="button" className={btn} onClick={()=>perform(()=>approveGoal(ref,g))}>목표 승인 (Approve goal)</button>:<p className="text-sm text-slate-600">PI가 목표를 승인하면 실적 승인을 요청할 수 있습니다. (Request approval of results after the PI approves the goal.)</p>)}
  {editable&&<button type="button" className={requesting?outline:btn} onClick={()=>setRequesting(v=>!v)}>{requesting?'닫기 (Close)':'실적 승인 요청 (Request result approval)'}</button>}
@@ -316,7 +350,7 @@ function participation(projects,uid,months){
  }
  return rows
 }
-function ProjectRecords({rows,notice,legacy}){
+function ProjectRecords({rows,notice,legacy,deleteBase,member}){
  return <section className={panel}>
   <h3 className="font-semibold text-[#72582D]">{categories.project}</h3>
   <p className="text-sm">{notice||'등록된 참여자와 선택 반기에 겹치는 과제 기간을 기준으로 표시합니다. 참여자 변경은 프로젝트 관리에서 할 수 있습니다. (Based on recorded participants and dates overlapping this half-year. Edit participants in Projects.)'}</p>
@@ -328,7 +362,7 @@ function ProjectRecords({rows,notice,legacy}){
     <p className="text-xs text-slate-500">{s.startDate||'시작일 미등록 (No start date)'} ~ {s.dueDate||'목표일 미등록 (No due date)'}</p></div>)}
   </article>)}
   {!!legacy.length&&<details><summary>기존 수기 기록 · 집계 제외 (Legacy entries excluded) ({legacy.length})</summary>
-   {legacy.map(g=><p key={g.id} className="text-sm break-words">{goalDisplay(g.title)} · {g.actual} / {g.target} {displayTerm(g.unit)} · {stateLabel(g)} {g.summary}</p>)}</details>}
+   {legacy.map(g=><p key={g.id} className="text-sm break-words">{goalDisplay(g.title)} · {g.actual} / {g.target} {displayTerm(g.unit)} · {stateLabel(g)} {g.summary} {deleteBase&&<DeleteGoal base={deleteBase} g={g} member={member}/>}</p>)}</details>}
  </section>
 }
 function AreaDetails({category,period,member,busy,locked,error,onDismiss,children}){
@@ -362,6 +396,7 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  const members=dir.rows.filter(r=>['active','graduated'].includes(r.status))
  const [selected,setSelected]=useState(initialUid),[year,setYear]=useState((initialMonth||now()).slice(0,4)),[half,setHalf]=useState(Number((initialMonth||now()).slice(5,7))<=6?1:2),[monthNo,setMonthNo]=useState(Number(now().slice(5,7))),[tab,setTab]=useState('plan'),[category,setCategory]=useState('all'),[showGoalForm,setShowGoalForm]=useState(false),[goalCategory,setGoalCategory]=useState('thesis'),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const uid=isAdmin?selected:userUid
+ const memberName=members.find(m=>m.id===uid)?.profile?.name||uid
  const period=year+'-H'+half
  const months=Array.from({length:6},(_,i)=>year+'-'+String(i+1+(half-1)*6).padStart(2,'0'))
  const month=months.find(m=>Number(m.slice(5))===monthNo)||months[0]
@@ -401,10 +436,10 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  </section>
  <AreaDetails category={category} period={period} member={isAdmin?members.find(m=>m.id===uid)?.profile?.name||'연구실원 (Lab members)':'내 성과 (My results)'} locked={locked} busy={busy} error={error}
  onDismiss={()=>{setCategory('all');setShowGoalForm(false);setError('')}}>
- {(category==='all'||category==='project')&&<ProjectRecords rows={rows} notice={notice} legacy={legacy}/>}
+ {(category==='all'||category==='project')&&<ProjectRecords rows={rows} notice={notice} legacy={legacy} deleteBase={isAdmin&&ready&&!locked&&!busy?base:null} member={memberName}/>}
  {category!=='project'&&<div className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">{category==='all'?'전체 반기 목표 및 성과 (All goals and results for this period)':categories[category]}</h3><p className="text-xs text-slate-600">{goals.filter(g=>category==='all'||g.category===category).length}개 목표 (Goals)</p></div>{!locked&&!showGoalForm&&canStudent&&<button type="button" className={btn} onClick={()=>{setGoalCategory(category==='all'?'thesis':category);setShowGoalForm(v=>!v)}}><Plus className="mr-1 inline h-4 w-4"/>지표별 목표 등록 (Add Goal)</button>}</div>
  {!locked&&canStudent&&showGoalForm&&<form className={panel+' grid gap-3 sm:grid-cols-2'} onSubmit={addGoal}><div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><h3 className="font-semibold">반기 성과목표 등록 (Add Half-year Goal)</h3><button type="button" className={outline} onClick={()=>setShowGoalForm(false)}>취소 (Cancel)</button></div>{category!=='all'?<input type="hidden" name="category" value={category}/>:<label className="text-sm">성과 영역 (Category)<select name="category" className={field} value={goalCategory} onChange={e=>setGoalCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>}<GoalFields key={uid+period+goalCategory} area={goalCategory}/><button className={btn} disabled={busy}>저장 및 목표 승인 요청 (Save and request goal approval)</button><p className="text-sm text-slate-600 sm:col-span-2">저장한 목표는 PI만 수정할 수 있습니다. (Only the PI can edit saved goals.)</p></form>}
- {goals.filter(g=>category==='all'||g.category===category).map(g=><div key={uid+period+g.id} {...(reviewItem&&uid===reviewItem.uid&&g.id===reviewItem.key&&period===reviewItem.reviewPeriod?{ref:onReviewReady,tabIndex:-1,'data-review-target':true}:{})}><GoalCard g={g} base={base} canStudent={canStudent} isAdmin={isAdmin} locked={locked||busy} linked={linked} perform={perform}/></div>)}{!goals.some(g=>category==='all'||g.category===category)&&<p className="text-sm text-slate-500">등록된 목표 없음 (No goals)</p>}</div>}</AreaDetails></>}
+ {goals.filter(g=>category==='all'||g.category===category).map(g=><div key={uid+period+g.id} {...(reviewItem&&uid===reviewItem.uid&&g.id===reviewItem.key&&period===reviewItem.reviewPeriod?{ref:onReviewReady,tabIndex:-1,'data-review-target':true}:{})}><GoalCard member={memberName} g={g} base={base} canStudent={canStudent} isAdmin={isAdmin} locked={locked||busy} linked={linked} perform={perform}/></div>)}{!goals.some(g=>category==='all'||g.category===category)&&<p className="text-sm text-slate-500">등록된 목표 없음 (No goals)</p>}</div>}</AreaDetails></>}
  {tab==='review'&&<><AttendanceReference uid={uid} months={[month]} enabled={enabled}/><section className={panel}><h3 className="font-semibold">월별 개인 미팅 현황 (Monthly Meeting Schedule)</h3><div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{months.map(m=>{const r=reviews.find(x=>x.id===m);return <button key={m} type="button" onClick={()=>setMonthNo(Number(m.slice(5)))} className={'rounded-lg border p-2 text-left '+(month===m?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')}><span className="block text-sm font-semibold">{Number(m.slice(5))}월</span><span className="block text-xs text-slate-600">{r?.reviewedAt?'미팅 완료 (Meeting completed)':r?.selfAssessment?'미팅 준비 (Prepare for meeting)':'미등록 (Not recorded)'}</span>{r?.meetingDate&&<span className="block text-xs text-slate-600">{r.meetingDate}</span>}</button>})}</div></section><label className="text-sm">미팅 월 (Meeting Month)<select className={field} value={month} onChange={e=>setMonthNo(Number(e.target.value.slice(5)))}>{months.map(m=><option key={m}>{m}</option>)}</select></label><ReviewForm key={uid+period+month} record={reviews.find(r=>r.id===month)} month={month} goals={goals} base={base} perform={perform} isAdmin={isAdmin} canStudent={canStudent} locked={locked||busy}/></>}
  {tab==='outputs'&&<section className={panel}><h3 className="font-semibold">핵심·세부 프로젝트 확정 성과 (Confirmed project outputs) ({linked.length})</h3><p className="text-xs text-slate-600">동일 유형·식별자 중복 제외, 기여자 UID 및 실제 확정일 기준. (Deduplicated confirmed outputs.)</p>{linked.map(o=><article key={outputKey(o)} className="border-t border-[#E4E7EC] pt-2 text-sm"><b>{o.title}</b><p className="text-xs text-slate-600">{OUTPUT_TYPES[o.type]} · {o.actualDate} · {o.projectTitle} / {o.subprojectTitle}</p><p>{(o.contributors||[]).filter(c=>c.uid===uid).map(c=>CONTRIBUTION_ROLES[c.role]).join(' / ')}</p></article>)}{!linked.length&&<p className="text-sm text-slate-500">연계 확정 성과 없음 (No linked outputs)</p>}</section>}
  {tab==='half'&&<><AttendanceReference uid={uid} months={months} enabled={enabled}/><HalfReview key={uid+period} base={base} record={summary} goals={goals} reviews={reviews} linked={linked} isAdmin={isAdmin} perform={perform} locked={locked||busy}/></>}
@@ -442,6 +477,9 @@ function OverallRows({members,period,months,projects,projectNotice}){
  const performanceSearch=useListSearch()
  const [data,setData]=useState({})
  const [selected,select]=useState('')
+ const base=['lab_performance',selected||'none','periods',period]
+ const summary=useLive([...base,'summary'],Boolean(selected))
+ const finalized=summary.rows.some(r=>r.id==='evaluation')
  const ids=JSON.stringify(members.map(m=>m.id).sort())
  useEffect(()=>{
   let live=true
@@ -486,7 +524,8 @@ function OverallRows({members,period,months,projects,projectNotice}){
     <thead className="bg-slate-50"><tr>{['영역 (Area)','성과 지표 (Metric)','목표 합계 (Total target)','승인 실적 합계 (Approved total)','달성률 (Attainment)'].map(h=><th key={h} className="text-left p-3 whitespace-nowrap">{h}</th>)}</tr></thead>
     <tbody>{metrics.map(r=><tr className="border-t border-slate-100" key={r.key}>{[r.area,r.metric,r.target+' '+displayTerm(r.unit),r.actual+' '+displayTerm(r.unit),fmt(metricRate(r))].map((v,i)=><td key={i} className="p-3 whitespace-nowrap">{v}</td>)}</tr>)}</tbody>
    </table></div>}
-   {focus!==all&&focus.goals.map(g=><article key={g.id} className="border-t pt-3 text-sm"><p className="font-semibold whitespace-pre-line break-words">{goalDisplay(g.title)}</p><p>{stateLabel(g)} · 실적 (Results) {g.actual} / 목표 (Target) {g.target} {displayTerm(g.unit)}</p></article>)}
+   {focus!==all&&<p className="text-sm text-slate-600">{summary.error?'평가 상태 조회 실패 (Evaluation unavailable)':finalized?'반기 평가 확정 · 삭제 잠금 (Finalized · deletion locked)':''}</p>}
+   {focus!==all&&focus.goals.map(g=><article key={g.id} className="border-t pt-3 text-sm"><p className="font-semibold whitespace-pre-line break-words">{goalDisplay(g.title)}</p><p>{stateLabel(g)} · 실적 (Results) {g.actual} / 목표 (Target) {g.target} {displayTerm(g.unit)}</p>{summary.ready&&!finalized&&<DeleteGoal base={base} g={g} member={focus.name}/>}</article>)}
   </section>
   {focus!==all&&<ProjectRecords rows={focus.assignments} notice={projectNotice} legacy={[]}/>}
  </>
@@ -511,3 +550,4 @@ export function OverallPerformance({enabled,isAdmin,projects,projectNotice}){
 }
 
 function goalDisplay(s){return s.replace(/^\[([^\]\n]+)\]/,(_,v)=>'['+displayTerm(v)+']').replace(/^저자 역할: (.+)$/gm,(_,v)=>'저자 역할 (Author role): '+displayTerm(v)).replace(/^학술지:/gm,'학술지 (Journal):').replace(/^투고예정일:/gm,'투고예정일 (Planned submission):').replace(/^학회명:/gm,'학회명 (Conference):').replace(/^학회 일정:/gm,'학회 일정 (Conference month):').replace(/^예정일:/gm,'예정일 (Due date):')}
+
