@@ -110,6 +110,28 @@ service cloud.firestore {
     && added.participantIds is list && added.participantIds.size() >= 1 && added.participantIds.size() <= 100
     && added.results == [] && validInitialOutputs(added.outputs);
   }
+  function editOneSubproject() {
+   let old = resource.data.subprojects;
+   let next = request.resource.data.subprojects;
+   let i = request.resource.data.editedSubIndex;
+   let item = next[i];
+   return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subprojects','editedSubIndex','notifications'])
+    && i is int && i >= 0 && i < old.size() && next is list && next.size() == old.size()
+    && (i == 0 || next[0:i] == old[0:i])
+    && (i + 1 == old.size() || next[i+1:next.size()] == old[i+1:old.size()])
+    && old[i].get('deletedSlot',false) == false && old[i].id is string
+    && item.diff(old[i]).affectedKeys().hasOnly(['title','englishTitle','status','startDate','dueDate','objective','design','participantIds'])
+    && item.title is string && item.title.size() > 0 && item.title.size() <= 500
+    && item.englishTitle is string && item.englishTitle.size() <= 500
+    && item.status in ['planned','active','analysis','done']
+    && item.startDate is string && item.startDate.size() <= 10
+    && item.dueDate is string && item.dueDate.size() <= 10
+    && item.objective is string && item.objective.size() <= 20000
+    && item.design is string && item.design.size() <= 50000
+    && item.participantIds is list && item.participantIds.size() >= 1 && item.participantIds.size() <= 100
+    && (item.participantIds == old[i].get('participantIds',[]) ||
+        item.participantIds.hasOnly(resource.data.get('participantUids',[]).concat(['pi:khw1097@gmail.com',resource.data.get('pi',{}).get('uid','pi:khw1097@gmail.com')])));
+  }
   match /research_projects/{id} {
    allow read: if admin() || granted('projects');
    allow create, delete: if admin();
@@ -117,11 +139,16 @@ service cloud.firestore {
     && resource.data.pl.get('uid','') == request.auth.uid
     && resource.data.pl.email == request.auth.token.email
     && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['literature','meetings','achievements','notifications','workflowRecords'])
-     || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-       'notifications','year','projectYear','description','participationType','englishTitle',
+     || (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+       'title','notifications','year','projectYear','description','participationType','englishTitle',
        'projectNumber','fundingAgency','designatedInstitute','programName','leadInstitution',
        'partnerInstitutions','commissionedInstitutions','totalProjectYears','startDate',
        'endDate','annualStartDate','annualEndDate','annualTargets'])
+       && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title'])
+        || (request.resource.data.title is string && request.resource.data.title.size()>0 && request.resource.data.title.size()<=500)))
+     || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['editedSubIndex','subprojects'])
+        && request.resource.data.get('subprojects',[]).size()==resource.data.get('subprojects',[]).size()
+        && editOneSubproject())
      || (resource.data.pl.get('uid','') == request.auth.uid
       && get(/databases/$(database)/documents/lab_config/access).data.version == 1
       && canAppendSubproject())));
