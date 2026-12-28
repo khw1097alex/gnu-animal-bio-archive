@@ -144,6 +144,7 @@ export default function ResearchProjects({
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [quickSub,setQuickSub]=useState('')
+  const [quickTab,setQuickTab]=useState('design')
   const [expandedCard,expandCard]=useState('')
   const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
   const entryTab=workflowStage==='projects'?'subprojects':'workflow'
@@ -228,7 +229,8 @@ export default function ResearchProjects({
       <ProjectDetailView
         key={selectedProject.id+'-'+JSON.stringify(selectedProject).split('').reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619),2166136261)}
         initialMeetingSubId={quickSub||(initialMeetingRoute?.projectId===selectedProject.id&&detailTab==='subprojects'?initialMeetingRoute.subId:'')}
-        initialSubTab={quickSub?'design':initialMeetingRoute?.tab||'meetings'}
+        onRememberSub={(id,tab)=>{setQuickSub(id);setQuickTab(tab)}}
+        initialSubTab={quickSub?quickTab:initialMeetingRoute?.tab||'meetings'}
         project={selectedProject}
         workflowStage={workflowStage}
         directory={directory}
@@ -244,7 +246,7 @@ export default function ResearchProjects({
         detailTab={detailTab}
         onDetailTabChange={setDetailTab}
         onStageChange={onStageChange}
-        onBack={() => {setQuickSub('');expandCard('');setSelectedProjectId(null)}}
+        onBack={() => {setQuickSub('');setQuickTab('design');expandCard('');setSelectedProjectId(null)}}
         onUpdateProject={onUpdateProject}
         onDeleteProject={async (id) => {
           await onDeleteProject(id)
@@ -500,6 +502,7 @@ function ProjectDetailView({
   isSamplePreview,
   detailTab,
   onDetailTabChange,
+  onRememberSub,
   onBack,
   onUpdateProject,
   onDeleteProject,
@@ -548,7 +551,7 @@ function ProjectDetailView({
   const canDraftDetail=Boolean(isAdmin||assignedPL)
   const canEditInfo=!isSamplePreview&&(isAdmin||assignedPL)
   const canCreateDetail=canEditInfo
-  const openDetail=(id='',create=false)=>{setRemoval(null);setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
+  const openDetail=(id='',create=false)=>{onRememberSub(id,'design');setRemoval(null);setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab:'design'}));onDetailTabChange('subprojects')}
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
   const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
@@ -907,7 +910,7 @@ function ProjectDetailView({
       {detailTab==='info'&&isAdmin&&!isSamplePreview&&<section className="workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 space-y-2"><label className="block text-sm font-semibold text-[#72582D]">프로젝트 진행 단계 (Project stage) <span className="block text-xs font-normal text-slate-600">(Core Project Lifecycle)</span><select className="mt-2 w-full max-w-md workspace-field rounded-lg border border-[#D9DEE6] bg-white px-3 py-2 text-sm text-slate-800" value={stageOf(project)} onChange={async e=>{if(!isAdmin||isSamplePreview)return;const stage=e.target.value;if(stage===stageOf(project)||!WORKFLOW.some(([key])=>key===stage))return;if(!window.confirm(project.title+' 프로젝트를 (Move project) '+WORKFLOW.find(x=>x[0]===stage)[1]+' 단계로 옮길까요? 기존 기록은 유지됩니다. (Change stage and keep existing records?)'))return;try{await saveProjectUpdate({workflowStage:stage},'프로젝트 단계 변경 (Lifecycle updated)');onStageChange?.(stage,project.id)}catch(error){alert(error?.message||'진행 단계 변경 실패 (Lifecycle update failed)')}}}>{WORKFLOW.map(([k,ko,en])=><option key={k} value={k}>{ko} ({en})</option>)}</select></label><p className="text-xs text-slate-600">연구책임자만 변경할 수 있습니다. (PI only.) 과제가 선정되면 수행으로, 실험과 연구가 마무리되면 종료로 변경하세요. 종료 이후에도 성과 계획 및 확정 실적을 계속 등록할 수 있습니다. (Closing a project does not lock research outputs.)</p></section>}
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={canEditInfo} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEditDetails={canEditInfo} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} onRememberSub={onRememberSub} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'design'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEditDetails={canEditInfo} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
@@ -1587,4 +1590,5 @@ function ProjectDetailView({
     </section>
   )
 }
+
 
