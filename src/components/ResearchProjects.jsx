@@ -1,3 +1,4 @@
+import {useRecipients,deliveryWarning} from './ContactSettings'
 import {useListSearch} from './ListSearch'
 import {deleteSubproject} from '../services/archiveService'
 import {Hint,GuideButton} from './Guide'
@@ -77,19 +78,20 @@ const RAG_STATUS_BADGE = {
 }
 
 // 핵심 프로젝트 참여자(연구책임자 + PL + Project Member) 전체 이메일 목록 추출
-function getRecipientEmails(project) {
+function getRecipientEmails(project,address=p=>p.email.trim().toLowerCase()) {
   const set = new Set()
   ADMIN_EMAILS.forEach((e) => e && set.add(e.trim()))
-  if (project?.pl?.email) set.add(project.pl.email.trim())
+  if (project?.pl?.email) set.add(address(project.pl))
   ;(project?.members || []).forEach((m) => {
-    if (m?.email) set.add(m.email.trim())
+    if (m?.email) set.add(address(m))
   })
   return Array.from(set).filter(Boolean)
 }
 
 // 메일 앱(mailto)으로 알림 발송 링크 생성
-function buildMailtoHref(project, updateSummary) {
-  const recipients = getRecipientEmails(project).join(',')
+function buildMailtoHref(project, updateSummary, routes) {
+  if(!routes.ready)return undefined
+  const recipients = getRecipientEmails(project,routes.address).join(',')
   const subject = `[연구실 알림 (Lab update)] ${project.title} (${project.year} · ${phaseLabel(project)}) 업데이트 (Update)`
   const body = [
     `경상국립대학교 동물생명융합학부 연구 프로젝트 업데이트 안내입니다. (Research update from Gyeongsang National University.)`,
@@ -513,6 +515,7 @@ function ProjectDetailView({
   const canContribute = role === 'PI' || role === 'PL' || role === 'MEMBER'
 
   const [lastUpdateMsg, setLastUpdateMsg] = useState('')
+  const routes=useRecipients([project.pl,...(project.members||[])])
   const [copiedEmails, setCopiedEmails] = useState(false)
 
   // PL·멤버 수정 상태 (연구책임자 전용)
@@ -589,12 +592,12 @@ function ProjectDetailView({
   // 업데이트 기록 + 메일 알림 안내 배너 갱신 도우미
   const saveProjectUpdate = async (fields, summaryText) => {
 
-    const recipients = getRecipientEmails(project)
+    const recipientCount = getRecipientEmails(project,routes.address).length
     const newNoti = {
       id: `noti-${Date.now()}`,
       date: new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),
       message: summaryText,
-      recipients,
+      recipientCount,
     }
     await onUpdateProject(project.id, {
       ...fields,
@@ -769,7 +772,7 @@ function ProjectDetailView({
   }
 
   const handleCopyRecipients = async () => {
-    const emails = getRecipientEmails(project).join(', ')
+    const emails = getRecipientEmails(project,routes.address).join(', ')
     try {
       await navigator.clipboard.writeText(emails)
       setCopiedEmails(true)
@@ -879,12 +882,12 @@ function ProjectDetailView({
               업데이트 저장 완료 (Changes saved): {lastUpdateMsg}
             </p>
             <p className="text-xs text-sky-800 mt-0.5">
-              연구책임자·PL·Project Member (PI, PL and members)({getRecipientEmails(project).length}명)에게 메일 알림을 바로 보낼 수 있습니다. (recipients can be notified by email.)
+              연구책임자·PL·Project Member (PI, PL and members)({getRecipientEmails(project,routes.address).length}명)에게 메일 알림을 바로 보낼 수 있습니다. (recipients can be notified by email.)
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={buildMailtoHref(project, lastUpdateMsg)}
+              href={buildMailtoHref(project, lastUpdateMsg,routes)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800"
             >
               <Mail className="h-4 w-4" />
@@ -996,11 +999,12 @@ function ProjectDetailView({
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 업데이트 메일 알림 (Email Notifications)
+                {!routes.ready&&<small> 주소 확인 중 (Loading…)</small>}{routes.failed&&<small>{deliveryWarning}</small>}
               </h3>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={handleCopyRecipients}
+                  disabled={!routes.ready} onClick={handleCopyRecipients}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   {copiedEmails ? (
@@ -1018,7 +1022,7 @@ function ProjectDetailView({
                 <a
                   href={buildMailtoHref(
                     project,
-                    project.notifications?.[0]?.message || '과제 현황을 확인해 주세요. (Please check the project status.)',
+                    project.notifications?.[0]?.message || '과제 현황을 확인해 주세요. (Please check the project status.)',routes,
                   )}
                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
                 >
@@ -1044,7 +1048,7 @@ function ProjectDetailView({
                     className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs"
                   >
                     <div className="flex justify-between text-slate-400 mb-1">
-                      <span>수신 (Recipients): {(n.recipients || []).length}명</span>
+                      <span>수신 (Recipients): {n.recipientCount??(n.recipients || []).length}명</span>
                       <span>{n.date}</span>
                     </div>
                     <p className="text-slate-700 font-medium">{n.message}</p>
@@ -1590,5 +1594,6 @@ function ProjectDetailView({
     </section>
   )
 }
+
 
 
