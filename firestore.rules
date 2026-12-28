@@ -761,6 +761,44 @@ service cloud.firestore {
      || resource.data.type=='paper' || (resource.data.type=='report' && resource.data.state=='draft'));
   }
 
+  // Notification email is independent of the sign-in identity.
+  function contactAddress(a) {
+   return a is string && a.size() <= 254
+    && a.matches('[a-z0-9_%+-]+([.][a-z0-9_%+-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,63}');
+  }
+  function validContacts(m) {
+   let e = m.contactEmails;
+   return e is list && e.size() <= 3 && e.toSet().size() == e.size()
+    && !(m.email.lower() in e)
+    && (e.size() == 0 || contactAddress(e[0]))
+    && (e.size() < 2 || contactAddress(e[1]))
+    && (e.size() < 3 || contactAddress(e[2]))
+    && (m.primaryEmail == m.email || m.primaryEmail in e);
+  }
+  function deliveryValue(m) {
+   return m.primaryEmail == m.email ? '' : m.primaryEmail;
+  }
+  match /lab_users/{uid} {
+   allow update: if owner(uid) && accessActivated()
+    && resource.data.status == 'active' && resource.data.uid == uid
+    && resource.data.email == request.auth.token.email
+    && request.resource.data.diff(resource.data).affectedKeys()
+      .hasOnly(['profile','contactEmails','primaryEmail','profileRevision'])
+    && request.resource.data.profileRevision == resource.data.get('profileRevision',0)+1
+    && profileValid(request.resource.data.profile) && validContacts(request.resource.data)
+    && getAfter(/databases/$(database)/documents/lab_delivery/$(uid)).data.email
+      == deliveryValue(request.resource.data);
+  }
+  match /lab_delivery/{uid} {
+   function routable(){
+    let m=get(/databases/$(database)/documents/lab_users/$(uid)).data;
+    return m.status=='active' && resource.data.email == deliveryValue(m);
+   }
+   allow get: if workMember() && (resource == null || routable());
+   allow create, update: if owner(uid) && workMember()
+    && request.resource.data.keys().hasOnly(['email'])
+    && request.resource.data.email == deliveryValue(getAfter(accessPath()).data);
+  }
   // PI superadministrator: verified, explicitly allowlisted account only.
   // Firestore combines overlapping allow statements using OR.
   // This grants PI recovery and administrative access even before access activation,
