@@ -20,7 +20,7 @@ import LabCalendar from './components/LabCalendar'
 import ResearchProjects from './components/ResearchProjects'
 
 import { auth, db } from './firebase'
-import { collection, doc, onSnapshot, getDocFromServer } from 'firebase/firestore'
+import { collection, doc, onSnapshot, runTransaction, serverTimestamp, getDocFromServer } from 'firebase/firestore'
 import { UserCard, UserManagement, ApprovedMembers, FEATURES } from './components/UserAccess'
 import { ADMIN_EMAILS, isAdminEmail } from './config/admin'
 
@@ -186,7 +186,7 @@ export default function App({user,access,enabled,handleLogout}) {
         </section>}
         {effectiveTab==='schedule' && <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
-        {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice key={user.uid} isAdmin={isAdmin} account={user}
+        {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice canSchedule={enabled&&allowed.includes('schedule')} onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}} key={user.uid} isAdmin={isAdmin} account={user}
           ownAddress={primary(access.data)||user.email} senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
           projects={projectsLoaded&&!isProjectsSamplePreview?displayProjects:[]}/>} 
         {isAdmin && effectiveTab==='teamAttendance' && <Attendance key={'team-'+user.uid} userUid={user.uid} isAdmin={isAdmin} enabled={enabled}/>}
@@ -242,7 +242,77 @@ function noticeBase64(value){
 }
 
 const validAddress=value=>typeof value==='string'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value)
-function GroupNotice({ownAddress,isAdmin,account,senderName,projects}){
+function noticeEvent({title,level,start,end,place,notes,category}){
+ const date=start.slice(0,10)
+ if(!title.trim())return {error:'공지 제목을 입력하세요. (Enter a title.)'}
+ if(!/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(start)||!end||end<=start)return {error:'시작과 종료 일시를 확인하세요. (Check the date and times.)'}
+ if(date!==end.slice(0,10))return {error:'연구실 일정은 하루 단위로 등록할 수 있습니다. (Choose the same day for start and end.)'}
+ if(place.trim().length>200)return {error:'일정 장소는 200자까지 입력할 수 있습니다. (Location limit: 200.)'}
+ if(notes.trim().length>1000)return {error:'아래의 일정 공유 내용을 1,000자 이내로 줄여 주세요. 공지 원문은 유지됩니다. (Shorten the calendar notes.)'}
+ return {data:{date,category,title:level.startsWith('공지')?title.trim():'['+level.split(' ')[0]+'] '+title.trim(),
+  start:start.slice(11,16),end:end.slice(11,16),location:place.trim(),notes:notes.trim(),status:'planned'}}
+}
+
+async function saveNoticeEvent(ref,data,account,ownerName){
+ await runTransaction(db,async tx=>{
+  if(!auth.currentUser?.emailVerified||auth.currentUser.uid!==account.uid)throw Error()
+  const snap=await tx.get(ref)
+  if(snap.exists()){
+   const saved=snap.data()
+   if(saved.ownerUid!==account.uid||Object.keys(data).some(k=>saved[k]!==data[k]))throw Error()
+   return
+  }
+  tx.set(ref,{...data,ownerUid:account.uid,ownerName,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
+ })
+}
+
+function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,place,field,setBusy,onView}){
+ const [category,select]=useState(isAdmin?'meeting':'experiment')
+ const [custom,edit]=useState(null)
+ const [saved,setSaved]=useState(null)
+ const [failure,setFailure]=useState('')
+ const [saving,setSaving]=useState(false)
+ const pending=useRef(false),refs=useRef(new Map())
+ const notes=custom??body.trim()
+ const {data,error}=noticeEvent({title,level,start,end,place,notes,category})
+ const key=JSON.stringify(data)
+ async function register(){
+  if(!data||pending.current||saved)return
+  pending.current=true
+  setSaving(true);setBusy(true);setFailure('')
+  try{
+   if(!refs.current.has(key))refs.current.set(key,doc(collection(db,'lab_calendar',data.date.slice(0,7),'events')))
+   await saveNoticeEvent(refs.current.get(key),data,account,ownerName)
+   setSaved({key,date:data.date,title:data.title})
+  }catch{
+   setFailure('일정 저장을 확인하지 못했습니다. 연결과 등록 권한을 확인한 뒤 다시 시도하세요. (Check connection and permissions.)')
+  }finally{pending.current=false;setSaving(false);setBusy(false)}
+ }
+ if(saved)return <div className="space-y-2 border-t pt-3">
+  <p role="status" className="break-words font-semibold text-emerald-800">일정 등록 완료 (Saved) · {saved.date} · {saved.title}</p>
+  {saved.key!==key&&<p className="text-amber-800">공지 변경 사항은 저장된 일정에 반영되지 않습니다. 일일 상황판에서 수정하세요. (Edit the saved event on the daily board.)</p>}
+  <p>공지 발송은 별도입니다. 일일 상황판으로 이동하면 작성 중인 공지가 닫힙니다.</p>
+  <button type="button" className="rounded-lg border bg-white px-3 py-2" onClick={()=>onView(saved.date)}>등록한 날짜 보기 (Daily board)</button>
+ </div>
+ return <div className="space-y-2 border-t pt-3">
+  <h3 className="font-semibold">연구실 일정 등록 (Lab calendar)</h3>
+  <p className="text-xs text-slate-600">일정 조회 권한이 있는 모든 연구실원에게 제목, 일시, 장소와 아래 내용이 공개됩니다. 수신자 명단은 저장하지 않습니다. (Visible to all calendar viewers.)</p>
+  {isAdmin?<label className="block">일정 유형 (Type)<select className={field} value={category} onChange={e=>select(e.target.value)}>
+   <option value="meeting">회의·세미나 (Meeting)</option><option value="lab">연구실 주요 일정 (Lab event)</option>
+   <option value="training">교육·학술활동 (Training)</option><option value="experiment">실험 일정 (Experiment)</option><option value="other">기타 (Other)</option>
+  </select></label>:<p>연구원은 실험 일정만 등록할 수 있습니다. (Experiments only.)</p>}
+  <label className="block">일정 공유 내용 (Shared notes) · {notes.trim().length}/1000
+   <textarea rows={3} className={field} value={notes} onChange={e=>edit(e.target.value)} placeholder="공유할 내용만 입력하세요. (Optional)"/>
+  </label>
+  {custom!==null&&<button type="button" className="text-xs underline" onClick={()=>edit(null)}>공지 본문 다시 가져오기 (Reset from notice)</button>}
+  {error&&<p className="text-amber-800">{error}</p>}
+  {failure&&<p role="alert" className="text-red-700">{failure}</p>}
+  <div><button type="button" className="workspace-button bg-[#8B6F3D] px-4 py-2 disabled:opacity-50" disabled={!data||saving} onClick={register}>{saving?'저장 중…':'연구실 일정에 등록 (Save event)'}</button></div>
+  <p className="text-xs text-slate-600">일정만 저장합니다. 공지는 별도로 발송하세요. (Saving does not send the notice.)</p>
+ </div>
+}
+
+function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,projects}){
  const senderEmail=account.email.toLowerCase()
  const signature='\n\n보낸 사람 (From) · '+(senderName||senderEmail)
  const [extra,setExtra]=useState('')
@@ -349,13 +419,14 @@ function GroupNotice({ownAddress,isAdmin,account,senderName,projects}){
     <label className="block">구분 (Priority)<select className={field} value={level} onChange={e=>setLevel(e.target.value)}>{['공지 (Notice)','중요 (Important)','긴급 (Urgent)'].map(v=><option key={v}>{v}</option>)}</select></label>
     <label className="block">제목 (Title)<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={80} placeholder="예) 주간 미팅 시간 변경 (e.g. Weekly meeting time change)"/></label>
     <label className="block">내용 (Message)<textarea rows={7} className={field} value={body} onChange={e=>setBody(e.target.value)} maxLength={3000} placeholder="전달할 내용을 입력하세요. (Enter your message.)"/></label>
-    <label className="flex gap-2"><input type="checkbox" checked={event} onChange={e=>enableEvent(e.target.checked)}/>회의·행사 일정 포함 (Include meeting or event)</label>
-    {event&&<div className="space-y-3 rounded-xl bg-slate-50 p-3">
+    <label className="flex gap-2"><input type="checkbox" checked={event} onChange={e=>enableEvent(e.target.checked)}/>일정 포함 및 연구실 일정 등록 (Include event)</label>
+    <div hidden={!event} className="space-y-3 rounded-xl bg-slate-50 p-3">
      <label className="block">시작 (한국 시간) (Start, KST)<input type="datetime-local" className={field} value={start} onChange={e=>setStart(e.target.value)}/></label>
      <label className="block">종료 (한국 시간) (End, KST)<input type="datetime-local" className={field} value={end} onChange={e=>setEnd(e.target.value)}/></label>
      <label className="block">장소 또는 회의 링크 (Location or meeting link)<input className={field} value={place} onChange={e=>setPlace(e.target.value)}/></label>
      {!valid&&<p className="text-amber-800">시작과 종료 시각을 순서대로 입력하세요. (End time must be after start time.)</p>}
-    </div>}
+     {canSchedule&&<NoticeCalendar {...{account,isAdmin,title,body,level,start,end,place,field,setBusy,onView}} ownerName={isAdmin?(senderName||'PI'):senderName}/>}
+    </div>
    </fieldset>
    <div className="min-w-0 space-y-4 text-sm">
     <h2 className="font-semibold">메시지 미리보기 (Preview)</h2>
