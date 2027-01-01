@@ -6,7 +6,7 @@ import {useListSearch} from './components/ListSearch'
 import GuideProvider,{Welcome} from './components/Guide'
 import {GoogleAuthProvider,reauthenticateWithPopup} from 'firebase/auth'
 import {ProjectOverview} from './components/WorkspaceVisuals'
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { AlertCircle, Database, X } from 'lucide-react'
 import Header from './components/Header'
 import ReportExport,{REPORT_TITLES} from './components/ReportExport'
@@ -36,6 +36,62 @@ import {
   translateFirebaseError,
 } from './services/archiveService'
 
+// Store only navigation coordinates, never form contents or project data.
+function useLabHistory(uid,allowed,route,restore){
+  const key=JSON.stringify(route)
+  const permissions=allowed.join('|')
+  const active=useRef(null)
+  const latest=useRef(null)
+  const lastRender=useRef(null)
+  useLayoutEffect(()=>{latest.current={allowed,restore}})
+  useLayoutEffect(()=>{
+    lastRender.current=null
+    if(!permissions){active.current=null;return}
+    const read=entry=>{
+      const {allowed,restore}=latest.current
+      const next=entry?.uid===uid&&allowed.includes(entry.route?.tab)?entry.route:{tab:allowed[0]}
+      active.current=JSON.stringify(next)
+      restore(next)
+    }
+    const previous=history.state?.labNav
+    if(previous?.uid===uid&&previous.route){
+      read(previous)
+    }else{
+      const state=history.state||{}
+      history.replaceState({...state,labNav:{uid,exit:true}},'')
+      history.pushState({...state,labNav:{uid,route}},'')
+      active.current=key
+    }
+    function onPop(e){
+      const entry=e.state?.labNav
+      if(!entry)return
+      if(entry.exit){
+        if(window.confirm('연구실 관리 사이트에서 나갈까요? (Leave this site?)'))history.back()
+        else history.forward()
+        return
+      }
+      read(entry)
+    }
+    window.addEventListener('popstate',onPop)
+    return ()=>window.removeEventListener('popstate',onPop)
+  },[uid,!!permissions])
+  useLayoutEffect(()=>{
+    const previous=lastRender.current
+    lastRender.current=permissions?uid:null
+    if(!permissions||previous!==uid||active.current===key)return
+    const before=history.state?.labNav?.route
+    const method=before?.newEvent||!allowed.includes(before?.tab)?'replaceState':'pushState'
+    history[method]({...history.state,labNav:{uid,route}},'')
+    active.current=key
+  },[uid,key,permissions])
+}
+
+function rememberBoardDate(date){
+  const entry=history.state?.labNav
+  if(entry?.route?.tab==='schedule'&&!entry.route.newEvent)
+    history.replaceState({...history.state,labNav:{...entry,route:{...entry.route,date}}},'')
+}
+
 // 전체 앱의 최상위 컴포넌트 (Firebase Google 인증 + Firestore 실시간 데이터 연동)
 export default function App({user,access,enabled,handleLogout}) {
   const [profileOpen,openProfile]=useState(false)
@@ -58,6 +114,21 @@ export default function App({user,access,enabled,handleLogout}) {
   if(isAdmin) allowed.push('approvals','teamAttendance')
   if(allowed.includes('dashboard')) allowed.push('schedule')
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
+  useLabHistory(user.uid,allowed,{
+    tab:effectiveTab,
+    ...(effectiveTab==='schedule'&&attendanceDate?{date:attendanceDate}:{}),
+    ...(effectiveTab==='schedule'&&newEvent?{newEvent:true}:{}),
+    ...(meetingRoute&&['projects','planning','outputs'].includes(effectiveTab)?{meetingRoute}:{}),
+    ...(effectiveTab==='approvals'&&memberPanel?{memberPanel:true}:{}),
+    ...(profileOpen?{profileOpen:true}:{})
+  },next=>{
+    setActiveTab(next.tab)
+    setAttendanceDate(next.date||'')
+    setNewEvent(!!next.newEvent)
+    setMeetingRoute(next.meetingRoute||null)
+    showMembers(!!next.memberPanel)
+    openProfile(!!next.profileOpen)
+  })
   const work=useWork(user.uid,isAdmin,enabled&&(approved||isAdmin),allowed.includes('schedule'))
   const canProjects=allowed.includes('projects')
   const navigate=key=>{if(allowed.includes(key)){setNewEvent(false);setMeetingRoute(null);setActiveTab(key)}}
@@ -188,7 +259,7 @@ export default function App({user,access,enabled,handleLogout}) {
           ownAddress={primary(access.data)||user.email} contactEmails={access.data?.contactEmails} projects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
           ownerName={isAdmin?(user.displayName||'PI'):access.data?.profile?.name||user.displayName}
           onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}}/>}
-        {effectiveTab==='schedule' && !newEvent&& <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly onNewEvent={day=>{setAttendanceDate(day);setNewEvent(true);window.scrollTo(0,0)}} projects={displayProjects} initialDate={attendanceDate}/></>}
+        {effectiveTab==='schedule' && !newEvent&& <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly onBoardDate={rememberBoardDate} onNewEvent={day=>{setAttendanceDate(day);setNewEvent(true);window.scrollTo(0,0)}} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
         {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice canSchedule={enabled&&allowed.includes('schedule')} onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}} key={user.uid} isAdmin={isAdmin} account={user}
           ownAddress={primary(access.data)||user.email} senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
