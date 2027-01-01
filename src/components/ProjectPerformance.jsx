@@ -117,7 +117,7 @@ function OutputForm({initial,people,canConfirm,busy,onSave,onCancel,allowIncompl
 export function Subprojects({activeNote,project,directory,canEdit,canEditDetails=canEdit,canCreate=canEdit,canConfirm,onSave,onCreate,initialSelection='',initialTab='notebook',initialCreate=false,hideList=false,canDraft=canCreate,onRegistered,onRememberSub,meetingManage=false,meetingMember=false,meetingPreview=false,userUid='',allowIncomplete=false}){
  const subs=project.subprojects||[]
  const [selected,setSelected]=useState(initialSelection),[editSub,setEditSub]=useState(false),[newSub,setNewSub]=useState(initialCreate&&canDraft),[editOutput,setEditOutput]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
- const [subTab,setSubTab]=useState(initialTab)
+ const [subTab,setSubTab]=useState(initialTab==='meetings'?'notebook':initialTab)
  const editor=useRef(null)
  const trigger=useRef(null)
  useEffect(()=>{
@@ -161,7 +161,7 @@ export function Subprojects({activeNote,project,directory,canEdit,canEditDetails
  {sub&&!newSub&&<><div className="space-y-2">
   <div className="flex flex-wrap items-baseline gap-x-3"><h2 className="break-words text-lg font-bold">{sub.title}</h2>{sub.englishTitle&&<small className="text-slate-500">{sub.englishTitle}</small>}</div>
   <nav aria-label="세부 프로젝트" className="flex gap-x-3 overflow-x-auto whitespace-nowrap border-b border-slate-200 sm:flex-wrap">
-   {[['notebook','연구노트','Notebook'],['meetings','회의 · 진행','Meetings'],['design','실험 설계','Design'],['results','결과 공유','Results'],['outputs','연구성과','Outputs'],['literature','문헌조사','Literature'],['team','참여자 · 알림','Team']].map(([k,ko,en])=>
+   {[['notebook','연구노트','Notebook'],['design','실험 설계','Design'],['results','결과 공유','Results'],['outputs','연구성과','Outputs'],['literature','문헌조사','Literature'],['team','참여자 · 알림','Team']].map(([k,ko,en])=>
     <button key={k} type="button" aria-current={subTab===k?'page':undefined}
      onClick={()=>{onRememberSub?.(sub.id,k);setSubTab(k);setError('');setEditSub(false);setEditOutput(null)}}
      className={'shrink-0 border-b-2 px-1 py-2 text-sm '+(subTab===k?'border-[#B98937] font-bold text-[#805E26]':'border-transparent text-slate-600 hover:bg-slate-50')}>
@@ -169,8 +169,8 @@ export function Subprojects({activeNote,project,directory,canEdit,canEditDetails
     </button>)}
   </nav>
  </div>
- {subTab==='notebook'&&<Notebook activeNote={activeNote} onNote={id=>onRememberSub?.(sub.id,'notebook',id)} key={sub.id} {...{project,sub,people,userUid}} manager={meetingManage} member={meetingMember} preview={meetingPreview} openTab={k=>{setSubTab(k);onRememberSub?.(sub.id,k)}}/>}
- {['team','literature','meetings'].includes(subTab)&&<SubprojectRecords key={sub.id+subTab} sub={sub} project={project} people={people} tab={subTab} meetingManage={meetingManage} meetingMember={meetingMember} meetingPreview={meetingPreview} userUid={userUid} canEdit={canEdit} canEditParticipants={canEditDetails} busy={busy} onSave={patchSub}/>}
+ {subTab==='notebook'&&<Notebook canEdit={canEdit} onSave={patchSub} parentBusy={busy} activeNote={activeNote} onNote={id=>onRememberSub?.(sub.id,'notebook',id)} key={sub.id} {...{project,sub,people,userUid}} manager={meetingManage} member={meetingMember} preview={meetingPreview} openTab={k=>{setSubTab(k);onRememberSub?.(sub.id,k)}}/>}
+ {['team','literature'].includes(subTab)&&<SubprojectRecords key={sub.id+subTab} sub={sub} project={project} people={people} tab={subTab} meetingManage={meetingManage} meetingMember={meetingMember} meetingPreview={meetingPreview} userUid={userUid} canEdit={canEdit} canEditParticipants={canEditDetails} busy={busy} onSave={patchSub}/>}
  {subTab==='design'&&<>
   <div className={panel}>
    <div className="flex flex-wrap items-center justify-between gap-2">
