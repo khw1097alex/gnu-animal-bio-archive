@@ -212,7 +212,151 @@ function CalendarDetail({event,lookup,openDate,close}){
  </dialog>
 }
 
-function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}){
+const isPublishedId=id=>/^[a-f0-9-]{36}$/i.test(id)
+const clockAt=value=>pad(Math.floor(value/60))+':'+pad(value%60)
+const movable=(item,uid,admin)=>admin||(
+ item.category==='experiment'&&item.ownerUid===uid&&!isPublishedId(item.id)
+)
+
+async function saveMove(item,next,userUid,isAdmin,lookup){
+ const linked=isPublishedId(item.id)
+ const project=linked?await lookup(item):null
+ if(linked&&!project)throw Error('연결된 실험 기록을 확인할 수 없습니다.')
+ const from=item.date.slice(0,7),to=next.date.slice(0,7)
+ const source=doc(db,'lab_calendar',from,'events',item.id)
+ const target=doc(db,'lab_calendar',to,'events',item.id)
+ await runTransaction(db,async tx=>{
+  if(!auth.currentUser?.emailVerified||auth.currentUser.uid!==userUid||!movable(item,userUid,isAdmin)||(!isAdmin&&from!==to))
+   throw Error('이 일정을 이동할 권한이 없습니다.')
+  const saved=(await tx.get(source)).data()
+  if(!saved||['ownerUid','date','start','end','category','status'].some(k=>saved[k]!==item[k])||
+     saved.updatedAt?.seconds!==item.updatedAt?.seconds||saved.updatedAt?.nanoseconds!==item.updatedAt?.nanoseconds)
+   throw Error('일정이 변경되었습니다. 다시 확인하세요.')
+  if(from!==to&&(await tx.get(target)).exists())throw Error('대상 월에 같은 일정이 이미 있습니다.')
+  const change={date:next.date,start:next.start,end:next.end,updatedAt:serverTimestamp()}
+  if(project){
+   const record=(await tx.get(project.ref)).data()
+   if(record?.kind!=='experiment'||!record.published||['ownerUid','date','start','end'].some(k=>record[k]!==item[k]))
+    throw Error('연결된 실험 일정이 변경되었습니다. 원본을 확인하세요.')
+   tx.update(project.ref,change)
+  }
+  if(from===to)tx.update(source,change)
+  else{
+   tx.set(target,{...saved,...change})
+   tx.delete(source)
+  }
+ })
+}
+
+function useEventMove({userUid,isAdmin,lookup,ready,scroll,visit,view,month}){
+ const gesture=useRef(null),blockClick=useRef(false)
+ const [preview,show]=useState(null),[message,notify]=useState(''),[saving,setSaving]=useState(false)
+ useEffect(()=>{
+  if(!message||saving)return
+  const timer=setTimeout(()=>notify(''),4500)
+  return ()=>clearTimeout(timer)
+ },[message,saving])
+ function reset(){
+  cancelAnimationFrame(gesture.current?.frame)
+  gesture.current=null
+  show(null)
+ }
+ useEffect(()=>{
+  const escape=e=>{if(e.key==='Escape')reset()}
+  window.addEventListener('keydown',escape)
+  window.addEventListener('blur',reset)
+  return ()=>{
+   window.removeEventListener('keydown',escape)
+   window.removeEventListener('blur',reset)
+   cancelAnimationFrame(gesture.current?.frame)
+  }
+ },[])
+ function locate(g){
+  const cell=document.elementFromPoint(g.x,g.y)?.closest('[data-drop-date]')
+  const date=cell?.dataset.dropDate
+  if(!date||!inRange(date))return null
+  const {item}=g
+  let {start,end}=item
+  if(!isAdmin&&date.slice(0,7)!==item.date.slice(0,7))return {error:'다른 달로 이동하려면 PI 권한이 필요합니다.'}
+  if(cell.classList.contains('lc-track')){
+   if(!start)return {error:'종일 일정은 상단 종일 칸으로 옮겨 주세요.'}
+   const raw=g.y-cell.getBoundingClientRect().top-g.grab
+   const value=Math.abs(raw-minutes(start))<10?minutes(start):Math.max(0,Math.min(1410,Math.round(raw/30)*30))
+   const finish=end?value+minutes(end)-minutes(start):null
+   if(finish>=1440)return {error:'종료 시간이 다음 날로 넘어갑니다.'}
+   start=clockAt(value)
+   end=end?clockAt(finish):''
+  }
+  return {date,start,end}
+ }
+ function draw(g){
+  const next=locate(g)
+  if(next||g.next)show(next?{...next,x:g.x,y:g.y,item:g.item}:null)
+  g.next=next
+ }
+ function pan(g){
+  if(gesture.current!==g)return
+  const pane=scroll.current
+  if(!pane)return
+  const r=pane.getBoundingClientRect()
+  if(g.x>=r.left&&g.x<=r.right&&g.y>=r.top&&g.y<=r.bottom){
+   const dx=g.x<r.left+65?-6:g.x>r.right-28?6:0
+   const dy=g.y<r.top+pane.querySelector('.lc-head').offsetHeight+20?-6:g.y>r.bottom-30?6:0
+   if(dx||dy){pane.scrollBy(dx,dy);draw(g)}
+  }
+  g.frame=requestAnimationFrame(()=>pan(g))
+ }
+ function down(e,item){
+  if(!e.isPrimary||e.button!==0||gesture.current)return
+  blockClick.current=false
+  if(!ready||saving||!movable(item,userUid,isAdmin))return
+  const el=e.currentTarget
+  el.setPointerCapture(e.pointerId)
+  gesture.current={id:e.pointerId,item,x:e.clientX,y:e.clientY,grab:e.clientY-el.getBoundingClientRect().top}
+ }
+ function move(e){
+  const g=gesture.current
+  if(!g||g.id!==e.pointerId)return
+  if(!g.active){
+   if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<7)return
+   g.active=true;blockClick.current=true;notify('')
+   g.frame=requestAnimationFrame(()=>pan(g))
+  }
+  g.x=e.clientX;g.y=e.clientY
+  draw(g)
+ }
+ async function up(e){
+  const g=gesture.current
+  if(!g||g.id!==e.pointerId)return
+  reset()
+  if(!g.active)return
+  const item=g.item,next=locate({...g,x:e.clientX,y:e.clientY})
+  if(!next)return
+  if(next.error)return notify(next.error)
+  if(next.date===item.date&&next.start===item.start)return
+  setSaving(true);notify('이동 중…')
+  try{
+   await saveMove(item,next,userUid,isAdmin,lookup)
+   if(view==='month'&&!next.date.startsWith(month))visit(next.date)
+   notify('이동 완료 · '+next.date+' '+(next.start||'종일'))
+  }catch(error){notify('이동 실패 · '+(error.code?'연결과 수정 권한을 확인하세요.':error.message))}
+  finally{setSaving(false)}
+ }
+ function bind(item,open){
+  return {
+   'data-movable':ready&&!saving&&movable(item,userUid,isAdmin),
+   onPointerDown:e=>down(e,item),onPointerMove:move,onPointerUp:up,
+   onPointerCancel:reset,onLostPointerCapture:()=>{if(gesture.current)reset()},
+   onClick:e=>{if(!e.detail||!blockClick.current)open();blockClick.current=false}
+  }
+ }
+ const hint=preview&&createPortal(<div className="lc-drag" style={{top:Math.max(6,preview.y-56),left:Math.max(6,Math.min(window.innerWidth-234,preview.x-100))}}>
+  {preview.error||[preview.date,preview.start||'종일',preview.end&&'– '+preview.end].filter(Boolean).join(' ')}
+ </div>,document.body)
+ return {bind,preview,message,hint}
+}
+
+function CalendarViews({userUid,day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}){
  const [view,setView]=useState(calendarState?.current?.view||'month')
  const [detail,setDetail]=useState(null)
  const [now,setNow]=useState(()=>new Date())
@@ -223,6 +367,8 @@ function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,o
  const rows=[...data.rows,...(adjacent?extra.rows:[])].filter(x=>x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||''))
  const selected=rows.find(x=>x.id===detail?.id&&x.date===detail.date)
  const ready=data.ready&&(!adjacent||extra.ready)
+ const {bind,preview,message,hint}=useEventMove({userUid,isAdmin,lookup,ready,scroll,visit,view,month})
+ const drop=d=>({'data-drop-date':d,'data-over':preview?.date===d})
  const [year,num]=month.split('-').map(Number)
  const first=weekday(month+'-01'),length=new Date(Date.UTC(year,num,0)).getUTCDate()
  const dates=view==='week'?week:[day]
@@ -242,7 +388,7 @@ function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,o
  const add=(d,t='')=>onSelectDate(d,true,t)
  const events=d=>rows.filter(x=>x.date===d)
  const chip=(x,style)=> <button key={x.id} type="button" className="lc-chip" data-kind={x.category} data-done={x.status==='done'} style={style}
-  title={[x.start,x.title,x.location].filter(Boolean).join(' · ')} onClick={()=>setDetail(x)}>
+  title={[x.start,x.title,x.location].filter(Boolean).join(' · ')} {...bind(x,()=>setDetail(x))}>
   {x.start&&<span>{x.start}{style&&x.end?' – '+x.end:''} </span>}{x.title}</button>
  const dateButton=d=><button type="button" className="lc-date" data-weekday={holidays[d]?0:weekday(d)} aria-label={d+' 일일 상황판'} aria-current={d===current?'date':undefined} onClick={()=>openDate(d)}>{Number(d.slice(-2))}</button>
  return <section id="lab-month-detail" className={panel+' lc'}>
@@ -256,15 +402,17 @@ function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,o
    </div>
    <div className="lc-switch">{[['month','월'],['week','주'],['day','일']].map(([key,name])=><button key={key} type="button" aria-pressed={view===key} onClick={()=>setView(key)}>{name}</button>)}</div>
   </div>
-  <div className="lc-guide"><span>연구실 일정</span><span>실험 일정</span><small>빈칸을 누르면 일정 등록 · 날짜를 누르면 일일 상황판</small></div>
+  <div className="lc-guide"><span>연구실 일정</span><span>실험 일정</span><small>일정 끌기 · 이동　빈칸 · 등록　날짜 · 일일 상황판</small></div>
+  {hint}
+  {message&&<p role="status" className="lc-result">{message}</p>}
   {data.error||extra.error?<p role="alert">일정 조회 실패 · {data.error||extra.error}</p>:!ready&&<p role="status">일정 조회 중…</p>}
   {view==='month'?<div className="lc-month">
    {weekdays.map((w,i)=><div className="lc-label" key={w} data-weekday={i}>{w}</div>)}
    {Array.from({length:Math.ceil((first+length)/7)*7},(_,i)=>{
     const d=plusDays(month+'-01',i-first)
-    if(!d.startsWith(month))return <div key={d} className="lc-muted">{Number(d.slice(-2))}</div>
+    if(!d.startsWith(month))return <div key={d} className="lc-muted" {...drop(d)}>{Number(d.slice(-2))}</div>
     const list=events(d)
-    return <div key={d} className="lc-cell" data-today={d===current}>
+    return <div key={d} className="lc-cell" {...drop(d)} data-today={d===current}>
      <button type="button" className="lc-blank" aria-label={d+' 일정 등록'} disabled={!ready} onClick={()=>add(d)}/>
      <div className="lc-top">{dateButton(d)}{holidays[d]&&<small title={holidays[d]}>{holidays[d]}</small>}</div>
      {list.slice(0,2).map(x=>chip(x))}
@@ -274,16 +422,17 @@ function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,o
    })}
   </div>:<div ref={scroll} className="lc-scroll">
    <div className="lc-time" style={{'--days':dates.length}}>
-    <div className="lc-head"><div className="lc-axis">종일</div>{dates.map(d=><div key={d} data-focus={day===d} data-today={d===current}>
+    <div className="lc-head"><div className="lc-axis">종일</div>{dates.map(d=><div key={d} {...drop(d)} data-focus={day===d} data-today={d===current}>
      <div className="lc-top">{weekdays[weekday(d)]} {dateButton(d)}<small>{holidays[d]}</small></div>
      {events(d).filter(x=>!x.start).map(x=>chip(x))}
      <button type="button" className="lc-all" disabled={!ready} aria-label={d+' 종일 일정 등록'} onClick={()=>add(d)}>＋</button>
     </div>)}</div>
     <div className="lc-body">
      <div className="lc-axis">{hours.map(t=><div key={t}>{t}</div>)}</div>
-     {dates.map(d=><div key={d} className="lc-track" data-today={d===current}>
+     {dates.map(d=><div key={d} className="lc-track" {...drop(d)} data-today={d===current}>
       {slots.map(t=><button key={t} type="button" aria-label={d+' '+t+' 일정 등록'} disabled={!ready} onClick={()=>add(d,t)}/>)}
       {positionEvents(events(d).filter(x=>x.start)).map(({item,start,end,lane,count})=>chip(item,{top:start,height:end-start-1,left:100*lane/count+'%',width:'calc('+100/count+'% - 2px)'}))}
+      {preview?.date===d&&preview.start&&<div className="lc-ghost" style={{top:minutes(preview.start),height:preview.end?minutes(preview.end)-minutes(preview.start):60}}/>}
       {d===current&&<div className="lc-now" style={{top:minutes(time)}}/>}
      </div>)}
     </div>
@@ -322,7 +471,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  async function deleteEvent(event){
   if(!isAdmin||!enabled||!data.ready||changing||event.date!==day)return
   // DetailWorkspace publishes records with a UUID. Standalone events use Firestore auto IDs.
-  const linked=/^[a-f0-9-]{36}$/i.test(event.id)
+  const linked=isPublishedId(event.id)
   const detail=linked?'프로젝트 원본은 유지하고 캘린더 공유를 해제합니다.':'삭제한 일정은 복구할 수 없습니다.'
   if(!window.confirm([event.title,event.date+' '+(event.start||''),'',detail,'이 일정을 삭제할까요? (Delete event?)'].join('\n')))return
   setBusy(true);setDeleting(event.id);setError('')
@@ -361,7 +510,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  }
  return <section className="space-y-4">{attendance.loaders}
  {dashboard&&<TodaySchedule {...dashboard} {...{projects,userUid,isAdmin,enabled,openDate}} onAdd={()=>onSelectDate(today(),true)}/>}
- {!boardOnly&&<CalendarViews {...{day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}}/>}
+ {!boardOnly&&<CalendarViews {...{userUid,day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}}/>}
  {boardOnly&&<section className={panel}><div className="day-tools">
   <div className="day-picker" role="group" aria-label="날짜 이동 (Change date)">
    <button type="button" aria-label="전날 (Previous day)" title="전날 (Previous day)" disabled={changing||day==='2000-01-01'} onClick={()=>stepDay(-1)}><ChevronLeft size={18}/></button>
