@@ -325,12 +325,12 @@ function TodaySchedule({exportAction,projects,userUid,isAdmin,enabled,openDate,o
    {canProjects&&<div className="gold-right">
     <article><h3><b><span className="lab-label">주요 프로젝트{active&&` · ${active.length}건`} <small lang="en">(Key Projects)</small></span></b><button onClick={()=>onNavigate('projects')}><span className="lab-label">프로젝트 관리 <small lang="en">(Projects)</small></span><ArrowUpRight size={15}/></button></h3>
      {!active?.length&&<p>{projectsFailed?'프로젝트 조회 실패':!projectsLoaded?'조회 중…':'진행 중인 프로젝트가 없습니다.'}</p>}
-     <div className={active?.length>3?'grid min-[1150px]:grid-cols-2 gap-x-5':'grid'}>
+     <div className="grid grid-cols-1">
      {active?.map(p=>{
       const {rate,year}=projectMetrics(p)
-      return <button key={p.id} className="gold-rate min-w-0 border-t border-slate-200" onClick={()=>onNavigate('projects')}>
+      return <button key={p.id} className="gold-rate min-w-0 min-h-11! py-1! gap-2! border-t border-slate-200" onClick={()=>onNavigate('projects')}>
        <i style={{'--rate':(rate??0)+'%'}}><FlaskConical size={18}/></i>
-       <span><b>{p.title}</b><small>{year}년 목표 달성률 (Progress)</small></span><strong>{rate===null?<>목표 미설정<small>(Not set)</small></>:rate+'%'}</strong>
+       <span className="leading-tight"><b className="text-[13px]! font-semibold!">{p.title}</b><small>{year}년 목표 달성률 (Progress)</small></span><strong>{rate===null?<>목표 미설정<small>(Not set)</small></>:rate+'%'}</strong>
       </button>
      })}
      </div>
