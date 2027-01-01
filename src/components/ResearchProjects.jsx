@@ -146,7 +146,7 @@ export default function ResearchProjects({
 
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [quickSub,setQuickSub]=useState('')
-  const [quickTab,setQuickTab]=useState('meetings')
+  const [quickTab,setQuickTab]=useState('notebook')
   const [expandedCard,expandCard]=useState('')
   const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
   const entryTab=workflowStage==='projects'?'subprojects':'workflow'
@@ -248,7 +248,7 @@ export default function ResearchProjects({
         detailTab={detailTab}
         onDetailTabChange={setDetailTab}
         onStageChange={onStageChange}
-        onBack={() => {setQuickSub('');setQuickTab('meetings');expandCard('');setSelectedProjectId(null)}}
+        onBack={() => {setQuickSub('');setQuickTab('notebook');expandCard('');setSelectedProjectId(null)}}
         onUpdateProject={onUpdateProject}
         onDeleteProject={async (id) => {
           await onDeleteProject(id)
@@ -334,7 +334,7 @@ export default function ResearchProjects({
            <select value="" disabled={!shortcuts.length} onChange={e=>{
             if(!e.target.value)return
             const item=shortcuts[Number(e.target.value)]
-            setQuickSub(item.sub||'');setQuickTab('meetings')
+            setQuickSub(item.sub||'');setQuickTab('notebook')
             setSelectedProjectId(item.id)
             setDetailTab(item.sub?'subprojects':entryTab)
             window.scrollTo(0,0)
@@ -474,7 +474,7 @@ export default function ResearchProjects({
               {workflowStage==='projects'&&!!proj.subprojects?.length&&<div data-no-export className="mt-2 border-t border-slate-100 pt-2" onClick={e=>e.stopPropagation()}>
                 <button type="button" aria-expanded={expandedCard===proj.id} className="w-full rounded-lg bg-[#F6F7F9] px-3 py-2 text-left text-sm font-medium text-[#72582D]" onClick={()=>expandCard(expandedCard===proj.id?'':proj.id)}>세부 프로젝트 바로가기 (Go to subproject) {expandedCard===proj.id?'▴':'▾'}</button>
                 {expandedCard===proj.id&&<div className="mt-1 max-h-52 space-y-1 overflow-y-auto">
-                 {proj.subprojects.map(sub=><button type="button" key={sub.id} className="block w-full break-words rounded-lg px-3 py-2 text-left text-sm hover:bg-[#F3EBDD] focus-visible:bg-[#F3EBDD]" onClick={()=>{setQuickTab('meetings');setQuickSub(sub.id);setSelectedProjectId(proj.id);setDetailTab('subprojects');window.scrollTo(0,0)}}>↳ {sub.title}</button>)}
+                 {proj.subprojects.map(sub=><button type="button" key={sub.id} className="block w-full break-words rounded-lg px-3 py-2 text-left text-sm hover:bg-[#F3EBDD] focus-visible:bg-[#F3EBDD]" onClick={()=>{setQuickTab('notebook');setQuickSub(sub.id);setSelectedProjectId(proj.id);setDetailTab('subprojects');window.scrollTo(0,0)}}>↳ {sub.title}</button>)}
                 </div>}
               </div>}
             </article>
@@ -554,7 +554,7 @@ function ProjectDetailView({
   const canDraftDetail=Boolean(isAdmin||assignedPL)
   const canEditInfo=!isSamplePreview&&(isAdmin||assignedPL)
   const canCreateDetail=canEditInfo
-  const openDetail=(id='',create=false)=>{const tab=id?'meetings':'design';onRememberSub(id,tab);setRemoval(null);setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab}));onDetailTabChange('subprojects');window.scrollTo(0,0)}
+  const openDetail=(id='',create=false)=>{const tab=id?'notebook':'design';onRememberSub(id,tab);setRemoval(null);setEditingProjectInfo(false);setDetailSelection(x=>({id,create,revision:x.revision+1,tab}));onDetailTabChange('subprojects');window.scrollTo(0,0)}
   const [editingTeam, setEditingTeam] = useState(false)
   const [leader,setLeader]=useState(personId(project.pl))
   const [teamMembers,setTeamMembers]=useState((project.members||[]).map(personId).filter(Boolean))
@@ -815,7 +815,7 @@ function ProjectDetailView({
             </span>
             {canEditInfo&&<button type="button" onClick={()=>{setEditingProjectInfo(true);onDetailTabChange('info')}} className="inline-flex items-center gap-1.5 workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm font-medium text-white hover:bg-[#71582E]"><Pencil className="h-4 w-4"/><span>핵심 프로젝트 정보 수정 (Edit Core Project Information)</span></button>}
             {isAdmin&&deleting&&<div role="alert" className="rounded-xl border border-red-300 bg-white p-4 text-sm">
- <p>「{project.title}」와 첨부 연구계획서, 세부 프로젝트, 연결된 회의·실험 기록을 삭제합니다. 복구할 수 없습니다. (This permanently deletes the project, attached plan, subprojects and linked meeting and experiment records.)</p>
+ <p>「{project.title}」와 첨부 연구계획서, 세부 프로젝트, 연결된 회의·실험 기록과 연구노트 전체 이력을 삭제합니다. 복구할 수 없습니다. (This permanently deletes the project, attached plan, subprojects and linked meetings, experiments and notebook history.)</p>
  <button disabled={deletingBusy} className="rounded bg-red-700 p-2 text-white" onClick={async()=>{setDeletingBusy(true);try{await onDeleteProject(project.id)}catch(e){alert(e.message)}finally{setDeletingBusy(false)}}}>최종 삭제 승인 (Confirm permanent deletion)</button>
  <button disabled={deletingBusy} className="p-2" onClick={()=>setDeleting(false)}>취소 (Cancel)</button></div>}
             {isAdmin && !isSamplePreview && (
@@ -867,7 +867,7 @@ function ProjectDetailView({
             {!removal?<button type="button" className="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-red-700" onClick={()=>setRemoval({parent:project,sub:visibleSubprojects.find(s=>s.id===detailSelection.id)})}>세부 프로젝트 삭제 (Delete subproject)</button>:
              <div role="alert" className="w-full space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
               <strong className="block break-words">{removal.parent.title} / {removal.sub.title}</strong>
-              <p>이 세부 프로젝트와 성과, 회의, 실험 기록 및 연결된 실험 일정을 영구 삭제합니다. 핵심 프로젝트와 다른 세부 프로젝트는 유지됩니다. (Permanently delete this subproject, its outputs, meetings, experiment records and linked calendar events. The parent and other subprojects will remain.)</p>
+              <p>이 세부 프로젝트와 성과, 회의, 연구노트 전체 이력, 실험 기록 및 연결된 실험 일정을 영구 삭제합니다. 핵심 프로젝트와 다른 세부 프로젝트는 유지됩니다. (Permanently delete this subproject, its outputs, meetings, notebook history, experiment records and linked calendar events. The parent and other subprojects will remain.)</p>
               <div className="flex flex-wrap gap-2">
                <button type="button" disabled={removing} className="rounded border bg-white px-3 py-2" onClick={()=>setRemoval(null)}>취소 (Cancel)</button>
                <button type="button" disabled={removing||removal.sub.id!==detailSelection.id||removal.parent.id!==project.id} className="rounded bg-red-700 px-3 py-2 text-white disabled:opacity-50" onClick={approveRemoval}>{removing?'삭제 중 (Deleting…)':'최종 삭제 승인 (Confirm deletion)'}</button>
@@ -921,7 +921,7 @@ function ProjectDetailView({
       {['annual','subprojects'].includes(detailTab)&&isAdmin&&!performanceEnabled&&<p role="note" className="rounded-lg bg-[#F3EBDD] p-3 text-sm">연구성과 및 실험자료 저장은 연구실원 승인·보안 규칙 활성화 후 가능합니다. (Activate access controls before saving research outputs and experimental data.)</p>}
       {detailTab==='annual'&&<AnnualPerformance key={project.id} project={project} canEdit={canEditInfo} onSave={saveProjectUpdate}/>}
       {detailTab==='annual'&&<CoreOutputPlans key={'core-'+project.id} project={project} canEdit={isAdmin&&!isSamplePreview} onSave={saveProjectUpdate}/>}
-      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} onRememberSub={onRememberSub} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'meetings'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEditDetails={canEditInfo} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
+      {detailTab==='subprojects'&&<Subprojects key={project.id+'-'+detailSelection.revision} onRememberSub={onRememberSub} initialSelection={detailSelection.id} initialTab={detailSelection.tab||'notebook'} initialCreate={detailSelection.create} hideList={true} meetingManage={!isSamplePreview&&((isAdmin&&performanceEnabled)||assignedPL)} meetingMember={!isSamplePreview&&approvedMember} meetingPreview={isSamplePreview} userUid={userUid} allowIncomplete={isAdmin&&!isSamplePreview} canDraft={canDraftDetail} onRegistered={id=>setDetailSelection(x=>({...x,id,create:false}))} project={project} directory={directory} canEditDetails={canEditInfo} canEdit={isAdmin&&!isSamplePreview} canConfirm={isAdmin&&!isSamplePreview} canCreate={canCreateDetail} onCreate={sub=>onCreateSubproject(project.id,sub)} onSave={saveProjectUpdate}/>}
       {detailTab === 'workflow' && <WorkflowRecords key={project.id+'-'+workflowStage} project={project} stage={workflowStage} canEdit={canEditChecklist&&!isSamplePreview} onSave={saveProjectUpdate}/>}
       {detailTab === 'overview' && (
         <div className="grid gap-5 md:grid-cols-2">
