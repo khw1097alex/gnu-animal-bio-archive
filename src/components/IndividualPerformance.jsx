@@ -95,6 +95,7 @@ function GoalFields({area}){
     <option value="">직접 입력 (Custom)</option>
    </select>
   </label>}
+  {area==='thesis'&&<ChapterField/>}
   {area==='publication'?<PaperFields/>:area==='academic'?<AcademicFields/>:area==='ip'?<InventionName/>:<label key={'title'+name} className="text-sm sm:col-span-2">구체적 목표 및 산출물 (Deliverable)
    <input name="title" className={field} required pattern=".*\S.*" maxLength={name?481-name.length:484} placeholder={metric?metric[2]+' 등 목표를 구체적으로 작성하세요 (Describe your specific goal)':'지표명과 목표를 입력하세요 (Enter the metric and target)'}/>
   </label>}
@@ -149,9 +150,22 @@ function useLive(path,enabled){
  return state.key===key?state:{rows:[],ready:false,error:''}
 }
 const deadlinePattern=/\n(?:투고)?예정일: (\d{4}-\d{2}-\d{2})$/
+// Keep the deadline last so existing reminders can parse it.
+const chapterPattern=/\n챕터: ([^\n]+)$/
+function thesisChapter(title){
+ return title.replace(deadlinePattern,'').match(chapterPattern)?.[1]||''
+}
+function ChapterField({initial=''}){
+ return <label className="text-sm">학위논문 챕터 (Chapter)
+  <input name="chapter" className={field} maxLength={120} defaultValue={thesisChapter(initial)}
+   placeholder="예) 제2장 연구 방법"/>
+  <span className="text-xs text-slate-500">장 번호와 제목을 입력하세요. 선택 사항입니다. (Optional)</span>
+ </label>
+}
 function datedTitle(f){
  const date=val(f,'dueDate')
- return val(f,'title')+(date?'\n예정일: '+date:'')
+ const chapter=val(f,'chapter')
+ return val(f,'title')+(chapter?'\n챕터: '+chapter:'')+(date?'\n예정일: '+date:'')
 }
 function DeadlineField({initial=''}){
  return <label className="block text-sm">예정일 (Due date)
@@ -229,6 +243,7 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
   const editReason=val(f,'editReason')
   if(editReason===approvalReason){await perform(async()=>{throw Error('목표 승인 버튼을 사용하세요. (Use the goal approval button.)')});return}
   const status=g.status==='approved'?'submitted':g.status
+  if(category==='thesis'&&next.title.length>500){await perform(async()=>{throw Error('목표와 챕터를 '+(next.title.length-500)+'자 이상 줄여 주세요. (Shorten the title or chapter.)')});return}
   if(next.title.length>500||!val(f,"title")||!next.title||!next.unit||!editReason||!Number.isInteger(target)||target<1||target>100000||!Number.isInteger(actual)||actual<0||actual>100000||((status==='submitted'||actual>0)&&(!next.summary||(actual>0&&!next.evidence&&!next.linkedKey)||(actual<target&&!next.reason)))){await perform(async()=>{throw Error('목표, 실적, 증빙, 미달 사유 및 수정 사유를 확인하세요. (Check goal, results, evidence and edit reason.)')});return}
   const ok=await perform(()=>runTransaction(db,async tx=>{
    const ref=doc(db,...base,'goals',g.id),snap=await tx.get(ref)
@@ -248,7 +263,8 @@ function PIEditGoal({g,base,linked,perform,onCancel}){
  {g.status==='planned'&&goalApproved(g)&&<p className="text-sm text-amber-800">수정 후 목표를 다시 승인해 주세요. (Approve the goal again after editing.)</p>}
  {g.status==='approved'&&<p className="text-xs text-red-700">승인된 성과를 수정하면 검토 대기 상태로 전환됩니다. 저장 후 다시 승인하세요. (Approved results require reapproval after editing.)</p>}
  <label className="text-sm">성과 영역 (Category)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
- {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>:category==='academic'?<AcademicFields initial={g.category==='academic'?g.title:''}/>:category==='ip'?<InventionName initial={g.category==='ip'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title.replace(deadlinePattern,'')} className={field}/></label>}
+ {category==='thesis'&&<ChapterField initial={g.category==='thesis'?g.title:''}/>}
+ {category==='publication'?<PaperFields initial={g.category==='publication'?g.title:''}/>:category==='academic'?<AcademicFields initial={g.category==='academic'?g.title:''}/>:category==='ip'?<InventionName initial={g.category==='ip'?g.title:''}/>: <label className="text-sm">목표 및 성과명 (Title)<input name="title" required maxLength={500} defaultValue={g.title.replace(deadlinePattern,'').replace(chapterPattern,'')} className={field}/></label>}
  {category!=='publication'&&category!=='academic'&&<DeadlineField initial={g.title}/>}
  <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">목표 수량 (Target)<input name="target" type="number" min="1" max="100000" step="1" required defaultValue={g.target} className={field}/></label><label className="text-sm">실제 수량 (Actual)<input name="actual" type="number" min="0" max="100000" step="1" required defaultValue={g.actual||0} className={field}/></label><label className="text-sm">단위 (Unit)<input name="unit" required maxLength={50} defaultValue={displayTerm(g.unit)} className={field}/></label></div>
  { [['summary','실제 성과 및 결과물 (Results)',20000],['evidence','증빙자료 / 링크 (Evidence)',4000],['reason','미달성 원인 / 개선계획 (Reason & Improvement)',10000],['feedback','PI 의견 (PI Feedback)',10000]].map(([k,l,max])=><label key={k} className="block text-sm">{l}<textarea name={k} className={field} rows={2} maxLength={max} defaultValue={g[k]||''}/></label>)}
@@ -413,7 +429,9 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
- async function addGoal(e){e.preventDefault();if(!canStudent||locked)return;const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(!Object.hasOwn(indicators,val(f,'category'))||!Number.isInteger(target)||target<1||target>100000)return;const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title:(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f)),target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
+ async function addGoal(e){e.preventDefault();if(!canStudent||locked)return;const form=e.currentTarget,f=new FormData(form);const target=Number(f.get('target'));if(!Object.hasOwn(indicators,val(f,'category'))||!Number.isInteger(target)||target<1||target>100000)return;const title=(val(f,'indicator')?'['+val(f,'indicator')+'] ':'')+(val(f,'category')==='publication'?paperTitle(f):val(f,'category')==='academic'?academicTitle(f):datedTitle(f))
+  if(title.length>500){setError('목표와 챕터를 '+(title.length-500)+'자 이상 줄여 주세요. (Shorten the title or chapter.)');return}
+  const ok=await perform(()=>addDoc(collection(db,...base,'goals'),{category:val(f,'category'),title,target,unit:val(f,'unit'),status:'planned',actual:0,summary:'',evidence:'',reason:'',linkedKey:'',feedback:'',createdBy:userUid,createdAt:serverTimestamp()}));if(ok){form.reset();if(category!=='all')setCategory(val(f,'category'));setShowGoalForm(false)}}
  return <section className="space-y-4"><PageTitle page="individual"/>
  {enabled&&!isAdmin&&userUid&&<PerformanceAlerts uid={userUid}/>}
  {!enabled&&<p className={panel}>Firebase 접근 설정 활성화 필요 (Activate access configuration).</p>}
@@ -526,7 +544,7 @@ function resultRow(g,period){
    stamp=g.piEditedAt
   }
  }
- return {id:period+'/'+g.id,period,g,title:goalDisplay(g.title.split('\n')[0]),label,color,event,date:recordDate(stamp)}
+ return {id:period+'/'+g.id,period,g,chapter:g.category==='thesis'?thesisChapter(g.title):'',title:goalDisplay(g.title.split('\n')[0]),label,color,event,date:recordDate(stamp)}
 }
 
 function projectRows(rows,period){
@@ -577,6 +595,7 @@ function CategoryTable({archive,category,period,goals,projects,uid,rows,notice,c
        <td className="p-2">
         <button type="button" aria-expanded={active} className="w-full text-left">
          <span className="block text-xs text-slate-500">{r.period.replace('-H1',' 상반기').replace('-H2',' 하반기')}</span>
+         {r.chapter&&<span className="block break-words text-xs font-semibold text-[#72582D]">{r.chapter}</span>}
          <span className="flex items-center gap-1 font-medium"><ChevronRight aria-hidden="true" className={'h-4 w-4 shrink-0 '+(active?'rotate-90':'')}/><span className="line-clamp-2 break-words">{r.title}</span></span>
         </button>
        </td>
