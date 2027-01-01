@@ -185,7 +185,7 @@ export default function App({user,access,enabled,handleLogout}) {
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
         {effectiveTab==='schedule' && newEvent&&<QuickEvent key={user.uid+attendanceDate} day={attendanceDate} account={user} isAdmin={isAdmin} enabled={enabled}
-          ownAddress={primary(access.data)||user.email} projects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
+          ownAddress={primary(access.data)||user.email} contactEmails={access.data?.contactEmails} projects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
           ownerName={isAdmin?(user.displayName||'PI'):access.data?.profile?.name||user.displayName}
           onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}}/>}
         {effectiveTab==='schedule' && !newEvent&& <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly onNewEvent={day=>{setAttendanceDate(day);setNewEvent(true);window.scrollTo(0,0)}} projects={displayProjects} initialDate={attendanceDate}/></>}
@@ -326,7 +326,7 @@ function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,pl
  </div>
 }
 
-function useMailContacts({account,ownAddress,isAdmin,projects}){
+function useMailContacts({account,ownAddress,isAdmin,projects,selfAddresses}){
  const [researchers,setMembers]=useState([]),[chosen,choose]=useState([]),[directory,setDirectory]=useState('명단 조회 중… (Loading members…)')
  useEffect(()=>{
   if(!isAdmin)return
@@ -350,6 +350,7 @@ function useMailContacts({account,ownAddress,isAdmin,projects}){
   if(!validAddress(contact?.email))continue
   if(contact.uid===account.uid)continue
   const email=routes.address(contact)
+  if(selfAddresses?.has(email)||selfAddresses?.has(contact.email.toLowerCase()))continue
   if(!byEmail.has(email))byEmail.set(email,{email,name:contact.name||contact.displayName||'프로젝트 참여자 (Project member)'})
  }
  const members=routes.ready?[...byEmail.values()]:[]
@@ -372,13 +373,13 @@ function ContactPicker({contacts,isAdmin}){
  </div>
 }
 
-function mailActions({account,routes,ready,recipients,invalid,subject,mailBody,setBusy,setStatus}){
+function mailActions({account,fromLogin=false,routes,ready,recipients,invalid,subject,mailBody,setBusy,setStatus}){
  const senderEmail=account.email.toLowerCase()
  const gmail='https://mail.google.com/mail/?'+new URLSearchParams({view:'cm',fs:'1',authuser:senderEmail,bcc:recipients.join(','),su:subject,body:mailBody})
  async function sendMail(){
   const user=auth.currentUser
   if(!routes.ready||!ready||!recipients.length||!user?.emailVerified||invalid||user.uid!==account.uid||user.email?.toLowerCase()!==senderEmail)return
-  if(!window.confirm(subject+'\n\n'+recipients.join('\n')+'\n\n위 '+recipients.length+'명에게 숨은참조로 발송할까요? (Send to these recipients via Bcc?)'))return
+  if(!window.confirm((fromLogin?'보내는 사람 · '+senderEmail+'\n':'')+subject+'\n\n'+recipients.join('\n')+'\n\n위 '+recipients.length+'명에게 숨은참조로 발송할까요? (Send to these recipients via Bcc?)'))return
   setBusy(true);setStatus('Google 발송 권한 확인 중… (Checking Google permissions…)')
   let sending=false
   try{
@@ -388,13 +389,14 @@ function mailActions({account,routes,ready,recipients,invalid,subject,mailBody,s
    const result=await reauthenticateWithPopup(user,provider)
    const token=GoogleAuthProvider.credentialFromResult(result)?.accessToken
    if(!token||auth.currentUser?.uid!==user.uid)throw Error()
+   if(fromLogin&&(result.user.uid!==account.uid||result.user.email?.toLowerCase()!==senderEmail||auth.currentUser.email?.toLowerCase()!==senderEmail))throw Error()
    if(!isAdminEmail(user.email)){
     const record=(await getDocFromServer(doc(db,'lab_users',user.uid))).data()
     if(record?.status!=='active'||auth.currentUser?.uid!==user.uid){
      setStatus('가입 승인 상태를 확인하세요. (Active membership required.)');return
     }
    }
-   const mime=['Bcc: '+recipients.join(',\r\n '),'Subject: =?UTF-8?B?'+noticeBase64(subject)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',noticeBase64(mailBody).match(/.{1,76}/g).join('\r\n')].join('\r\n')
+   const mime=[...(fromLogin?['From: '+senderEmail]:[]),'Bcc: '+recipients.join(',\r\n '),'Subject: =?UTF-8?B?'+noticeBase64(subject)+'?=','MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',noticeBase64(mailBody).match(/.{1,76}/g).join('\r\n')].join('\r\n')
    const raw=noticeBase64(mime).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
    sending=true;setStatus('메일 발송 중… (Sending email…)')
    const res=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw})})
@@ -406,7 +408,7 @@ function mailActions({account,routes,ready,recipients,invalid,subject,mailBody,s
  return {gmail,sendMail}
 }
 
-function QuickEvent({day,projects,ownAddress,account,isAdmin,enabled,ownerName,onView}){
+function QuickEvent({day,projects,ownAddress,contactEmails,account,isAdmin,enabled,ownerName,onView}){
  const [date,setDate]=useState(day),[from,setFrom]=useState(''),[to,setTo]=useState('')
  const [title,setTitle]=useState(''),[place,setPlace]=useState(''),[body,setBody]=useState('')
  const [category,setCategory]=useState(isAdmin?'lab':'experiment')
@@ -415,12 +417,14 @@ function QuickEvent({day,projects,ownAddress,account,isAdmin,enabled,ownerName,o
  const start=date+'T'+from,end=to?date+'T'+to:''
  const valid=!!title.trim()&&/^20\d\d-\d\d-\d\d$/.test(date)&&(!to||!!from&&to>from)
  const when=[date,from?(from+(to?' ~ '+to:'')+' (KST)'):'종일'].join(' ')
- const contacts=useMailContacts({account,ownAddress,isAdmin,projects})
+ const sender=account.email.toLowerCase()
+ const selfAddresses=new Set([sender,ownAddress,...(Array.isArray(contactEmails)?contactEmails:[])].filter(validAddress).map(email=>email.toLowerCase()))
+ const contacts=useMailContacts({account,ownAddress,isAdmin,projects,selfAddresses})
  const {members,selected,routes,chosen}=contacts
  const [status,setStatus]=useState('')
  const [snapshot,freeze]=useState(null)
  const attendees=snapshot??members.filter(m=>selected.includes(m.email))
- const recipients=attendees.map(m=>m.email)
+ const recipients=attendees.map(m=>m.email).filter(email=>!selfAddresses.has(email.toLowerCase()))
  const unavailable=chosen.length!==selected.length||recipients.some(email=>!selected.includes(email))
  const names=attendees.map((m,i)=>{
   const name=m.email===ownAddress.toLowerCase()?ownerName:m.name
@@ -431,7 +435,7 @@ function QuickEvent({day,projects,ownAddress,account,isAdmin,enabled,ownerName,o
  const subject='[연구실 일정] '+title.trim()
  const message=[subject,'일시 · '+when,place.trim()&&'장소 · '+place.trim(),line,body.trim()&&'\n'+body.trim()].filter(Boolean).join('\n')
  const ready=valid&&!busy&&!unavailable&&routes.ready&&!!recipients.length
- const {gmail,sendMail}=mailActions({account,routes,ready,recipients,subject,
+ const {gmail,sendMail}=mailActions({account,fromLogin:true,routes,ready,recipients,subject,
   mailBody:message+'\n\n보낸 사람 · '+(ownerName||account.email),setBusy,setStatus})
  async function copy(){
   if(!valid)return
@@ -477,8 +481,9 @@ function QuickEvent({day,projects,ownAddress,account,isAdmin,enabled,ownerName,o
     <button type="button" disabled={!valid} className="w-full rounded-lg bg-[#FEE500] px-4 py-3 font-semibold text-slate-900 disabled:opacity-50" onClick={copy}>카톡용 복사</button>
     <p className="text-xs text-slate-600" role="status">{feedback||'복사만으로는 일정이 등록되거나 메시지가 발송되지 않습니다.'}</p>
     <div className="space-y-2 border-t pt-3">
+     <p className="break-all text-xs">보내는 사람 · <strong>{sender}</strong> (로그인 계정)</p>
      <button type="button" className="workspace-button w-full border px-3 py-2 font-semibold disabled:opacity-50" disabled={!ready} onClick={sendMail}>참석자에게 메일 발송 · {recipients.length}명</button>
-     <p className="text-xs text-slate-600">{recipients.length?'위 일정 내용을 주소 확인 후 숨은참조로 보냅니다.':'참석자를 선택하면 메일을 보낼 수 있습니다.'}</p>
+     <p className="text-xs text-slate-600">{recipients.length?'본인을 제외한 참석자에게 숨은참조로 보냅니다.':'본인 외에 참석자를 선택하면 메일을 보낼 수 있습니다.'}</p>
      {ready&&<a href={gmail} target="_blank" rel="noreferrer" className="inline-block text-xs underline">Gmail 작성창 열기</a>}
      {status&&<p role="status" className="text-xs font-semibold">{status}</p>}
     </div>
