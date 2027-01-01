@@ -2,12 +2,12 @@ import msptLogo from '../assets/mspt-square.svg'
 import {GuideButton} from './Guide'
 import { stageOf } from './ResearchWorkflow'
 import {useState,useRef,useEffect} from 'react'
-import { Bell, CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock, Megaphone } from 'lucide-react'
+import { Bell, CalendarDays, Menu, X, ChevronDown, LayoutDashboard, Users, FolderTree, ClipboardCheck, ChartColumn, BookOpen, Lightbulb, Image, LogOut, KeyRound, House, ShieldCheck, Clock } from 'lucide-react'
 function MenuLabel({label}){
  const [,ko,en]=label.match(/^(.+?) \((.+)\)$/)||[null,label]
  return <span className="menu-label">{ko}{en&&<small lang="en">{en}</small>}</span>
 }
-const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['schedule','일일 상황판 (Daily Board)',CalendarDays],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','내 근무 (Attendance)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','연구실 근무 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn],['groupNotice','공지 및 알림 (Group Notice)',Megaphone]]
+const menus=[['dashboard','대시보드 (Dashboard)',LayoutDashboard],['schedule','일일 상황판 (Daily Board)',CalendarDays],['members','연구실원 현황 (Members)',Users],['projects','프로젝트 (Projects)',FolderTree],['attendance','내 근무 (Attendance)',Clock],['individual','개인성과관리 (Individual Performance)',ClipboardCheck],['teamAttendance','연구실 근무 (Lab Attendance)',Clock],['performance','성과관리 (Laboratory Performance)',ChartColumn]]
 
 const staffKeys=['attendance','individual']
 const teamKeys=['teamAttendance','performance']
@@ -87,7 +87,7 @@ export default function Header({onProfile,profileName,workCount=0,menuProjects=[
     <img className="mspt-logo" src={msptLogo} alt="" width="60" height="60"/><span lang="en">Meat Science &amp; Processing Technology Lab.{' '}<i>Management System</i></span>
    </button>
    <nav aria-label="주요 메뉴 (Main menu)" data-open={panel==='mobile'}>
-    {group(['dashboard','schedule','projects','members','groupNotice']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
+    {group(['dashboard','schedule','projects','members']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
     <button data-selected={[...staffKeys,...teamKeys,"approvals"].includes(activeTab)} className="manage" data-panel="manage" aria-expanded={panel==='manage'} onClick={()=>toggle('manage')}><MenuLabel label="관리 (Manage)"/><ChevronDown size={15}/></button>
     <div className="gold-management" data-open={panel==='manage'}>{management}</div>
    </nav>
