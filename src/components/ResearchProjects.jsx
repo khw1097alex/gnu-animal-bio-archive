@@ -12,6 +12,7 @@ import {annualOutputSummary,OUTPUT_TYPES,OUTPUT_STATUS} from '../services/perfor
 import TeamPicker, {LeaderPicker, useTeamDirectory, resolveTeam, personId} from './TeamPicker'
 import { WORKFLOW, stageOf, WorkflowRecords } from './ResearchWorkflow'
 import {
+  ChevronRight,
   FolderTree,
   FlaskConical,
   Target,
@@ -147,7 +148,6 @@ export default function ResearchProjects({
   // 선택된 프로젝트 상세 보기 ID 및 내부 탭
   const [quickSub,setQuickSub]=useState('')
   const [quickTab,setQuickTab]=useState('notebook')
-  const [expandedCard,expandCard]=useState('')
   const [selectedProjectId, setSelectedProjectId] = useState(initialMeetingRoute?.projectId||null)
   const entryTab=workflowStage==='projects'?'subprojects':'workflow'
   const [detailTab, setDetailTab] = useState(initialMeetingRoute?.subId?'subprojects':entryTab)
@@ -248,7 +248,7 @@ export default function ResearchProjects({
         detailTab={detailTab}
         onDetailTabChange={setDetailTab}
         onStageChange={onStageChange}
-        onBack={() => {setQuickSub('');setQuickTab('notebook');expandCard('');setSelectedProjectId(null)}}
+        onBack={() => {setQuickSub('');setQuickTab('notebook');setSelectedProjectId(null)}}
         onUpdateProject={onUpdateProject}
         onDeleteProject={async (id) => {
           await onDeleteProject(id)
@@ -399,7 +399,7 @@ export default function ResearchProjects({
 
       {/* 프로젝트 카드 목록 */}
       {!filteredProjects.length&&<p className="workspace-card p-5 text-center text-sm">{filterCount||projectSearch.active?'조건에 맞는 프로젝트가 없습니다. (No matching projects.)':'이 단계에 등록된 프로젝트가 없습니다. (No projects in this stage.)'}</p>}
-      <div className="project-results grid gap-4 md:grid-cols-2">
+      <div className={workflowStage==='projects'?'project-results grid grid-cols-1 gap-3':'project-results grid gap-4 md:grid-cols-2'}>
         {filteredProjects.map((proj) => {
           const role = getProjectRole(userEmail, proj)
           const roleMeta = ROLE_LABEL[role]
@@ -413,11 +413,57 @@ export default function ResearchProjects({
             0,
           )
 
+          if(workflowStage==='projects'){
+            const subs=proj.subprojects||[]
+            const openProject=(subId='')=>{
+              setQuickTab('notebook')
+              setQuickSub(subId)
+              setSelectedProjectId(proj.id)
+              setDetailTab('subprojects')
+              window.scrollTo(0,0)
+            }
+            return (
+              <article key={proj.id} className="overflow-hidden border border-slate-200 bg-white shadow-xs max-sm:!p-0">
+                <h3>
+                  <button type="button" onClick={()=>openProject()} className="flex w-full items-center gap-3 bg-[#fbf8f1] px-4 py-3 text-left hover:bg-[#faf1df] focus-visible:outline-offset-[-3px]">
+                    <FolderTree size={18} className="shrink-0 text-[#996813]" aria-hidden="true"/>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px] font-medium text-[#805a15]">핵심과제 · {proj.year} · {phaseLabel(proj)}{PARTICIPATION_TYPES[proj.participationType]&&' · '+PARTICIPATION_TYPES[proj.participationType]}</span>
+                      <span className="block text-[15px] font-bold leading-snug text-slate-900">{proj.title}</span>
+                    </span>
+                    <span className="hidden text-xs text-slate-600 sm:block">PL · {proj.pl?.name||'미지정'}</span>
+                    <span className="shrink-0 text-xs font-semibold text-[#805a15]">세부 {subs.length}건</span>
+                    <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-[#996813]"/>
+                  </button>
+                </h3>
+                {subs.length>0&&<ul className="divide-y divide-slate-100">
+                  {subs.map(sub=>(
+                    <li key={sub.id}>
+                      <button type="button" onClick={()=>openProject(sub.id)} className="group flex min-h-11 w-full items-center gap-2 px-4 py-2 pl-7 text-left text-sm hover:bg-[#fffaf0] focus-visible:outline-offset-[-3px] sm:pl-11">
+                        <FlaskConical size={15} className="shrink-0 text-[#987334]" aria-hidden="true"/>
+                        <span className="min-w-0 flex-1 font-medium group-hover:underline">{sub.title||sub.englishTitle||'제목 미정'}</span>
+                        <span className="hidden text-xs text-[#805a15] sm:block">연구노트</span>
+                        <ChevronRight size={16} className="shrink-0 text-[#996813]" aria-hidden="true"/>
+                      </button>
+                    </li>
+                  ))}
+                </ul>}
+                <details className="border-t border-slate-100 px-4 text-xs text-slate-600">
+                  <summary className="cursor-pointer py-2 font-medium">과제 현황 (Overview)</summary>
+                  <div className="space-y-2 pb-3">
+                    <p>{roleMeta.text} · PL {proj.pl?.name||'미지정'} · 멤버 {(proj.members||[]).length}명 · 문헌 {(proj.literature||[]).length}건 · 체크리스트 {doneChecklist}/{totalChecklist} · 실적 {(proj.achievements||[]).length}건</p>
+                    {proj.englishTitle&&<p>{proj.englishTitle}</p>}
+                    {proj.description&&<p>{proj.description}</p>}
+                    {!isSamplePreview&&<ProjectVisual project={proj} stage={stageOf(proj)}/>}
+                  </div>
+                </details>
+              </article>
+            )
+          }
           return (
             <article
               key={proj.id}
 
-              onKeyDown={e=>{if(e.key==='Escape')expandCard('')}}
               onClick={() => {
                 setSelectedProjectId(proj.id)
                 setDetailTab(entryTab)
@@ -467,16 +513,10 @@ export default function ResearchProjects({
                     <span>실적 (Results) {(proj.achievements || []).length}건</span>
                   </div>
                   <button type="button" className="font-semibold text-[#805a15]">
-                    {workflowStage==='projects'?'세부 프로젝트 (Subprojects) '+(proj.subprojects||[]).length+'건':workflowStage==='planning'?'기획 기록 보기 (View planning notes)':'후속 성과 보기 (View follow-up results)'} →
+                    {workflowStage==='planning'?'기획 기록 보기 (View planning notes)':'후속 성과 보기 (View follow-up results)'} →
                   </button>
                 </div>
               </div>
-              {workflowStage==='projects'&&!!proj.subprojects?.length&&<div data-no-export className="mt-2 border-t border-slate-100 pt-2" onClick={e=>e.stopPropagation()}>
-                <button type="button" aria-expanded={expandedCard===proj.id} className="w-full rounded-lg bg-[#F6F7F9] px-3 py-2 text-left text-sm font-medium text-[#72582D]" onClick={()=>expandCard(expandedCard===proj.id?'':proj.id)}>세부 프로젝트 바로가기 (Go to subproject) {expandedCard===proj.id?'▴':'▾'}</button>
-                {expandedCard===proj.id&&<div className="mt-1 max-h-52 space-y-1 overflow-y-auto">
-                 {proj.subprojects.map(sub=><button type="button" key={sub.id} className="block w-full break-words rounded-lg px-3 py-2 text-left text-sm hover:bg-[#F3EBDD] focus-visible:bg-[#F3EBDD]" onClick={()=>{setQuickTab('notebook');setQuickSub(sub.id);setSelectedProjectId(proj.id);setDetailTab('subprojects');window.scrollTo(0,0)}}>↳ {sub.title}</button>)}
-                </div>}
-              </div>}
             </article>
           )
         })}
