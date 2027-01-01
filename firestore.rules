@@ -659,6 +659,13 @@ service cloud.firestore {
     return verified() && index.matches('[0-9]{1,6}')
       && validMeetingScope(meetingParent(projectId),subId,int(index));
   }
+  function validExperimentTeam(d,projectId,index) {
+    let roles = d.get('roles',{});
+    return roles is map && d.attendeeIds is list && d.attendeeIds.size() <= 50
+      && d.attendeeIds.size() == roles.size() && d.attendeeIds.toSet() == roles.keys().toSet()
+      && roles.values().hasOnly(['참여','실험 책임','시료 준비','실험 수행','측정·분석','기록','결과 검토','보조'])
+      && (roles.size() == 0 || roles.keys().hasOnly(meetingSub(meetingParent(projectId),int(index)).get('participantIds',[])));
+  }
   function detailWorkspaceRecord(d,projectId,index) {
     return d.subIndex == int(index)
       && validText(d.ownerUid,128) && d.createdAt is timestamp
@@ -675,7 +682,7 @@ service cloud.firestore {
           && d.driveId is string && d.driveId.matches('[A-Za-z0-9_-]{10,180}'))
         ||
         (d.kind in ['meeting','experiment']
-          && d.keys().hasOnly(['kind','title','date','start','end','location','notes','status','attendeeIds','published','subIndex','ownerUid','createdAt','updatedAt'])
+          && d.keys().hasOnly(['kind','title','date','start','end','location','notes','status','attendeeIds','roles','published','subIndex','ownerUid','createdAt','updatedAt'])
           && validText(d.title,180) && d.date is string
           && d.date.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
           && attendanceValidTime(d.start) && attendanceValidTime(d.end)
@@ -684,8 +691,8 @@ service cloud.firestore {
           && d.status in ['planned','done','cancelled']
           && d.published is bool && d.attendeeIds is list
           && d.attendeeIds.toSet().size() == d.attendeeIds.size()
-          && ((d.kind == 'experiment' && d.attendeeIds.size() == 0)
-           || (d.kind == 'meeting' && d.published == false && d.attendeeIds.size() > 0
+          && ((d.kind == 'experiment' && validExperimentTeam(d,projectId,index))
+           || (d.kind == 'meeting' && !('roles' in d) && d.published == false && d.attendeeIds.size() > 0
               && d.attendeeIds.size() <= 52 && d.attendeeIds.hasOnly(parentAttendeeIds(meetingParent(projectId)))
               && !('' in d.attendeeIds))))
       );
@@ -717,11 +724,16 @@ service cloud.firestore {
       && (!(request.resource.data.kind in ['experiment','meeting']) || request.resource.data.status == 'planned')
       && detailWorkspacePublished(request.resource.data,recordId);
     allow update: if detailWorkspaceScope(projectId,subId,index)
-      && detailWorkspaceRecord(request.resource.data,projectId,index)
+      && request.resource.data.updatedAt == request.time
       && ((resource.data.kind == 'folder'
+          && detailWorkspaceRecord(request.resource.data,projectId,index)
           && resource.data.ownerUid == request.auth.uid
           && recordId == 'folder-'+request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driveId','title','updatedAt']))
+        || (resource.data.kind == 'experiment' && resource.data.status == 'planned'
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendeeIds','roles','updatedAt'])
+          && validExperimentTeam(request.resource.data,projectId,index))
         || (resource.data.kind in ['experiment','meeting']
           && (admin() || resource.data.ownerUid == request.auth.uid)
           && resource.data.status == 'planned'
