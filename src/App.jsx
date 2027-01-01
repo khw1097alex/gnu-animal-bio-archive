@@ -168,14 +168,15 @@ export default function App({user,access,enabled,handleLogout}) {
         )}
 
         {isAdmin && !enabled && <p className="rounded-lg bg-amber-50 p-3">권한관리 활성화 전: Firebase 보안 규칙 배포 및 설정 필요 (Deploy security rules and activate access configuration).</p>}
-        {(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
+        {effectiveTab!=='dashboard'&&(isAdmin||approved)&&REPORT_TITLES[effectiveTab]&&<ReportExport key={'export-'+effectiveTab+'-'+user?.uid+'-'+navigationRevision} title={REPORT_TITLES[effectiveTab]} disabled={['planning','projects','outputs'].includes(effectiveTab)&&(!projectsLoaded||isProjectsSamplePreview)} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}
         <div id="report-page-content" key={effectiveTab+'-'+user?.uid+'-'+navigationRevision} className="space-y-6">
         {effectiveTab==='work'&&(isAdmin||approved)&&<WorkCenter work={work} uid={user.uid} pi={isAdmin} projects={canProjects&&projectsLoaded&&!projectsFailed?firestoreProjects:[]} go={navigateRoot} openDay={date=>{navigateRoot('schedule');setAttendanceDate(date)}}/>}
         {effectiveTab==='approvals' && isAdmin && <ApprovalCenter navigate={navigateRoot} key={navigationRevision} memberPanel={memberPanel} showMembers={showMembers} enabled={enabled} projects={displayProjects} uid={user.uid}/>}
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
-          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} dashboard={{canProjects,projectsLoaded,projectsFailed,onNavigate:navigateRoot}}
+          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} dashboard={{canProjects,projectsLoaded,projectsFailed,onNavigate:navigateRoot,
+            exportAction:(isAdmin||approved)&&<ReportExport compact key={'dashboard-export-'+navigationRevision} title={REPORT_TITLES.dashboard} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}}
            onSelectDate={(day,add=false)=>{navigateRoot('schedule');setAttendanceDate(day);setNewEvent(add)}}/>
           {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
           {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
