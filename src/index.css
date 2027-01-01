@@ -55,7 +55,7 @@
 .workspace-calendar-day[aria-pressed=true]{background:#fffaed;border-color:#b3893e}
 #lab-month-detail{scroll-margin-top:95px}
 .gold-header{position:sticky;top:0;z-index:30;background:white;border-bottom:1px solid var(--line)}
-.gold-bar{max-width:1278px;width:94%;margin:auto;min-height:76px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.gold-bar{max-width:1278px;width:94%;margin:auto;min-height:60px;position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px}
 .gold-bar button,.gold-bar nav,.gold-project>div:first-child,.gold-intro,.gold-intro div+div,.gold-home button,.gold-home h3,.gold-hero p,.gold-stats,.gold-home h3 span{display:flex;align-items:center;gap:8px}
 .gold-brand{padding-block:4px;text-align:left}
 .gold-brand .mspt-logo,.gold-profile,.gold-mobile{flex-shrink:0}
@@ -66,7 +66,7 @@
 .gold-bar nav>button:not(.manage) svg,.gold-project>div:first-child svg,.gold-bar .gold-mobile,.gold-management{display:none}
 .gold-bar .gold-project>div:first-child{gap:0}
 .gold-bar nav button[aria-current],.gold-bar nav button:hover,.gold-bar nav button[aria-expanded=true]{color:var(--gold);border-color:#bb8727;font-weight:700}
-.gold-profile b{background:#faedd1;border-radius:50%;width:36px;line-height:36px;color:var(--gold)}
+.gold-profile b{background:#faedd1;border-radius:50%;width:32px;line-height:32px;color:var(--gold)}
 .gold-profile span{max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gold-bar nav,.gold-project{position:relative}
 .gold-management,.gold-account,.gold-project>div:nth-child(2){position:absolute;top:100%;right:0;background:white;color:#49391c;min-width:224px;padding:12px;margin:0;border:1px solid var(--line);box-shadow:0 12px 32px #50381419;border-radius:14px;z-index:2;max-height:70dvh;overflow:auto;overflow-wrap:anywhere}
@@ -161,28 +161,23 @@
 .gold-home h3>b{font-weight:700}
 .gold-bar .gold-project>div:first-child>button{justify-content:center}
 
+.gold-brand .mspt-logo{width:48px;height:auto;aspect-ratio:1}
+.gold-brand>span{white-space:nowrap;font:600 15px/1.25 "Avenir Next","Segoe UI",Arial,sans-serif;letter-spacing:-.02em;color:#392d31}.gold-brand .brand-short{display:none}
+.gold-brand i{display:block;color:#916318;font:600 9px/1.35 Arial,sans-serif;letter-spacing:.21em;text-transform:uppercase;margin-top:4px}
 
-.gold-brand .mspt-logo{width:60px;height:auto;aspect-ratio:1}
-.gold-brand>span{white-space:nowrap;font:600 17px/1.25 "Avenir Next","Segoe UI",Arial,sans-serif;letter-spacing:-.035em;color:#42262b}
-.gold-brand i{display:block;color:#906315;font:600 10px/1.4 Arial,sans-serif;letter-spacing:.19em;text-transform:uppercase;margin-top:5px}
-@media(max-width:1280px){
- .gold-brand .mspt-logo{width:56px}
- .gold-brand>span{font-size:15px}
- .gold-bar nav{gap:15px}
-}
 @media(min-width:1121px) and (max-width:1210px){
  .gold-profile span,.gold-profile small{display:none}
 }
 @media(max-width:660px){
- .gold-bar{align-items:flex-start;gap:5px}
- .gold-brand .mspt-logo{width:49px}
- .gold-bar .gold-brand{display:grid;justify-items:start;gap:6px!important;width:100%}
+ .gold-bar{gap:4px;min-height:56px}
+ .gold-brand .mspt-logo{width:42px}
+ .gold-bar .gold-brand{gap:6px}
+ .gold-brand .brand-long{display:none}
+ .gold-brand .brand-short{display:block;font-size:16px;letter-spacing:.02em}
+ .gold-brand i{font-size:9px;letter-spacing:.08em;text-transform:none;margin-top:2px}
+ .gold-bar .gold-mobile{padding:6px}
+ .gold-bar .gold-profile{justify-content:center;width:40px}
 
- .gold-brand>span{font-size:min(15px,4vw)}
- .gold-brand i{margin-top:3px;font-size:9px}
- .gold-bar .gold-profile,.gold-bar .gold-mobile{position:absolute;top:9px;right:0}
- .gold-bar .gold-profile{right:50px}
- .gold-mobile{min-height:36px}
 }
 
 html, body, button, input, select, textarea, .break-all {
@@ -445,36 +440,29 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 .gold-bar .menu-label{font-weight:600;letter-spacing:-.025em}
 .gold-bar .menu-label small{margin-top:3px;font-size:11px;letter-spacing:0;color:#70675d}
 @media(min-width:1121px){
- .gold-bar{width:96%;min-height:68px}
- .gold-bar .gold-brand{gap:12px}
+ .gold-bar{width:96%;min-height:62px;gap:16px}
+ .gold-bar .gold-brand{gap:10px}
 
- .gold-brand>span{font-size:16px;letter-spacing:-.025em}
- .gold-brand i{letter-spacing:.22em;font-size:10px}
- .gold-bar nav{gap:4px;align-self:stretch;color:#334152;font-size:13px}
- .gold-bar nav>button,.gold-bar .gold-project>div:first-child{height:68px;padding:0 12px;border:0;border-radius:0;justify-content:center;gap:4px}
+ .gold-bar nav{margin-inline:auto;gap:2px;align-self:stretch;color:#334152;font-size:13px}
+ .gold-bar nav>button,.gold-bar .gold-project>div:first-child{height:62px;padding:0 clamp(9px,1vw,16px);border:0;border-radius:0;justify-content:center;gap:4px}
  .gold-bar .gold-project{display:flex;align-items:center;height:100%}
  .gold-bar .gold-project>div:first-child{padding-right:3px}
- .gold-bar .gold-project>div:first-child button{height:68px;border:0}
+ .gold-bar .gold-project>div:first-child button{height:62px;border:0}
  .gold-bar .gold-project>div:first-child>button{width:24px}
  .gold-bar nav>button:hover,.gold-bar .gold-project>div:first-child:hover{background:#ffffff70}
  .gold-bar nav>button .menu-label,.gold-project>div:first-child .menu-label{white-space:nowrap;text-align:center;line-height:1.3}
- .gold-bar nav>button .menu-label small,.gold-project>div:first-child .menu-label small{color:#536171;font-weight:400;letter-spacing:.015em;margin-top:4px}
+ .gold-bar nav>button .menu-label small,.gold-project>div:first-child .menu-label small{color:#627080;font-weight:400;letter-spacing:.015em;margin-top:2px}
  .gold-bar .manage>svg,.gold-bar .gold-project>div:first-child .nav-caret{width:14px;height:14px;color:#576475}
  .gold-bar .gold-project>div:first-child button{border-radius:0;background:transparent}
  .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]) small,.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]) small{color:#775315}
- .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]),.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]){color:#664408;background:linear-gradient(180deg,transparent,#fff6dfaa);box-shadow:inset 0 -3px #ae7e29}
+ .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]),.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]){color:#664408;background:linear-gradient(180deg,transparent,#fff3d9b0);box-shadow:inset 0 -2px #ae7e29}
  .gold-bar .gold-profile{border-left:1px solid var(--line);padding-left:18px}
- .gold-bar .gold-profile span{max-width:76px}
+ .gold-bar .gold-profile span{max-width:132px}
 }
 @media(min-width:1121px) and (max-width:1310px){
- .gold-bar .gold-brand{gap:9px}
+ .gold-bar .gold-brand{gap:8px}
+ .gold-bar .gold-profile{padding-left:14px}
 
- .gold-brand>span{font-size:15px}
- .gold-bar nav>button,.gold-bar .gold-project>div:first-child{padding-inline:7px}
- .gold-bar .gold-project>div:first-child{padding-right:0}
- .gold-bar .gold-profile{padding-left:12px}
- .gold-bar .gold-profile span{max-width:58px;display:block}
- .gold-bar .gold-profile small{display:block}
 }
 @media(max-width:1120px){
  .gold-bar nav>button,.gold-bar .gold-project>div:first-child button{border:0;border-radius:10px}
@@ -482,12 +470,12 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
  .gold-bar .gold-mobile,.gold-bar .gold-profile{min-height:44px}
 }
 
-.gold-bar .work-bell{position:relative;flex:none;justify-content:center;width:40px;height:42px;color:var(--gold);border-radius:12px}
+.gold-bar .work-bell{position:relative;flex:none;justify-content:center;width:40px;height:42px;color:#4f5b68;border-radius:12px}
 .work-bell:hover,.work-bell[aria-current]{background:#fff4d8}
-.work-bell b{position:absolute;top:0;right:0;background:#932b32;color:white;border-radius:12px;padding:1px 5px;font-size:11px;line-height:16px}
-@media(min-width:1121px) and (max-width:1380px){.gold-bar .gold-profile span{display:none}.gold-bar{gap:6px}}
-@media(max-width:1120px){.gold-bar .work-bell{margin-left:auto}.gold-bar .gold-profile{margin-left:0}}
-@media(max-width:660px){.gold-bar .work-bell{position:absolute;right:94px;top:10px}}
+.work-bell b{position:absolute;top:1px;right:1px;background:#a22b38;color:white;border-radius:12px;padding:0 4px;min-width:16px;font-size:10px;line-height:16px;box-shadow:0 0 0 2px #f9fafb}
+@media(min-width:1121px) and (max-width:1380px){.gold-bar .gold-profile span{display:none}}
+@media(max-width:1120px){.gold-bar .work-bell{margin-left:auto}.gold-bar .work-bell+.gold-profile{margin-left:0}}
+
 .work-center nav,.work-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .work-center nav button,.work-center .work-actions button,.work-row>button+button,.work-date{border:1px solid #e2d3b7;border-radius:12px;padding:10px 14px;min-height:44px;font-size:14px;color:#694812;font-weight:600;background:white}
 .work-center nav button[aria-pressed=true],.work-center .work-actions .gold-primary{background:var(--foil);color:#392608}
@@ -518,9 +506,9 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
   color:#25303d;
  }
  .gold-app .gold-header {
-  background:linear-gradient(90deg,#eff3f6a8,#f7f9fbd9 48%,#eef2f5a8),var(--steel);
+  background:linear-gradient(180deg,#fffffff5,#f4f7f9ed),var(--steel);
   box-shadow:inset 0 1px white,0 2px 8px #2233430d;
-  border-bottom-color:#939fa9;
+  border-bottom-color:#ced6dd;
  }
 
  .gold-app main[data-workspace] {--edge:#c4ccd4;--muted:#505e6a;color:#25303d}
