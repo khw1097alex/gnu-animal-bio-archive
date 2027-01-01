@@ -7,7 +7,7 @@ import {collection,query,where,doc,getDocFromServer,onSnapshot,addDoc,runTransac
 import {db,auth} from '../firebase'
 import {projectMetrics} from './WorkspaceVisuals'
 import {stageOf} from './ResearchWorkflow'
-import {Clock,MapPin,ArrowUpRight,SquarePen,FlaskConical,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
+import {Clock,MapPin,ArrowUpRight,FlaskConical,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
 import {useCalendarAttendance} from './Attendance'
 function showAttendanceOn(date) {
  const weekday=new Date(date+'T00:00:00Z').getUTCDay()
@@ -327,7 +327,6 @@ function TodaySchedule({exportAction,projects,userUid,isAdmin,enabled,openDate,o
   <div className="gold-intro"><div><h1><span className="lab-label">연구실 대시보드 <small lang="en">(Lab Dashboard)</small></span></h1></div>
    <div className="dashboard-actions" role="group" aria-label="대시보드 작업 (Dashboard actions)" data-no-export>
     {exportAction}
-    <button type="button" onClick={()=>onNavigate('groupNotice')}><SquarePen size={16}/><span className="lab-label">공지 작성 <small lang="en">(New Notice)</small></span></button>
     <button type="button" className="dashboard-add" disabled={!enabled} onClick={onAdd}><Plus size={17}/><span className="lab-label">일정 등록 <small lang="en">(Add Event)</small></span></button></div>
   </div>
   <div className={canProjects?"gold-grid":undefined}>
