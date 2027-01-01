@@ -84,7 +84,7 @@ export default function Header({onProfile,profileName,workCount=0,menuProjects=[
  return <header ref={root} className="gold-header" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){root.current.querySelector('[data-panel="'+panel+'"]')?.focus();show('')}}}>
   <div className="gold-bar">
    <button className="gold-brand" disabled={!allowed.includes('dashboard')} onClick={()=>onTabChange('dashboard')} aria-label="Meat Science &amp; Processing Technology Lab. Management System 홈">
-    <img className="mspt-logo" src={msptLogo} alt="" width="60" height="60"/><span lang="en">Meat Science &amp; Processing Technology Lab.{' '}<i>Management System</i></span>
+    <img className="mspt-logo" src={msptLogo} alt="" width="60" height="60"/><span lang="en"><span className="brand-short">MSPT Lab.</span><span className="brand-long">Meat Science &amp; Processing Technology Lab.</span><i>Management System</i></span>
    </button>
    <nav aria-label="주요 메뉴 (Main menu)" data-open={panel==='mobile'}>
     {group(['dashboard','schedule','projects','members']).map(item=>item[0]==='projects'?<ProjectMenu key="projects" trigger={menu(item)} projects={menuProjects} hint={projectHint} {...{activeTab,onTabChange,onOpenProject,allowed}}/>:menu(item))}
