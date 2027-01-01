@@ -2,12 +2,12 @@ import {useListSearch} from './ListSearch'
 import {holidays} from '../services/koreanHolidays'
 import {displayTerm} from '../services/displayTerm'
 import {createPortal} from 'react-dom'
-import {useEffect,useState,useMemo} from 'react'
+import {useEffect,useState,useMemo,useRef} from 'react'
 import {collection,query,where,doc,getDocFromServer,onSnapshot,addDoc,runTransaction,serverTimestamp} from 'firebase/firestore'
 import {db,auth} from '../firebase'
 import {projectMetrics} from './WorkspaceVisuals'
 import {stageOf} from './ResearchWorkflow'
-import {Clock,MapPin,ArrowUpRight,FlaskConical,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
+import {X,Clock,MapPin,ArrowUpRight,FlaskConical,CalendarDays,ChevronLeft,ChevronRight,Plus} from 'lucide-react'
 import {useCalendarAttendance} from './Attendance'
 function showAttendanceOn(date) {
  const weekday=new Date(date+'T00:00:00Z').getUTCDay()
@@ -166,26 +166,138 @@ function ExperimentProject({event,lookup}){
  </div>
 }
 
-function CalendarEntry({items,lookup,more=false}){
- const first=items[0]
- return <HoverInfo className={'block truncate rounded-md px-1.5 py-1 text-left text-[11px] '+(more?'text-slate-600 bg-slate-50':first.category==='experiment'?'bg-emerald-50 text-emerald-800':'bg-[#F3EBDD] text-[#72582D]')} detail={<>
-   {items.slice(0,3).map(x=><div key={x.id} className="mb-2">
-    <div className="text-emerald-800">{x.category==='experiment'?'실험 (Experiment)':'연구실 (Lab)'} · {x.date} · {statusLabels[x.status]}</div>
-    <strong className="my-1 block text-sm text-slate-900">{x.title}</strong>
-    {x.category==='experiment'&&<ExperimentProject event={x} lookup={lookup}/>}
-    <div>{[x.start?[x.start,x.end].filter(Boolean).join(' – '):'시간 미정 (Time TBD)',x.ownerName,x.location].filter(Boolean).join(' · ')}</div>
-    {x.notes&&<p className="mt-1 whitespace-pre-wrap">{x.notes}</p>}
-   </div>)}
-   <div className="text-slate-500">날짜를 선택하면 전체 일정을 볼 수 있습니다. (Select a date for details.)</div>
- </>}>
-  {more?'+'+items.length+'건':(first.start?first.start+' ':'')+first.title}
- </HoverInfo>
+const weekdays=['일','월','화','수','목','금','토']
+const pad=n=>String(n).padStart(2,'0')
+const plusDays=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+86400000*n).toISOString().slice(0,10)
+const weekday=d=>new Date(d+'T00:00:00Z').getUTCDay()
+const inRange=d=>d>='2000-01-01'&&d<='2099-12-31'
+const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5))
+const hours=Array.from({length:24},(_,i)=>pad(i)+':00')
+const slots=hours.flatMap(t=>[t,t.slice(0,3)+'30'])
+
+// Divide each group of overlapping appointments into parallel columns.
+function positionEvents(events){
+ const placed=[]
+ let group=[],ends=[],until=0
+ for(const item of events){
+  const start=minutes(item.start)
+  const end=Math.min(1440,Math.max(start+24,item.end?minutes(item.end):start+60))
+  if(start>=until){group=[];ends=[]}
+  const free=ends.findIndex(e=>e<=start)
+  const lane=free<0?ends.length:free
+  ends[lane]=end
+  until=Math.max(until,end)
+  const box={item,start,end,lane}
+  group.push(box);placed.push(box)
+  for(const entry of group)entry.count=ends.length
+ }
+ return placed
 }
 
-export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,onBoardDate,onNewEvent,initialAdding=false,dashboard,initialDate}){
+function CalendarDetail({event,lookup,openDate,close}){
+ const ref=useRef(null)
+ useEffect(()=>{const dialog=ref.current;dialog.showModal();return ()=>dialog.close()},[])
+ return <dialog ref={ref} aria-labelledby="event-title" className="lc-detail" onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}>
+  <div className="space-y-3 p-5">
+   <div className="flex items-center justify-between gap-2 text-xs"><span>{labels[event.category]} · {statusLabels[event.status]}</span>
+    <button type="button" aria-label="닫기" onClick={close} className="rounded-full p-2 hover:bg-slate-100"><X size={18}/></button></div>
+   <h3 id="event-title" className="text-lg font-bold">{event.title}</h3>
+   <p>{event.date} ({weekdays[weekday(event.date)]}) · {event.start?[event.start,event.end].filter(Boolean).join(' – ')+' KST':'종일'}</p>
+   {event.location&&<p>장소 · {event.location}</p>}
+   <p>담당 · {event.ownerName}</p>
+   {event.category==='experiment'&&<ExperimentProject event={event} lookup={lookup}/>}
+   {event.notes&&<p className="whitespace-pre-wrap border-t pt-3">{event.notes}</p>}
+   <button className={outline} type="button" onClick={()=>openDate(event.date)}>일일 상황판에서 보기 →</button>
+  </div>
+ </dialog>
+}
+
+function CalendarViews({day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}){
+ const [view,setView]=useState(calendarState?.current?.view||'month')
+ const [detail,setDetail]=useState(null)
+ const [now,setNow]=useState(()=>new Date())
+ const scroll=useRef(null)
+ const week=Array.from({length:7},(_,i)=>plusDays(day,i-weekday(day))).filter(inRange)
+ const adjacent=view==='week'&&week.find(d=>!d.startsWith(month))?.slice(0,7)
+ const extra=useEvents(adjacent||month,enabled&&!!adjacent)
+ const rows=[...data.rows,...(adjacent?extra.rows:[])].filter(x=>x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||''))
+ const selected=rows.find(x=>x.id===detail?.id&&x.date===detail.date)
+ const ready=data.ready&&(!adjacent||extra.ready)
+ const [year,num]=month.split('-').map(Number)
+ const first=weekday(month+'-01'),length=new Date(Date.UTC(year,num,0)).getUTCDate()
+ const dates=view==='week'?week:[day]
+ const caption=view==='month'?year+'년 '+num+'월':view==='day'?day:dates[0]+' – '+dates.at(-1).slice(dates[0].slice(0,4)===dates.at(-1).slice(0,4)?5:0)
+ const target=n=>view==='month'?(shift(month,n)===current.slice(0,7)?current:shift(month,n)+'-01'):plusDays(day,n*(view==='week'?7:1))
+ const time=now.toLocaleTimeString('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const current=today()
+ useEffect(()=>{const timer=setInterval(()=>setNow(new Date()),60000);return ()=>clearInterval(timer)},[])
+ useEffect(()=>{if(calendarState)calendarState.current={day,view}},[day,view,calendarState])
+ useEffect(()=>{
+  const el=scroll.current
+  if(!el)return
+  el.scrollTop=7*60
+  const column=el.querySelector('[data-focus="true"]')
+  if(column)el.scrollLeft=column.offsetLeft-el.clientWidth/2+column.offsetWidth/2
+ },[view,day])
+ const add=(d,t='')=>onSelectDate(d,true,t)
+ const events=d=>rows.filter(x=>x.date===d)
+ const chip=(x,style)=> <button key={x.id} type="button" className="lc-chip" data-kind={x.category} data-done={x.status==='done'} style={style}
+  title={[x.start,x.title,x.location].filter(Boolean).join(' · ')} onClick={()=>setDetail(x)}>
+  {x.start&&<span>{x.start}{style&&x.end?' – '+x.end:''} </span>}{x.title}</button>
+ const dateButton=d=><button type="button" className="lc-date" data-weekday={holidays[d]?0:weekday(d)} aria-label={d+' 일일 상황판'} aria-current={d===current?'date':undefined} onClick={()=>openDate(d)}>{Number(d.slice(-2))}</button>
+ return <section id="lab-month-detail" className={panel+' lc'}>
+  <div className="lc-toolbar">
+   <h2 className="flex items-center gap-2 font-bold"><CalendarDays size={19}/>연구실 캘린더 <small>KST</small></h2>
+   <div className="lc-period">
+    <button type="button" onClick={()=>visit(current)}>오늘</button>
+    <button type="button" aria-label="이전" disabled={!inRange(target(-1))} onClick={()=>visit(target(-1))}><ChevronLeft size={16}/></button>
+    <strong aria-live="polite">{caption}</strong>
+    <button type="button" aria-label="다음" disabled={!inRange(target(1))} onClick={()=>visit(target(1))}><ChevronRight size={16}/></button>
+   </div>
+   <div className="lc-switch">{[['month','월'],['week','주'],['day','일']].map(([key,name])=><button key={key} type="button" aria-pressed={view===key} onClick={()=>setView(key)}>{name}</button>)}</div>
+  </div>
+  <div className="lc-guide"><span>연구실 일정</span><span>실험 일정</span><small>빈칸을 누르면 일정 등록 · 날짜를 누르면 일일 상황판</small></div>
+  {data.error||extra.error?<p role="alert">일정 조회 실패 · {data.error||extra.error}</p>:!ready&&<p role="status">일정 조회 중…</p>}
+  {view==='month'?<div className="lc-month">
+   {weekdays.map((w,i)=><div className="lc-label" key={w} data-weekday={i}>{w}</div>)}
+   {Array.from({length:Math.ceil((first+length)/7)*7},(_,i)=>{
+    const d=plusDays(month+'-01',i-first)
+    if(!d.startsWith(month))return <div key={d} className="lc-muted">{Number(d.slice(-2))}</div>
+    const list=events(d)
+    return <div key={d} className="lc-cell" data-today={d===current}>
+     <button type="button" className="lc-blank" aria-label={d+' 일정 등록'} disabled={!ready} onClick={()=>add(d)}/>
+     <div className="lc-top">{dateButton(d)}{holidays[d]&&<small title={holidays[d]}>{holidays[d]}</small>}</div>
+     {list.slice(0,2).map(x=>chip(x))}
+     {list.length>2&&<button className="lc-more" type="button" onClick={()=>openDate(d)}>+{list.length-2}건</button>}
+     {isAdmin&&showAttendanceOn(d)&&<WorkSummary attendance={attendance} date={d}/>}
+    </div>
+   })}
+  </div>:<div ref={scroll} className="lc-scroll">
+   <div className="lc-time" style={{'--days':dates.length}}>
+    <div className="lc-head"><div className="lc-axis">종일</div>{dates.map(d=><div key={d} data-focus={day===d} data-today={d===current}>
+     <div className="lc-top">{weekdays[weekday(d)]} {dateButton(d)}<small>{holidays[d]}</small></div>
+     {events(d).filter(x=>!x.start).map(x=>chip(x))}
+     <button type="button" className="lc-all" disabled={!ready} aria-label={d+' 종일 일정 등록'} onClick={()=>add(d)}>＋</button>
+    </div>)}</div>
+    <div className="lc-body">
+     <div className="lc-axis">{hours.map(t=><div key={t}>{t}</div>)}</div>
+     {dates.map(d=><div key={d} className="lc-track" data-today={d===current}>
+      {slots.map(t=><button key={t} type="button" aria-label={d+' '+t+' 일정 등록'} disabled={!ready} onClick={()=>add(d,t)}/>)}
+      {positionEvents(events(d).filter(x=>x.start)).map(({item,start,end,lane,count})=>chip(item,{top:start,height:end-start-1,left:100*lane/count+'%',width:'calc('+100/count+'% - 2px)'}))}
+      {d===current&&<div className="lc-now" style={{top:minutes(time)}}/>}
+     </div>)}
+    </div>
+   </div>
+  </div>}
+  {selected&&<CalendarDetail event={selected} lookup={lookup} openDate={openDate} close={()=>setDetail(null)}/>}
+  {view==='month'&&<> {isAdmin&&<div className="text-xs text-slate-600">{attendance.error?'근무 조회 실패 (Could not load attendance)':!attendance.ready?'근무 현황 조회 중… (Loading attendance…)':<details className="text-xs text-slate-600"><summary>근무 인원 집계 기준 (Attendance guide)</summary><p>근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중(재택·외부 실험 포함), 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원 (Working / active members. Today includes remote and off-site work. Past days include completed shifts. Other statuses are in parentheses.)</p></details>}</div>}</>}
+ </section>
+}
+
+export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,onBoardDate,onNewEvent,initialAdding=false,dashboard,calendarState,initialDate=calendarState?.current?.day}){
  const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(initialAdding),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
- const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
+ const data=useEvents(month,enabled)
  const lookup=useExperimentLookup(projects,userUid,isAdmin,data.rows)
  const eventSearch=useListSearch()
  const dailyRows=data.rows.filter(x=>x.date===day).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||a.title.localeCompare(b.title))
@@ -206,7 +318,6 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  const canEdit=x=>isAdmin||x.ownerUid===userUid
  function select(d){setDay(d);setAdding(false);setEditing(null);setError('')}
  function openDate(d){if(onSelectDate)onSelectDate(d);else select(d)}
- function move(m){if(!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(m))return;setMonth(m);select(m===today().slice(0,7)?today():m+'-01')}
  const [deleting,setDeleting]=useState(null)
  async function deleteEvent(event){
   if(!isAdmin||!enabled||!data.ready||changing||event.date!==day)return
@@ -250,20 +361,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
  }
  return <section className="space-y-4">{attendance.loaders}
  {dashboard&&<TodaySchedule {...dashboard} {...{projects,userUid,isAdmin,enabled,openDate}} onAdd={()=>onSelectDate(today(),true)}/>}
- {!boardOnly&&<section id="lab-month-detail" className={panel}><div className="lab-calendar-head"><div className="flex items-center gap-2"><CalendarDays className="h-6 w-6 text-[#8B6F3D]"/><div><h2 className="text-lg font-bold text-slate-900">연구실 캘린더</h2><p className="text-xs text-slate-600">(Laboratory Calendar · KST)</p></div></div>
- <div className="lab-month"><button type="button" className={outline} onClick={()=>move(shift(month,-1))} aria-label="이전 달 (Previous Month)"><ChevronLeft className="h-4 w-4"/></button><h3 className="text-lg font-semibold">{y}년 {m}월</h3><button type="button" className={outline} onClick={()=>move(shift(month,1))} aria-label="다음 달 (Next Month)"><ChevronRight className="h-4 w-4"/></button></div>
- <button type="button" className={outline} onClick={()=>move(today().slice(0,7))}>오늘 (Today)</button></div>
- <div className="flex flex-wrap gap-3 text-xs"><span className="text-[#72582D]">● 연구실 일정 (Lab)</span><span className="text-emerald-800">● 실험 일정 (Experiment)</span><span className="text-slate-500">대한민국 공휴일 (KR) · 2018–2027</span></div>
- {data.error?<p className="text-sm text-red-700">일정 조회 실패 (Check Firebase rules): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
- {isAdmin&&<div className="text-xs text-slate-600">{attendance.error?'근무 조회 실패 (Could not load attendance)':!attendance.ready?'근무 현황 조회 중… (Loading attendance…)':<details className="text-xs text-slate-600"><summary>근무 인원 집계 기준 (Attendance guide)</summary><p>근무 인원 / 현재 승인 연구실원 · 오늘은 근무 중(재택·외부 실험 포함), 지난 날짜는 퇴근 포함 · 괄호는 그 외 상태별 인원 (Working / active members. Today includes remote and off-site work. Past days include completed shifts. Other statuses are in parentheses.)</p></details>}</div>}
-
- <div className="workspace-calendar-grid">{['일 (Sun)','월 (Mon)','화 (Tue)','수 (Wed)','목 (Thu)','금 (Fri)','토 (Sat)'].map((w,i)=><p key={w} className={'text-center text-[10px] sm:text-xs '+(i===0?'text-red-700':i===6?'text-blue-700':'text-slate-600')}>{w}</p>)}{Array.from({length:offset},(_,i)=><div key={'blank'+i}/>)}{Array.from({length:n},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0'),events=data.rows.filter(x=>x.date===d&&x.status!=='cancelled').sort((a,b)=>(a.start||'').localeCompare(b.start||'' ))
- const holiday=holidays[d],weekday=(offset+i)%7
- const color=holiday||weekday===0?'text-red-700':weekday===6?'text-blue-700':''
- return <button type="button" key={d} onClick={()=>openDate(d)} aria-current={d===today()?'date':undefined} aria-pressed={d===day} className={'workspace-calendar-day '+(d===day?'border-[#8B6F3D] bg-[#F6F7F9] ring-1 ring-[#8B6F3D]':'border-[#E4E7EC] bg-white')}><span className={'block text-xs font-semibold '+color+(d===today()?' underline':'')}>{i+1}</span>
- {holiday&&<span title={holiday} aria-label={holiday} className="rounded bg-red-50 px-0.5 text-[10px] font-semibold leading-tight text-red-800 [overflow-wrap:anywhere] sm:text-xs">{holiday.startsWith('대체공휴일')?'대체공휴일':holiday}</span>}
- {events.slice(0,2).map(x=><CalendarEntry lookup={lookup} key={x.id} items={[x]}/>)}{events.length>2&&<CalendarEntry lookup={lookup} more items={events.slice(2)}/>}{isAdmin&&showAttendanceOn(d)&&<WorkSummary attendance={attendance} date={d}/>}</button>})}</div>
- </section>}
+ {!boardOnly&&<CalendarViews {...{day,month,data,attendance,isAdmin,enabled,lookup,visit,openDate,onSelectDate,calendarState}}/>}
  {boardOnly&&<section className={panel}><div className="day-tools">
   <div className="day-picker" role="group" aria-label="날짜 이동 (Change date)">
    <button type="button" aria-label="전날 (Previous day)" title="전날 (Previous day)" disabled={changing||day==='2000-01-01'} onClick={()=>stepDay(-1)}><ChevronLeft size={18}/></button>
