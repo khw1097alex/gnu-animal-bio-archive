@@ -666,6 +666,30 @@ service cloud.firestore {
      && d.status in ['draft','pending'] && d.updatedAt==request.time
      && (d.status=='draft'||(d.results.size()>0&&(d.kind!='experiment'||(d.purpose.size()>0&&d.method.size()>0&&d.discussion.size()>0))));
    }
+   match /designs/current {
+    function completeDesign(f) {
+     return validText(f.purpose,20000) && validText(f.hypothesis,20000)
+      && validText(f.materials,20000) && validText(f.method,20000)
+      && validText(f.statistics,20000) && f.total.matches('[1-9][0-9]*')
+      && f.groups.size()>0 && f.tests.size()>0
+      && (!f.storage || (validText(f.temperature,200) && validText(f.packaging,200)
+       && validDate(f.start) && validText(f.days,1000) && f.duration.matches('[1-9][0-9]*')
+       && f.perDay.matches('[1-9][0-9]*')));
+    }
+    function writableDesign(d) {
+     let f=d.fields;
+     return d.keys().hasOnly(['fields','status','revision','updatedAt','editor','feedback'])
+      && d.revision is int && d.updatedAt==request.time && d.editor==request.auth.uid
+      && f is map && f.groups is list && f.tests is list && f.storage is bool
+      && (d.status=='draft' || (d.status=='pending' && completeDesign(f)));
+    }
+    allow get: if notebookMember();
+    allow create: if notebookMember() && request.resource.data.revision==1
+      && request.resource.data.feedback=='' && writableDesign(request.resource.data);
+    allow update: if notebookMember() && resource.data.status in ['draft','returned']
+      && request.resource.data.revision==resource.data.revision+1
+      && request.resource.data.feedback==resource.data.feedback && writableDesign(request.resource.data);
+   }
    match /notebook/{noteId} {
     allow read: if notebookMember();
     allow create: if notebookMember() && noteId.matches('[a-f0-9-]{36}') && validNote(request.resource.data)
