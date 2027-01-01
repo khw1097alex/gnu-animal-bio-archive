@@ -721,3 +721,11 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
  .lc-top small{max-width:100%}
  .lc-scroll{max-height:65vh}
 }
+
+.lc-chip[data-movable=true]{cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.lc-chip[data-movable=true]:active{cursor:grabbing}
+.lc [data-over=true]:not(.lc-track){background:#fff1ce;box-shadow:inset 0 0 0 2px #c79846}
+.lc-ghost{position:absolute;left:0;right:0;background:#eab54936;border:2px dashed #a47a32;border-radius:6px;pointer-events:none}
+.lc-drag,.lc-result{color:#624308;background:#fff9ea;border:1px solid #d5ae61;border-radius:9px;font-size:13px;font-weight:600;padding:7px 12px}
+.lc-drag{position:fixed;z-index:10000;max-width:225px;box-shadow:0 4px 15px #45361225;pointer-events:none}
+.lc-result{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);pointer-events:none;z-index:1000;width:max-content;max-width:92vw;box-shadow:0 3px 12px #4536121c}
