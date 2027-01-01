@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import { db, auth } from '../firebase'
 import { isAdminEmail, ADMIN_EMAILS } from '../config/admin'
-import { OUTPUT_TYPES } from './performanceModel'
+import { OUTPUT_TYPES, CONTRIBUTION_ROLES } from './performanceModel'
 
 
 
@@ -211,6 +211,12 @@ export async function createExperimentalSubproject(projectId,subproject) {
   else if(ADMIN_EMAILS[0])permitted.add('pi:'+ADMIN_EMAILS[0])
   if(project.pi?.uid&&ADMIN_EMAILS[0]&&(project.subprojects||[]).some(s=>(s.participantIds||[]).includes('pi:'+ADMIN_EMAILS[0])||(s.outputs||[]).some(o=>(o.contributors||[]).some(c=>c.uid==='pi:'+ADMIN_EMAILS[0]))))permitted.add('pi:'+ADMIN_EMAILS[0])
   if(participantIds.some(uid=>!permitted.has(uid)))throw Error('핵심 프로젝트 참여자만 지정할 수 있습니다. (Select members of this core project.)')
+  if(pi)outputs.forEach((o,i)=>{
+   o.contributors=(goals[i].contributors||[]).map(({uid,name,role})=>{
+    if(!permitted.has(uid)||!Object.hasOwn(CONTRIBUTION_ROLES,role))throw Error('저자와 역할을 확인하세요. (Check contributors.)')
+    return {uid,name:String(name||''),role}
+   })
+  })
   const previous=project.subprojects||[]
   if(previous.some(s=>s.id===clean.id))throw Error('이미 등록됨 (Already registered)')
   tx.update(projectRef,{subprojects:[...previous,clean]})
