@@ -498,3 +498,65 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 @media(max-width:640px){.work-center nav{display:grid;grid-template-columns:1fr 1fr}.work-center nav button{padding:8px 4px}.work-row{flex-wrap:wrap}.work-row button:first-child{flex-basis:100%}.work-row button+button{margin-left:auto}}
 
 @media(min-width:661px) and (max-width:800px){.gold-bar .gold-profile span{display:none}}
+
+/* Satin titanium surfaces with champagne gold controls */
+@media screen and (forced-colors: none) {
+ .gold-app {
+  --gold:#6d4a12;
+  --line:#c7ced4;
+  --grain:repeating-linear-gradient(0deg,#25364608 0 1px,#fff3 1px 2px,transparent 2px 4px,#fff2 4px 5px);
+  --steel:var(--grain),linear-gradient(108deg,#cbd2d9,#f9fbfd 22%,#d8dee4 42%,#eef2f5 60%,#cbd2da 84%,#eef2f5);
+  --foil:var(--grain),linear-gradient(112deg,#c59b54,#f7dfab 24%,#fff1cc 35%,#dfbb78 59%,#f7dfab 81%,#d1a75f);
+  --bevel:inset 0 1px 0 #fffe,inset 0 -1px 0 #25364924,0 2px 4px #19293814;
+  background:linear-gradient(115deg,#dce2e7,#f4f6f8 45%,#e0e5eb);
+  color:#25303d;
+ }
+ .gold-app .gold-header {
+  background:var(--steel);
+  box-shadow:var(--bevel),0 4px 14px #22334312;
+  border-bottom-color:#939fa9;
+ }
+ .gold-app .gold-bar nav button[aria-current] {
+  background:linear-gradient(transparent 40%,#ffebbd70);
+  border-bottom-color:#906623;
+ }
+ .gold-app main[data-workspace] {--edge:#c4ccd4;--muted:#505e6a;color:#25303d}
+ .gold-app .gold-hero {background:var(--foil);border-color:#bd9a5e;box-shadow:var(--bevel)}
+ .gold-app main[data-workspace] :is(.workspace-card,.workspace-kpi,section.bg-white.border,div.bg-white.border.rounded-2xl,details.bg-white.border),
+ .gold-app .gold-home article {
+  background:linear-gradient(175deg,#f3f6f9,#fff 85px) padding-box,
+             linear-gradient(130deg,#98a4b0,#fff 28%,#a0acb6 62%,#e2e6eb 85%,#9ea9b4) border-box;
+  border-color:transparent;
+  box-shadow:inset 0 1px 1px #fff,0 2px 3px #28384a0c,0 8px 20px #2534480b;
+ }
+ .gold-app main[data-workspace] .workspace-card .workspace-card {background:#fff;border-color:var(--edge);box-shadow:none}
+ .gold-app .page-identity>span,
+ .gold-app main[data-workspace] button[aria-haspopup="dialog"].rounded-xl>div:first-child>span:first-child {
+  background:var(--foil);
+  border:1px solid #b69354;
+  color:#5c4218;
+  box-shadow:var(--bevel);
+ }
+ .gold-app main[data-workspace] button[aria-haspopup="dialog"].rounded-xl {
+  border-color:#b9c3cd;
+  background:linear-gradient(180deg,transparent 0,#f7f9fbeb 64px,#fff 80%),var(--steel);
+  box-shadow:var(--bevel);
+ }
+ .gold-app main[data-workspace] button[aria-haspopup="dialog"].rounded-xl:is(:hover,[aria-pressed=true]) {
+  border-color:#a8792e;
+  box-shadow:var(--bevel),0 0 0 1px #bf9854;
+ }
+ .gold-app main[data-workspace] button[aria-haspopup="dialog"].rounded-xl [class~="bg-[#A6864A]"] {
+  background:linear-gradient(#b38436,#edcd90 45%,#a87a30);
+ }
+ .gold-app main[data-workspace] :is(thead,dialog>header) {
+  background:var(--steel);color:#293949;box-shadow:inset 0 1px #fff,inset 0 -1px #a8b2bd;
+ }
+ .gold-app main[data-workspace] .workspace-field:not(:disabled):not(:focus) {
+  border-color:#b8c1ca;
+  box-shadow:inset 0 2px 3px #182c4010,0 1px #fff;
+ }
+ .gold-app :is(.gold-primary,.workspace-hero-action,.workspace-button[class~="bg-[#8B6F3D]"]) {
+  box-shadow:var(--bevel);border-color:#b59152;
+ }
+}
