@@ -1,3 +1,4 @@
+import {usePagePosition} from './services/projectHistory'
 import {Onboarding} from './components/Application'
 import {ProfileDialog,primary,useRecipients,deliveryWarning} from './components/ContactSettings'
 import WorkCenter,{useWork,useApprovalQueues} from './components/WorkCenter'
@@ -39,7 +40,9 @@ import {
 // Store only navigation coordinates, never form contents or project data.
 function useLabHistory(uid,allowed,route,restore){
   const key=JSON.stringify(route)
+
   const permissions=allowed.join('|')
+  usePagePosition(uid,!!permissions)
   const active=useRef(null)
   const latest=useRef(null)
   const lastRender=useRef(null)
@@ -81,7 +84,7 @@ function useLabHistory(uid,allowed,route,restore){
     if(!permissions||previous!==uid||active.current===key)return
     const before=history.state?.labNav?.route
     const method=before?.newEvent||!allowed.includes(before?.tab)?'replaceState':'pushState'
-    history[method]({...history.state,labNav:{uid,route}},'')
+    history[method]({...history.state,labNav:{uid,route,canBack:method==='pushState'}},'')
     active.current=key
   },[uid,key,permissions])
 }
@@ -123,6 +126,7 @@ export default function App({user,access,enabled,handleLogout}) {
     ...(effectiveTab==='approvals'&&memberPanel?{memberPanel:true}:{}),
     ...(profileOpen?{profileOpen:true}:{})
   },next=>{
+    if(['projects','planning','outputs'].includes(next.tab))setNavigationRevision(v=>v+1)
     setActiveTab(next.tab)
     setAttendanceDate(next.date||'')
     setNewEvent(next.newEvent||false)
@@ -278,6 +282,7 @@ export default function App({user,access,enabled,handleLogout}) {
             key={effectiveTab+'-'+navigationRevision}
             onStageChange={(stage,projectId)=>{setMeetingRoute({projectId});setActiveTab(stage);window.scrollTo(0,0)}}
             initialMeetingRoute={meetingRoute}
+            onProjectRoute={setMeetingRoute}
             workflowStage={effectiveTab}
             directoryEnabled={isAdmin && enabled}
             approvedMember={Boolean(approved&&canProjects)}
