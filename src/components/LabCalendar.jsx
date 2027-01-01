@@ -182,7 +182,7 @@ function CalendarEntry({items,lookup,more=false}){
  </HoverInfo>
 }
 
-export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,initialAdding=false,dashboard,initialDate}){
+export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,onNewEvent,initialAdding=false,dashboard,initialDate}){
  const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(initialAdding),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
  const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
@@ -241,7 +241,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
    <button type="button" aria-label="다음 날 (Next day)" title="다음 날 (Next day)" disabled={changing||day==='2099-12-31'} onClick={()=>stepDay(1)}><ChevronRight size={18}/></button>
   </div>
   <button type="button" className="day-today" disabled={changing} onClick={()=>visit(today())}>오늘 <small>(Today)</small></button>
-  <button type="button" className={btn+' day-add'} disabled={!data.ready||busy} onClick={()=>{eventSearch.clear();setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> <span>{isAdmin?'일정 등록':'실험 일정 등록'} <small>({isAdmin?'Add Event':'Add Experiment'})</small></span></button>
+  <button type="button" className={btn+' day-add'} disabled={!data.ready||busy} onClick={()=>{if(onNewEvent){onNewEvent(day);return}eventSearch.clear();setAdding(true);setEditing(null);setError('')}}><Plus className="inline h-4 w-4"/> <span>{isAdmin?'일정 등록':'실험 일정 등록'} <small>({isAdmin?'Add Event':'Add Experiment'})</small></span></button>
  </div><HolidayLabel date={day}/>{data.error?<p className="text-sm text-red-700">일정 조회 실패 (Could not load schedule): {data.error}</p>:!data.ready?<p className="text-sm">일정 조회 중 (Loading)</p>:null}
  {data.ready&&!changing&&eventSearch.controls('일정·담당자·장소 검색 (Event, owner, location)',visible.length,dailyRows.length)}
  {adding&&<EventForm key={day+'new'} day={day} isAdmin={isAdmin} busy={busy} onSave={save} onCancel={()=>setAdding(false)}/>}

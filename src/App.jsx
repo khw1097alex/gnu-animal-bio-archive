@@ -60,7 +60,7 @@ export default function App({user,access,enabled,handleLogout}) {
   const effectiveTab=allowed.includes(activeTab)?activeTab:allowed[0]||''
   const work=useWork(user.uid,isAdmin,enabled&&(approved||isAdmin),allowed.includes('schedule'))
   const canProjects=allowed.includes('projects')
-  const navigate=key=>{if(allowed.includes(key)){setMeetingRoute(null);setActiveTab(key)}}
+  const navigate=key=>{if(allowed.includes(key)){setNewEvent(false);setMeetingRoute(null);setActiveTab(key)}}
   // Sidebar navigation always returns to the category root, even if already active.
   // Keep internal deep links (meeting, calendar) independent of this reset.
   const navigateRoot=key=>{
@@ -184,7 +184,10 @@ export default function App({user,access,enabled,handleLogout}) {
           <div className="dashboard-panels">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
-        {effectiveTab==='schedule' && <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly initialAdding={newEvent} projects={displayProjects} initialDate={attendanceDate}/></>}
+        {effectiveTab==='schedule' && newEvent&&<QuickEvent key={user.uid+attendanceDate} day={attendanceDate} account={user} isAdmin={isAdmin} enabled={enabled}
+          ownerName={isAdmin?(user.displayName||'PI'):access.data?.profile?.name||user.displayName}
+          onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}}/>}
+        {effectiveTab==='schedule' && !newEvent&& <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly onNewEvent={day=>{setAttendanceDate(day);setNewEvent(true);window.scrollTo(0,0)}} projects={displayProjects} initialDate={attendanceDate}/></>}
         {effectiveTab==='attendance' && <Attendance key={'personal-'+user.uid} userUid={user.uid} isAdmin={false} enabled={enabled}/>}
         {(isAdmin||approved) && effectiveTab==='groupNotice' && <GroupNotice canSchedule={enabled&&allowed.includes('schedule')} onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}} key={user.uid} isAdmin={isAdmin} account={user}
           ownAddress={primary(access.data)||user.email} senderName={isAdmin?user.displayName:access.data.profile?.name||user.displayName}
@@ -242,11 +245,14 @@ function noticeBase64(value){
 }
 
 const validAddress=value=>typeof value==='string'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value)
-function noticeEvent({title,level,start,end,place,notes,category}){
+function noticeEvent({title,level,start,end,place,notes,category,quick=false}){
  const date=start.slice(0,10)
- if(!title.trim())return {error:'공지 제목을 입력하세요. (Enter a title.)'}
- if(!/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(start)||!end||end<=start)return {error:'시작과 종료 일시를 확인하세요. (Check the date and times.)'}
- if(date!==end.slice(0,10))return {error:'연구실 일정은 하루 단위로 등록할 수 있습니다. (Choose the same day for start and end.)'}
+ if(!title.trim())return {error:'제목을 입력하세요. (Enter a title.)'}
+ if(quick){
+  if(!/^20\d\d-\d\d-\d\d$/.test(date))return {error:'날짜를 선택하세요. (Select a date.)'}
+  if(end&&(!start.slice(11)||end<=start))return {error:'종료 시간은 시작 시간보다 늦어야 합니다. (Check times.)'}
+ }else if(!/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(start)||!end||end<=start)return {error:'시작과 종료 일시를 확인하세요. (Check the date and times.)'}
+ if(end&&date!==end.slice(0,10))return {error:'연구실 일정은 하루 단위로 등록할 수 있습니다. (Choose the same day for start and end.)'}
  if(place.trim().length>200)return {error:'일정 장소는 200자까지 입력할 수 있습니다. (Location limit: 200.)'}
  if(notes.trim().length>1000)return {error:'아래의 일정 공유 내용을 1,000자 이내로 줄여 주세요. 공지 원문은 유지됩니다. (Shorten the calendar notes.)'}
  return {data:{date,category,title:level.startsWith('공지')?title.trim():'['+level.split(' ')[0]+'] '+title.trim(),
@@ -266,24 +272,26 @@ async function saveNoticeEvent(ref,data,account,ownerName){
  })
 }
 
-function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,place,field,setBusy,onView}){
+function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,place,field,setBusy,onView,quick=false,eventType,onSaved}){
  const [category,select]=useState(isAdmin?'meeting':'experiment')
  const [custom,edit]=useState(null)
+ const [skipped,skip]=useState(false)
  const [saved,setSaved]=useState(null)
  const [failure,setFailure]=useState('')
  const [saving,setSaving]=useState(false)
  const pending=useRef(false),refs=useRef(new Map())
  const notes=custom??body.trim()
- const {data,error}=noticeEvent({title,level,start,end,place,notes,category})
+ const {data,error}=noticeEvent({title,level,start,end,place,notes,category:eventType||category,quick})
  const key=JSON.stringify(data)
  async function register(){
   if(!data||pending.current||saved)return
   pending.current=true
+  skip(false)
   setSaving(true);setBusy(true);setFailure('')
   try{
    if(!refs.current.has(key))refs.current.set(key,doc(collection(db,'lab_calendar',data.date.slice(0,7),'events')))
    await saveNoticeEvent(refs.current.get(key),data,account,ownerName)
-   setSaved({key,date:data.date,title:data.title})
+   setSaved({key,date:data.date,title:data.title});onSaved?.()
   }catch{
    setFailure('일정 저장을 확인하지 못했습니다. 연결과 등록 권한을 확인한 뒤 다시 시도하세요. (Check connection and permissions.)')
   }finally{pending.current=false;setSaving(false);setBusy(false)}
@@ -291,25 +299,82 @@ function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,pl
  if(saved)return <div className="space-y-2 border-t pt-3">
   <p role="status" className="break-words font-semibold text-emerald-800">일정 등록 완료 (Saved) · {saved.date} · {saved.title}</p>
   {saved.key!==key&&<p className="text-amber-800">공지 변경 사항은 저장된 일정에 반영되지 않습니다. 일일 상황판에서 수정하세요. (Edit the saved event on the daily board.)</p>}
-  <p>공지 발송은 별도입니다. 일일 상황판으로 이동하면 작성 중인 공지가 닫힙니다.</p>
+  {!quick&&<p>공지 발송은 별도입니다. 일일 상황판으로 이동하면 작성 중인 공지가 닫힙니다.</p>}
   <button type="button" className="rounded-lg border bg-white px-3 py-2" onClick={()=>onView(saved.date)}>등록한 날짜 보기 (Daily board)</button>
  </div>
  return <div className="space-y-2 border-t pt-3">
-  <h3 className="font-semibold">연구실 일정 등록 (Lab calendar)</h3>
-  <p className="text-xs text-slate-600">일정 조회 권한이 있는 모든 연구실원에게 제목, 일시, 장소와 아래 내용이 공개됩니다. 수신자 명단은 저장하지 않습니다. (Visible to all calendar viewers.)</p>
-  {isAdmin?<label className="block">일정 유형 (Type)<select className={field} value={category} onChange={e=>select(e.target.value)}>
+  <h3 className="font-semibold">시스템 캘린더에 등록할까요?</h3>
+  <p className="text-xs text-slate-600">등록하면 일정 조회 권한이 있는 연구실원에게 일정 내용이 공개됩니다.</p>
+  {!quick&&<>{isAdmin?<label className="block">일정 유형 (Type)<select className={field} value={category} onChange={e=>select(e.target.value)}>
    <option value="meeting">회의·세미나 (Meeting)</option><option value="lab">연구실 주요 일정 (Lab event)</option>
    <option value="training">교육·학술활동 (Training)</option><option value="experiment">실험 일정 (Experiment)</option><option value="other">기타 (Other)</option>
   </select></label>:<p>연구원은 실험 일정만 등록할 수 있습니다. (Experiments only.)</p>}
+  <details><summary className="cursor-pointer py-2">캘린더에 공개할 내용 따로 편집 (선택)</summary>
   <label className="block">일정 공유 내용 (Shared notes) · {notes.trim().length}/1000
    <textarea rows={3} className={field} value={notes} onChange={e=>edit(e.target.value)} placeholder="공유할 내용만 입력하세요. (Optional)"/>
   </label>
-  {custom!==null&&<button type="button" className="text-xs underline" onClick={()=>edit(null)}>공지 본문 다시 가져오기 (Reset from notice)</button>}
-  {error&&<p className="text-amber-800">{error}</p>}
+  {custom!==null&&<button type="button" className="text-xs underline" onClick={()=>edit(null)}>공지 본문 다시 가져오기 (Reset from notice)</button>}</details></>}
+  {error&&title.trim()&&<p className="text-amber-800">{error}</p>}
   {failure&&<p role="alert" className="text-red-700">{failure}</p>}
-  <div><button type="button" className="workspace-button bg-[#8B6F3D] px-4 py-2 disabled:opacity-50" disabled={!data||saving} onClick={register}>{saving?'저장 중…':'연구실 일정에 등록 (Save event)'}</button></div>
-  <p className="text-xs text-slate-600">일정만 저장합니다. 공지는 별도로 발송하세요. (Saving does not send the notice.)</p>
+  <div className="flex flex-wrap gap-2">
+   <button type="button" className="workspace-button bg-[#8B6F3D] px-4 py-2 disabled:opacity-50" disabled={!data||saving} onClick={register}>{saving?'저장 중…':'예, 일정 등록'}</button>
+   <button type="button" className="workspace-button border bg-white px-4 py-2" aria-pressed={skipped} onClick={()=>{skip(true);const preview=document.getElementById('notice-preview');preview?.focus({preventScroll:true});preview?.scrollIntoView({block:'center'})}}>아니요, 카톡만</button>
+  </div>
+  {skipped&&<p role="status" className="text-xs text-slate-600">캘린더에 저장하지 않았습니다. 미리보기에서 복사하세요.</p>}
+
  </div>
+}
+
+function QuickEvent({day,account,isAdmin,enabled,ownerName,onView}){
+ const [date,setDate]=useState(day),[from,setFrom]=useState(''),[to,setTo]=useState('')
+ const [title,setTitle]=useState(''),[place,setPlace]=useState(''),[body,setBody]=useState('')
+ const [category,setCategory]=useState(isAdmin?'lab':'experiment')
+ const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[feedback,setFeedback]=useState('')
+ const field='workspace-field mt-1 block w-full min-w-0 px-3 py-2'
+ const start=date+'T'+from,end=to?date+'T'+to:''
+ const valid=!!title.trim()&&!!date&&(!to||!!from&&to>from)
+ const when=[date,from?(from+(to?' ~ '+to:'')+' (KST)'):'종일'].join(' ')
+ const message=['[연구실 일정] '+title.trim(),'일시 · '+when,place.trim()&&'장소 · '+place.trim(),body.trim()&&'\n'+body.trim()].filter(Boolean).join('\n')
+ async function copy(){
+  if(!valid)return
+  try{await navigator.clipboard.writeText(message);setFeedback('복사했습니다. 카톡 대화방에 붙여넣으세요.')}
+  catch{setFeedback('미리보기 문구를 직접 선택해 복사하세요.')}
+ }
+ return <section className="workspace-card space-y-4 text-sm">
+  <div className="flex items-center justify-between gap-2">
+   <h2>{isAdmin?'일정 등록':'실험 일정 등록'} (Add event)</h2>
+   <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>onView(saved?date:day)}>일일 상황판으로</button>
+  </div>
+  <div className="grid gap-5 lg:grid-cols-2">
+   <div className="min-w-0 space-y-4">
+    <fieldset disabled={busy||saved} onChange={()=>setFeedback('')} className="grid min-w-0 gap-3">
+     <label>일정명 (Title)<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={200} placeholder="예) 주간 연구실 회의"/></label>
+     <div className="grid gap-3 sm:grid-cols-2">
+      <label className="min-w-0">날짜 (Date)<input type="date" min="2000-01-01" max="2099-12-31" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
+      {isAdmin&&<label>유형 (Type)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>
+       <option value="lab">연구실 주요 일정</option><option value="meeting">회의·세미나</option><option value="training">교육·학술활동</option><option value="experiment">실험 일정</option><option value="other">기타</option>
+      </select></label>}
+     </div>
+     <div className="grid grid-cols-2 gap-3">
+      <label className="min-w-0">시작 (KST)<input type="time" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label className="min-w-0">종료 (KST)<input type="time" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
+     </div>
+     {!from&&!to&&<p className="text-xs text-slate-600">시간을 비워두면 종일 일정으로 표시됩니다.</p>}
+     <label>장소 또는 링크 (선택)<input className={field} maxLength={200} value={place} onChange={e=>setPlace(e.target.value)}/></label>
+     <label>내용 (선택)<textarea rows={3} className={field} maxLength={1000} value={body} onChange={e=>setBody(e.target.value)}/></label>
+    </fieldset>
+    {enabled?<fieldset disabled={busy}><NoticeCalendar quick eventType={category} level="공지" onSaved={()=>setSaved(true)} {...{account,isAdmin,ownerName,title,body,start,end,place,field,setBusy,onView}}/></fieldset>:<p>캘린더 등록을 사용할 수 없습니다.</p>}
+   </div>
+   <div className="min-w-0 space-y-3">
+    <h3 id="notice-preview" tabIndex={-1} className="font-semibold">카톡 복사용 미리보기</h3>
+    <div className="rounded-xl bg-[#B2C7D9] p-4">
+     <p className="ml-auto w-fit max-w-[95%] select-all whitespace-pre-wrap rounded-xl rounded-tr-none bg-[#FEE500] p-3 text-[#191919] [overflow-wrap:anywhere]">{valid?message:'일정명과 날짜를 입력하고 시간을 확인하세요.'}</p>
+    </div>
+    <button type="button" disabled={!valid} className="w-full rounded-lg bg-[#FEE500] px-4 py-3 font-semibold text-slate-900 disabled:opacity-50" onClick={copy}>카톡용 복사</button>
+    <p className="text-xs text-slate-600" role="status">{feedback||'복사만으로는 일정이 등록되거나 메시지가 발송되지 않습니다.'}</p>
+   </div>
+  </div>
+ </section>
 }
 
 function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,projects}){
@@ -429,7 +494,7 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
     </div>
    </fieldset>
    <div className="min-w-0 space-y-4 text-sm">
-    <h2 className="font-semibold">메시지 미리보기 (Preview)</h2>
+    <h2 id="notice-preview" tabIndex={-1} className="font-semibold">카톡 복사용 미리보기 (Preview)</h2>
     <div className="rounded-2xl bg-[#B2C7D9] px-4 py-5 sm:px-6 sm:py-6">
      <div className="mx-auto mb-5 w-fit rounded-full bg-[#435c72]/65 px-3 py-1 text-xs text-white">
       {new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'full'}).format(previewTime)}
@@ -446,9 +511,10 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
     </div>
     <div className="flex flex-wrap gap-2">
      {canShare&&<button type="button" disabled={!ready} className="rounded-lg bg-[#FEE500] px-4 py-2 font-semibold text-slate-900 disabled:opacity-50" onClick={()=>deliver(false)}>공유 메뉴 열기 (Share)</button>}
-     <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>공지 복사 (Copy notice)</button>
+     <button type="button" disabled={!ready} className="rounded-lg border border-[#8B6F3D] px-4 py-2 text-[#72582D] disabled:opacity-50" onClick={()=>deliver(true)}>카톡용 복사 (Copy)</button>
     </div>
     <p className="text-slate-600">{canShare?'공유 메뉴에서 카카오톡과 연구실 단톡방을 선택해 전송하세요. 카카오톡이 보이지 않으면 공지를 복사해 붙여넣으세요. (Choose KakaoTalk and the lab chat. If unavailable, copy and paste instead.)':'공지를 복사한 뒤 카카오톡 연구실 단톡방에 붙여넣고 전송하세요. (Copy and paste into the lab chat.)'} 작성 내용은 화면을 벗어나면 저장되지 않습니다. (Drafts are lost when you leave this page.)</p>
+    <details><summary className="cursor-pointer py-2 font-semibold">이메일 발송 · Google 캘린더 (선택)</summary>
     <fieldset disabled={busy} className="space-y-3 border-t pt-4" onChange={()=>setStatus('')}>
      <legend className="font-semibold">대표 이메일 수신자 (Email recipients) · {recipients.length}명</legend>
      <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===selected.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택 (Select all)</label>
@@ -470,7 +536,7 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
       <button type="button" disabled={!routes.ready||!ready||invalid} className="rounded-lg border border-blue-300 px-3 py-2 text-blue-800 disabled:opacity-50" onClick={()=>window.open(calendar(true),'_blank','noopener,noreferrer')}>Google 캘린더에 추가 · 참석자 (Add to Google Calendar · Guests) {recipients.length}명</button>
       <p>Google 캘린더에서 참석자를 확인하고 저장하세요. (Review guests and save in Google Calendar.)</p>
      </>}
-    </fieldset>
+    </fieldset></details>
     <p role="status" className="font-semibold">{status}</p>
    </div>
   </div>
