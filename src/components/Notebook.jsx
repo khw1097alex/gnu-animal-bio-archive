@@ -64,6 +64,7 @@ const scheduleFilters={upcoming:'실험 예정',running:'진행 중',missing:'�
 const kstNow=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,16)
 function scheduleStage(r,now){
  if(r.status!=='planned')return states[r.status]
+ if(!r.start)return r.date<now.slice(0,10)?'완료 확인 필요':r.date===now.slice(0,10)?'오늘':'예정'
  if(now<r.date+' '+r.start)return '예정'
  return now<r.date+' '+r.end?'진행 중':'완료 확인 필요'
 }
@@ -74,7 +75,7 @@ function matchesFilter(r,filter,ready){
   case 'pending':return r.note&&r.status==='pending'
   case 'written':return r.note&&['pending','approved','returned'].includes(r.status)
   case 'missing':return ready&&r.kind==='schedule'&&!r.linked&&r.status!=='cancelled'
-  case 'upcoming':return r.kind==='schedule'&&r.stage==='예정'
+  case 'upcoming':return r.kind==='schedule'&&['오늘','예정'].includes(r.stage)
   case 'running':return r.kind==='schedule'&&r.stage==='진행 중'
   default:return r.kind===filter
  }
@@ -126,6 +127,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
   [r.title,r.date,r.owner,r.team,r.notes,r.decisions,r.method,r.results,r.discussion,r.purpose,r.next,r.feedback,r.summary,r.note&&number(r.id),...(r.participants||r.attendeeIds||[]).map(name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  const entry=entries.find(r=>r.key===active)
  const source=schedules.find(r=>r.id===(draft?.id||entry?.id))
+ const [savedCount,setSavedCount]=useState(0)
  const adding=active==='new-schedule'
  function startSchedule(r){
   start({id:r.id,scheduled:true,kind:'experiment',title:r.title,date:r.date,participants:r.roles?r.attendeeIds:eligible.filter(p=>isTeamMember(p.uid)).slice(0,50).map(p=>p.uid)})
@@ -179,13 +181,13 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h3 className="font-semibold">통합 연구노트 <small className="text-slate-500">(Lab notebook)</small></h3>
    {!draft&&!adding&&<div className="flex flex-wrap gap-2"><button className={button} onClick={()=>openTab('meetings')}>회의록 · 과제</button>
-    {allowed&&!entry&&<button className={button} onClick={()=>select('new-schedule')}>＋ 실험 일정 등록</button>}
+    {allowed&&!entry&&<button className={button} onClick={()=>{setSavedCount(0);select('new-schedule')}}>＋ 실험 일정 등록</button>}
     {allowed&&!entry&&<button disabled={!notes.ready} className={primary} onClick={()=>start()}>＋ 연구노트 작성</button>}</div>}
   </div>
   {(notes.error||minutes.error||records.error)&&<p role="alert" className="text-red-700">{notes.error?'연구노트 접근 권한과 Firestore 설정을 확인하세요. ':''}{(minutes.error||records.error)&&'일부 기존 기록을 불러오지 못했습니다.'}</p>}
   {adding?<div className="space-y-2">
    <button className={button} onClick={()=>select('')}>← 전체 기록</button>
-   <DetailWorkspace {...scheduleProps} onScheduled={id=>{choose('all');find('');select('s'+id)}}/>
+   <DetailWorkspace {...scheduleProps} onScheduled={(id,count)=>{setSavedCount(count);choose(count>1?'schedule':'all');find('');select(count>1?'':'s'+id)}}/>
   </div>:draft?<fieldset disabled={busy} className="min-w-0 space-y-3">
    <div className="grid gap-3 sm:grid-cols-[140px_170px_1fr]">
     <label>구분<select className={field} disabled={!!draft.revision||draft.scheduled} value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -193,7 +195,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
     <label>제목<input className={field} value={draft.title} maxLength={200} onChange={e=>edit({...draft,title:e.target.value})}/></label>
    </div>
    {source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
-   {source&&<p className="text-xs text-[#805e26]">연결 일정 · {source.title} · {source.start}–{source.end} KST · 실제 참여 연구원을 확인하세요.</p>}
+   {source&&<p className="text-xs text-[#805e26]">연결 일정 · {source.title} · {source.start?source.start+'–'+source.end+' KST':'시간 미지정'} · 실제 참여 연구원을 확인하세요.</p>}
    {draft.feedback&&<p className="rounded-lg bg-amber-50 p-3">PI 의견 · {draft.feedback}</p>}
    <details><summary className="cursor-pointer">참여 연구원 · {draft.participants.length}명</summary>
     <div className="flex flex-wrap gap-3 py-2">{eligible.filter(p=>!source||isTeamMember(p.uid)).map(p=><label key={p.uid}><input type="checkbox" checked={draft.participants.includes(p.uid)} onChange={e=>edit({...draft,participants:e.target.checked?[...draft.participants,p.uid]:draft.participants.filter(id=>id!==p.uid)})}/> {p.name}</label>)}</div>
@@ -223,7 +225,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
      <button className={primary} onClick={()=>commit(entry,'approved',true)}>승인</button> <button className={button} onClick={()=>commit(entry,'returned',true)}>보완 요청</button>
     </fieldset>}
    </>:<>
-    <p>{[entry.owner,entry.state,entry.start,entry.end,entry.location].filter(Boolean).join(' · ')}</p>
+    <p>{[entry.owner,entry.state,entry.kind==='schedule'&&!entry.start?'시간 미지정':entry.start,entry.end,entry.location].filter(Boolean).join(' · ')}</p>
     <p className="whitespace-pre-wrap">{entry.notes||entry.summary}</p>
     {entry.decisions&&<p className="whitespace-pre-wrap">결정사항 · {entry.decisions}</p>}
     {validLink(entry.url)&&<a className="underline" href={entry.url} target="_blank" rel="noreferrer">자료 보기</a>}
@@ -248,6 +250,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
    {!!schedules.length&&<details><summary className="cursor-pointer text-xs font-semibold text-[#805a15]">주간 실험 일정 (Weekly schedule)</summary>
     <ExperimentTimeline rows={schedules} name={name}/>
    </details>}
+   {savedCount>1&&<p role="status" className="text-sm text-emerald-700">실험 일정 {savedCount}건을 등록했습니다. <button className="underline" onClick={()=>setSavedCount(0)}>닫기</button></p>}
    <div className="flex flex-wrap gap-1">
     {Object.entries({all:'전체 기록',schedule:'실험 일정',...scheduleFilters}).map(([key,label])=>
      <button key={key} aria-pressed={filter===key} className={'rounded-lg border px-2 py-1.5 text-xs '+(filter===key?'border-[#d8b16e] bg-[#fbf3e4] text-[#805a15]':'border-slate-200')} onClick={()=>choose(key)}>{label}</button>)}
@@ -260,7 +263,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
    <div className="divide-y divide-slate-100">
     <div className="hidden grid-cols-[100px_90px_minmax(0,1fr)_100px_154px] gap-2 bg-slate-50 px-2 py-2 text-xs text-slate-500 md:grid">{['일자','구분','연구 내용','담당·작성','상태 / 연구노트'].map(t=><span key={t}>{t}</span>)}</div>
     {visible.map(r=><button key={r.key} className="grid w-full grid-cols-2 items-center gap-2 px-2 py-3 text-left hover:bg-amber-50 md:grid-cols-[100px_90px_minmax(0,1fr)_100px_154px]" onClick={()=>{select(r.key);comment('');warn('')}}>
-     <span className="text-xs tabular-nums text-slate-600">{r.date}{r.kind==='schedule'&&<small className="block">{r.start}–{r.end}</small>}</span>
+     <span className="text-xs tabular-nums text-slate-600">{r.date}{r.kind==='schedule'&&<small className="block">{r.start?r.start+'–'+r.end:'시간 미지정'}</small>}</span>
      <span className={'text-xs font-semibold '+(r.note?'text-[#835d1f]':'text-slate-600')}>{labels[r.kind]}</span>
      <span className="col-span-2 font-medium md:col-span-1"><span>{r.title}</span>{r.team&&<small className="mt-1 block font-normal text-slate-500">{r.team}</small>}</span>
      <span className="truncate text-xs">{r.owner}</span><span className={'text-xs '+(r.status==='approved'?'text-emerald-700':r.status==='returned'?'text-red-700':'text-slate-600')}>{r.state} ›</span>
