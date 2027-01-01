@@ -1,0 +1,217 @@
+import {useState,useEffect} from 'react'
+import {collection,doc,onSnapshot,query,where,runTransaction,serverTimestamp,getDocsFromServer} from 'firebase/firestore'
+import {auth,db} from '../firebase'
+import {isAdminEmail} from '../config/admin'
+import ReportExport from './ReportExport'
+
+const kinds={experiment:'실험',analysis:'분석',journal:'연구일지',result:'결과'}
+const labels={...kinds,minutes:'회의록',meeting:'회의 일정',schedule:'실험 일정',task:'후속 과제',shared:'공유 결과',pdf:'문헌'}
+const states={draft:'작성 중',pending:'검토 요청',returned:'보완 요청',approved:'승인 완료',planned:'예정',done:'완료',cancelled:'취소'}
+const field='workspace-field block w-full min-w-0 mt-1 rounded-lg border bg-white p-2 text-sm'
+const button='rounded-lg border border-[#dacbae] px-3 py-2 text-sm text-[#805e26] disabled:opacity-40'
+const primary='workspace-button rounded-lg bg-[#8b6f3d] px-3 py-2 text-sm font-semibold text-white disabled:opacity-40'
+const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})
+const stamp=t=>t?.toDate?.().toLocaleString('sv-SE',{timeZone:'Asia/Seoul'})||''
+const number=id=>'RN-'+id.slice(0,13).toUpperCase()
+const links=value=>(value||'').split(/\n/).map(x=>x.trim()).filter(Boolean)
+function validLink(text){try{return new URL(text).protocol==='https:'}catch{return false}}
+const sections=n=>n.kind==='experiment'?[['purpose','실험 목적'],['method','실험 방법'],['results','실험 결과'],['discussion','고찰']]:[['results',n.kind==='analysis'?'분석 내용 및 해석':'연구 내용']]
+const scopePath=(project,sub)=>['research_projects',project.id,'detail_records',sub.id,'scope',String(sub.storageIndex??project.subprojects.findIndex(s=>s.id===sub.id))]
+function useRows(path,enabled){
+ const key=JSON.stringify(path)
+ const [state,set]=useState({})
+ useEffect(()=>{
+  if(!enabled)return
+  return onSnapshot(collection(db,...JSON.parse(key)),{includeMetadataChanges:true},snap=>{
+   if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)return
+   set({key,ready:true,rows:snap.docs.map(d=>({...d.data(),id:d.id}))})
+  },()=>set({key,error:true,rows:[]}))
+ },[key,enabled])
+ return enabled&&state.key===key?state:{rows:[]}
+}
+
+function NoteBody({note,name}){
+ const fields=[['작성자',note.authorName],['참여자',note.participants.map(name).join(', ')],['기록일',note.date],
+  ['최초 작성',stamp(note.createdAt)],['마지막 변경',stamp(note.updatedAt)],['검토 상태',states[note.status]],
+  ...sections(note).map(([k,label])=>[label,note[k]]),['향후 계획',note.next],['PI 의견',note.feedback],['첨부 자료',note.links]].filter(([,value])=>value)
+ return <div className="space-y-3">
+  <p className="text-xs text-slate-500">{number(note.id)} · v{note.revision} · {stamp(note.updatedAt)} KST · {states[note.status]}</p>
+  <p>작성자 · {note.authorName} {note.participants.length>0&&' / 참여자 · '+note.participants.map(name).join(', ')}</p>
+  {[...sections(note),['next','향후 계획'],['feedback','PI 의견']].map(([key,label])=>note[key]&&<div key={key}><b className="text-[#805e26]">{label}</b><p className="whitespace-pre-wrap">{note[key]}</p></div>)}
+  {links(note.links).filter(validLink).map((url,i)=><a className="block text-blue-800 underline" href={url} target="_blank" rel="noreferrer" key={i}>첨부 {i+1} · {url}</a>)}
+  <ReportExport title={note.title} scope={number(note.id)+' · v'+note.revision+' · KST'} getSections={()=>[{title:labels[note.kind],rows:fields}]}/>
+ </div>
+}
+
+function Revisions({path,note,name}){
+ const [history,set]=useState(null)
+ return <details onToggle={async e=>{
+  if(!e.currentTarget.open||history)return
+  try{
+   const snap=await getDocsFromServer(query(collection(db,...path,'noteVersions'),where('noteId','==',note.id)))
+   set(snap.docs.map(d=>d.data().data).sort((a,b)=>b.revision-a.revision))
+  }catch{set([])}
+ }}>
+  <summary className="cursor-pointer">이전 버전 · {note.revision-1}건</summary>
+  {!history?'조회 중…':!history.length?'이력을 확인할 수 없습니다.':history.map(n=><details className="mt-2 border-l pl-3" key={n.revision}><summary className="cursor-pointer">v{n.revision} · {stamp(n.updatedAt)} · {n.title}</summary><NoteBody note={{...n,id:note.id}} name={name}/></details>)}
+ </details>
+}
+
+export default function Notebook({project,sub,people,userUid,manager,member,preview,openTab}){
+ const path=scopePath(project,sub)
+ const pi=!!auth.currentUser?.emailVerified&&isAdminEmail(auth.currentUser.email)
+ const allowed=!preview&&!!userUid&&(pi||manager||member&&sub.participantIds?.includes(userUid))
+ const notes=useRows([...path,'notebook'],allowed)
+ const records=useRows([...path,'records'],allowed)
+ const minutes=useRows(['research_projects',project.id,'meeting_records',sub.id,'meetings'],allowed)
+ const [filter,choose]=useState('all'),[search,find]=useState(''),[active,select]=useState(''),[draft,edit]=useState(null)
+ const [busy,setBusy]=useState(false),[error,warn]=useState(''),[review,comment]=useState('')
+ const name=uid=>people.find(p=>p.uid===uid)?.name||uid||'—'
+ const eligible=people.filter(p=>sub.participantIds?.includes(p.uid))
+ const meetings=[...(sub.meetings||[]),...minutes.rows]
+ const tasks=meetings.flatMap(m=>Array.isArray(m.tasks)?m.tasks:Object.values(m.tasks||{}))
+ const complete=tasks.filter(t=>t.done||t.status==='closed').length
+ const latest=meetings.filter(m=>m.decisions).sort((a,b)=>b.date.localeCompare(a.date))[0]
+ const entries=[
+  ...notes.rows.map(n=>({...n,key:'n'+n.id,note:true,owner:n.authorName,state:states[n.status]})),
+  ...meetings.map(m=>({...m,key:'m'+m.id,kind:String(m.title||'').startsWith('체크리스트 · ')?'task':'minutes',owner:name(m.createdBy),tab:'meetings',state:'기록'})),
+  ...records.rows.filter(r=>['experiment','meeting','pdf'].includes(r.kind)).map(r=>({...r,key:'s'+r.id,
+   date:r.date||stamp(r.createdAt).slice(0,10),kind:r.kind==='experiment'?'schedule':r.kind,
+   tab:({experiment:'design',meeting:'meetings',pdf:'literature'})[r.kind],owner:name(r.ownerUid),state:states[r.status]||'등록'})),
+  ...(sub.results||[]).map(r=>({...r,key:'r'+r.id,kind:'shared',tab:'results',owner:name(r.ownerUid),state:'공유'}))
+ ].sort((a,b)=>String(b.date||'').localeCompare(a.date||'')||(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))
+ const visible=entries.filter(r=>(filter==='all'||(filter==='notes'?r.note:filter==='pending'?r.status==='pending':r.kind===filter))&&
+  [r.title,r.date,r.owner,r.notes,r.decisions,r.method,r.results,r.discussion,r.purpose,r.next,r.feedback,r.summary,r.note&&number(r.id),...(r.participants||r.attendeeIds||[]).map(name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+ const entry=entries.find(r=>r.key===active)
+ function start(n={},copy=false){
+  warn('')
+  edit({...n,id:copy||!n.id?crypto.randomUUID():n.id,revision:copy?0:n.revision||0,kind:n.kind||'experiment',
+   date:copy?today():n.date||today(),title:copy?n.title+' (복사)':n.title||'',participants:(n.participants||[]).filter(id=>eligible.some(p=>p.uid===id)),
+   feedback:copy?'':n.feedback||'',links:copy?'':n.links||''})
+ }
+ async function commit(src,status,reviewing=false){
+  if(busy||!notes.ready)return
+  const text=k=>String(src[k]||'').trim()
+  if(!reviewing){
+   if(text('title').length>200)return warn('제목은 200자까지 입력할 수 있습니다.')
+   if(!text('title')||!text('date'))return warn('제목과 기록일을 입력하세요.')
+   if(status==='pending'&&sections(src).some(([k])=>!text(k)))return warn('검토 요청 전 필수 내용을 모두 작성하세요.')
+   if(!links(src.links).every(validLink))return warn('첨부 자료는 https:// 링크를 한 줄에 하나씩 입력하세요.')
+  }else if(status==='returned'&&!review.trim())return warn('보완할 내용을 입력하세요.')
+  setBusy(true);warn('')
+  try{
+   const ref=doc(db,...path,'notebook',src.id)
+   const previous=crypto.randomUUID()
+   await runTransaction(db,async tx=>{
+    const user=auth.currentUser
+    if(!user?.emailVerified||user.uid!==userUid)throw Error('로그인 상태를 확인하세요.')
+    const old=(await tx.get(ref)).data()
+    if((old?.revision||0)!==src.revision)throw Error('기록이 변경되었습니다. 최신 버전을 확인하세요.')
+    if(reviewing){
+     if(!pi||old?.status!=='pending')throw Error('PI 검토 권한과 상태를 확인하세요.')
+    }else if(old&&(old.author!==userUid||!['draft','returned'].includes(old.status)))throw Error('수정할 수 없는 기록입니다.')
+    const meta={status,updatedAt:serverTimestamp(),revision:src.revision+1,previous:old?previous:''}
+    if(old)tx.set(doc(db,...path,'noteVersions',previous),{noteId:src.id,data:old})
+    if(reviewing)tx.update(ref,{...meta,feedback:review.trim()})
+    else tx.set(ref,{...meta,kind:src.kind,title:text('title'),date:src.date,author:userUid,
+     authorName:old?.authorName||people.find(p=>p.uid===userUid)?.name||user.displayName||(pi?'PI':'연구원'),
+     createdAt:old?.createdAt||serverTimestamp(),participants:src.participants,feedback:old?.feedback||'',
+     purpose:src.kind==='experiment'?text('purpose'):'',method:src.kind==='experiment'?text('method'):'',results:text('results'),discussion:src.kind==='experiment'?text('discussion'):'',next:text('next'),links:text('links')})
+   })
+   edit(null);comment('');choose('all');find('');select('n'+src.id)
+  }catch(e){warn(e.code?'저장 실패 · 연결과 연구노트 권한을 확인하세요. '+e.code:e.message)}
+  finally{setBusy(false)}
+ }
+ const control=(k,label,max,rows=3)=><label key={k} className="block min-w-0">{label}<textarea className={field} rows={rows} maxLength={max} value={draft[k]||''} onChange={e=>edit({...draft,[k]:e.target.value})}/></label>
+ if(!allowed&&!preview)return <p>세부 프로젝트 참여자만 연구노트를 볼 수 있습니다.</p>
+ return <section className="workspace-card space-y-3 p-4 text-sm [overflow-wrap:anywhere]">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+   <h3 className="font-semibold">통합 연구노트 <small className="text-slate-500">(Lab notebook)</small></h3>
+   {!draft&&<div className="flex gap-2"><button className={button} onClick={()=>openTab('meetings')}>회의록 · 과제</button>
+    {allowed&&<button disabled={!notes.ready} className={primary} onClick={()=>start()}>＋ 노트 작성</button>}</div>}
+  </div>
+  {(notes.error||minutes.error||records.error)&&<p role="alert" className="text-red-700">{notes.error?'연구노트 접근 권한과 Firestore 설정을 확인하세요. ':''}{(minutes.error||records.error)&&'일부 기존 기록을 불러오지 못했습니다.'}</p>}
+  {draft?<fieldset disabled={busy} className="min-w-0 space-y-3">
+   <div className="grid gap-3 sm:grid-cols-[140px_170px_1fr]">
+    <label>구분<select className={field} disabled={!!draft.revision} value={draft.kind} onChange={e=>edit({...draft,kind:e.target.value})}>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+    <label>기록일<input className={field} type="date" value={draft.date} onChange={e=>edit({...draft,date:e.target.value})}/></label>
+    <label>제목<input className={field} value={draft.title} maxLength={200} onChange={e=>edit({...draft,title:e.target.value})}/></label>
+   </div>
+   {draft.feedback&&<p className="rounded-lg bg-amber-50 p-3">PI 의견 · {draft.feedback}</p>}
+   <details><summary className="cursor-pointer">참여 연구원 · {draft.participants.length}명</summary>
+    <div className="flex flex-wrap gap-3 py-2">{eligible.map(p=><label key={p.uid}><input type="checkbox" checked={draft.participants.includes(p.uid)} onChange={e=>edit({...draft,participants:e.target.checked?[...draft.participants,p.uid]:draft.participants.filter(id=>id!==p.uid)})}/> {p.name}</label>)}</div>
+   </details>
+   <div className="grid gap-3 sm:grid-cols-2">{sections(draft).map(([k,label])=>control(k,label+' *',({purpose:5000,discussion:10000})[k]||15000,4))}
+    {control('next','향후 계획',3000,2)}{control('links','사진·파일 링크 (https:// 주소, 한 줄에 하나)',6000,2)}
+   </div>
+   <p className="text-xs text-slate-600">저장한 초안은 프로젝트 권한이 있는 구성원과 공유됩니다. 검토 요청 시 * 항목을 모두 작성하세요. 첨부 파일 접근 권한은 원본에서 관리합니다.</p>
+   <div className="flex flex-wrap gap-2">
+    <button className={primary} onClick={()=>commit(draft,'pending')}>PI 검토 요청</button>
+    <button className={button} onClick={()=>commit(draft,'draft')}>초안 저장</button>
+    <button className={button} onClick={()=>{edit(null);warn('')}}>취소</button>
+   </div>
+  </fieldset>:entry?<article className="space-y-3 border-t pt-3">
+   <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
+   <h4 className="text-base font-semibold">{entry.date} · {labels[entry.kind]} · {entry.title}</h4>
+   {entry.note?<><NoteBody note={entry} name={name}/>
+    {entry.revision>1&&<Revisions key={entry.revision} {...{path,name}} note={entry}/>}
+    <div className="flex flex-wrap gap-2">
+     {entry.author===userUid&&['draft','returned'].includes(entry.status)&&<button className={button} onClick={()=>start(entry)}>수정</button>}
+     <button className={button} onClick={()=>start(entry,true)}>복사해 새 노트 작성</button>
+    </div>
+    {pi&&entry.status==='pending'&&<fieldset disabled={busy} className="space-y-2">
+     <label>PI 검토 의견<textarea className={field} maxLength={3000} value={review} onChange={e=>comment(e.target.value)}/></label>
+     <button className={primary} onClick={()=>commit(entry,'approved',true)}>승인</button> <button className={button} onClick={()=>commit(entry,'returned',true)}>보완 요청</button>
+    </fieldset>}
+   </>:<>
+    <p>{[entry.owner,entry.state,entry.start,entry.end,entry.location].filter(Boolean).join(' · ')}</p>
+    <p className="whitespace-pre-wrap">{entry.notes||entry.summary}</p>
+    {entry.decisions&&<p className="whitespace-pre-wrap">결정사항 · {entry.decisions}</p>}
+    {validLink(entry.url)&&<a className="underline" href={entry.url} target="_blank" rel="noreferrer">자료 보기</a>}
+    <button className={button} onClick={()=>openTab(entry.tab)}>관련 탭 열기 →</button>
+   </>}
+  </article>:<>
+   <div className="space-y-1 rounded-lg bg-[#faf7f0] px-3 py-2 text-xs">
+    <div className="flex flex-wrap justify-between gap-2"><b>연구 현황 · 후속 과제 {complete}/{tasks.length}건 완료</b>
+     <span>목표일 {sub.dueDate||'미정'} · 검토 대기 {notes.rows.filter(n=>n.status==='pending').length}건</span></div>
+    {sub.objective&&<p className="line-clamp-2">목표 · {sub.objective}</p>}
+    {latest&&<button className="block w-full truncate text-left" onClick={()=>select('m'+latest.id)}>최근 결정 · {latest.decisions}</button>}
+   </div>
+   <div className="flex flex-wrap items-center gap-2">
+    <select className="rounded-lg border bg-white p-2" aria-label="기록 필터" value={filter} onChange={e=>choose(e.target.value)}>{Object.entries({all:'전체 기록',notes:'연구노트만',pending:'검토 요청',...labels}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+    <input type="search" className="min-w-0 flex-1 rounded-lg border bg-white p-2" aria-label="기록 검색" placeholder="제목·내용·작성자 검색" value={search} onChange={e=>find(e.target.value)}/>
+    <span className="text-xs">{visible.length}건</span>
+   </div>
+   <div className="divide-y divide-slate-100">
+    <div className="hidden grid-cols-[100px_90px_1fr_120px_90px] gap-2 bg-slate-50 px-2 py-2 text-xs text-slate-500 md:grid">{['일자','구분','연구 내용','작성·등록','상태'].map(t=><span key={t}>{t}</span>)}</div>
+    {visible.map(r=><button key={r.key} className="grid w-full grid-cols-2 items-center gap-2 px-2 py-3 text-left hover:bg-amber-50 md:grid-cols-[100px_90px_1fr_120px_90px]" onClick={()=>{select(r.key);comment('');warn('')}}>
+     <span className="text-xs tabular-nums text-slate-600">{r.date}</span>
+     <span className={'text-xs font-semibold '+(r.note?'text-[#835d1f]':'text-slate-600')}>{labels[r.kind]}</span>
+     <span className="col-span-2 font-medium md:col-span-1">{r.title}</span>
+     <span className="truncate text-xs">{r.owner}</span><span className={'text-xs '+(r.status==='approved'?'text-emerald-700':r.status==='returned'?'text-red-700':'text-slate-600')}>{r.state} ›</span>
+    </button>)}
+    {!visible.length&&<p className="py-4 text-center text-slate-500">{!preview&&!notes.ready&&!notes.error?'기록 조회 중…':'표시할 기록이 없습니다.'}</p>}
+   </div>
+  </>}
+  {error&&<p role="alert" className="text-red-700">{error}</p>}
+ </section>
+}
+
+function ApprovedNotes({project,sub,uid,months}){
+ const result=useRows([...scopePath(project,sub),'notebook'],true)
+ const relevant=result.rows.filter(n=>n.status==='approved'&&months.includes(n.date.slice(0,7))&&(n.author===uid||n.participants.includes(uid)))
+ if(result.error)return <p>{sub.title} · 연구노트 조회 권한을 확인하세요.</p>
+ if(!result.ready)return <p>{sub.title} · 조회 중…</p>
+ return <div className="py-1"><b>{sub.title} · {relevant.length}건</b>
+  {relevant.map(n=><p key={n.id}>{n.date} · {labels[n.kind]} · {n.title} · {n.author===uid?'작성':'참여'} · {number(n.id)}</p>)}
+ </div>
+}
+export function NotebookPerformance({projects,uid,months}){
+ const [open,toggle]=useState(false)
+ return <details className="workspace-card p-3 text-sm" onToggle={e=>toggle(e.currentTarget.open)}>
+  <summary className="cursor-pointer font-semibold">이번 반기 승인 연구노트 (Approved notes)</summary>
+  <p className="py-2 text-xs">작성 또는 참여한 기록입니다. 목표 달성률에는 합산하지 않습니다.</p>
+  {open&&projects.flatMap(p=>(p.subprojects||[]).filter(s=>s.participantIds?.includes(uid)||p.pl?.uid===uid||p.pi?.uid===uid).map(s=>
+   <ApprovedNotes key={p.id+'-'+s.id} project={p} sub={s} uid={uid} months={months}/>))}
+ </details>
+}

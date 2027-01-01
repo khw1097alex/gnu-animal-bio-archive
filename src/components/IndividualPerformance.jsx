@@ -1,3 +1,4 @@
+import {NotebookPerformance} from './Notebook'
 import PageTitle from './PageTitle'
 import {useListSearch,memberFields} from './ListSearch'
 import {Hint} from './Guide'
@@ -457,6 +458,7 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  </section>
  <AreaDetails category={category} period={period} member={isAdmin?members.find(m=>m.id===uid)?.profile?.name||'연구실원 (Lab members)':'내 성과 (My results)'} locked={locked} busy={busy} error={error}
  onDismiss={()=>{setCategory('all');setShowGoalForm(false);setError('')}}>
+ {category==='project'&&valid&&!notice&&<NotebookPerformance key={uid+period} projects={projects} uid={uid} months={months}/>}
  {category!=='all'&&!gs.error&&<CategoryTable assigned={assigned} key={category} archive={archive} category={category} period={period} goals={goals} projects={projects} uid={uid} rows={rows} notice={notice} cardProps={{member:memberName,canStudent,isAdmin,locked:locked||busy,linked,perform}}/>}
  {(category==='all'||(category==='project'&&(notice||legacy.length>0||gs.error)))&&<ProjectRecords rows={category==='all'||gs.error?rows:[]} notice={notice||(category==='project'?'기존 수기 기록 (Legacy entries)':'')} legacy={legacy} deleteBase={isAdmin&&ready&&!locked&&!busy?base:null} member={memberName}/>}
  {category!=='project'&&<div className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">{category==='all'?'전체 반기 목표 및 성과 (All goals and results for this period)':categories[category]}</h3><p className="text-xs text-slate-600">{goals.filter(g=>category==='all'||g.category===category).length}개 목표 (Goals)</p></div>{!locked&&!showGoalForm&&canStudent&&<button type="button" className={btn} onClick={()=>{setGoalCategory(category==='all'?'thesis':category);setShowGoalForm(v=>!v)}}><Plus className="mr-1 inline h-4 w-4"/>지표별 목표 등록 (Add Goal)</button>}</div>

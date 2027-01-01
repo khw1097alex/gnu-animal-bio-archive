@@ -732,6 +732,51 @@ service cloud.firestore {
     allow delete: if false;
   }
   
+  // Shared subproject notebook. Revisions contain the exact previous snapshot.
+  match /research_projects/{projectId}/detail_records/{subId}/scope/{index} {
+   function notebookMember() { return detailWorkspaceScope(projectId,subId,index); }
+   function notebookPath(id) {
+    return /databases/$(database)/documents/research_projects/$(projectId)/detail_records/$(subId)/scope/$(index)/notebook/$(id);
+   }
+   function versionPath(id) {
+    return /databases/$(database)/documents/research_projects/$(projectId)/detail_records/$(subId)/scope/$(index)/noteVersions/$(id);
+   }
+   function validNote(d) {
+    return d.keys().hasOnly(['kind','title','date','purpose','method','results','discussion','next','links','participants','author','authorName','status','feedback','revision','previous','createdAt','updatedAt'])
+     && d.author==request.auth.uid && validText(d.authorName,200)
+     && d.kind in ['experiment','analysis','journal','result']
+     && validDate(d.date) && validText(d.title,200)
+     && optionalText(d.purpose,5000) && optionalText(d.method,15000)
+     && optionalText(d.results,15000) && optionalText(d.discussion,10000)
+     && optionalText(d.next,3000) && optionalText(d.links,6000)
+     && d.participants is list && d.participants.size()<=50
+     && d.participants.hasOnly(meetingSub(meetingParent(projectId),int(index)).get('participantIds',[]))
+     && d.status in ['draft','pending'] && d.updatedAt==request.time
+     && (d.status=='draft'||(d.results.size()>0&&(d.kind!='experiment'||(d.purpose.size()>0&&d.method.size()>0&&d.discussion.size()>0))));
+   }
+   match /notebook/{noteId} {
+    allow read: if notebookMember();
+    allow create: if notebookMember() && noteId.matches('[a-f0-9-]{36}') && validNote(request.resource.data)
+     && request.resource.data.createdAt==request.time && request.resource.data.revision==1
+     && request.resource.data.previous=='' && request.resource.data.feedback=='';
+    allow update: if notebookMember() && resource.data.author==request.auth.uid
+     && resource.data.status in ['draft','returned'] && validNote(request.resource.data)
+     && request.resource.data.diff(resource.data).unchangedKeys().hasAll(['authorName','createdAt','feedback'])
+     && request.resource.data.revision==resource.data.revision+1
+     && request.resource.data.previous.matches('[a-f0-9-]{36}')
+     && !exists(versionPath(request.resource.data.previous))
+     && getAfter(versionPath(request.resource.data.previous)).data=={'noteId':noteId,'data':resource.data};
+   }
+   match /noteVersions/{versionId} {
+    allow read: if notebookMember();
+    allow create: if notebookMember() && versionId.matches('[a-f0-9-]{36}')
+     && request.resource.data.keys().hasOnly(['data','noteId'])
+     && request.resource.data.noteId.matches('[a-f0-9-]{36}')
+     && request.resource.data.data.author==request.auth.uid
+     && get(notebookPath(request.resource.data.noteId)).data==request.resource.data.data
+     && getAfter(notebookPath(request.resource.data.noteId)).data.previous==versionId;
+   }
+  }
   // Work center. PI access is covered by the existing admin rule.
   function workMember(){
    return verified() && accessActivated() && get(accessPath()).data.status == 'active';
