@@ -57,8 +57,8 @@
 .gold-header{position:sticky;top:0;z-index:30;background:white;border-bottom:1px solid var(--line)}
 .gold-bar{max-width:1278px;width:94%;margin:auto;min-height:76px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gold-bar button,.gold-bar nav,.gold-project>div:first-child,.gold-intro,.gold-intro div+div,.gold-home button,.gold-home h3,.gold-hero p,.gold-stats,.gold-home h3 span{display:flex;align-items:center;gap:8px}
-.gold-brand{padding-block:8px;text-align:left}
-.gold-brand svg,.gold-profile,.gold-mobile{flex-shrink:0}
+.gold-brand{padding-block:4px;text-align:left}
+.gold-brand .mspt-logo,.gold-profile,.gold-mobile{flex-shrink:0}
 
 .gold-bar nav{flex-shrink:0}
 .gold-bar nav{gap:21px;color:#544a3b;font-size:14px;font-weight:500}
@@ -162,11 +162,11 @@
 .gold-bar .gold-project>div:first-child>button{justify-content:center}
 
 
-.gold-brand .mspt-logo{width:122px;height:auto}
+.gold-brand .mspt-logo{width:60px;height:auto;aspect-ratio:1}
 .gold-brand>span{white-space:nowrap;font:600 17px/1.25 "Avenir Next","Segoe UI",Arial,sans-serif;letter-spacing:-.035em;color:#42262b}
 .gold-brand i{display:block;color:#906315;font:600 10px/1.4 Arial,sans-serif;letter-spacing:.19em;text-transform:uppercase;margin-top:5px}
 @media(max-width:1280px){
- .gold-brand .mspt-logo{width:102px}
+ .gold-brand .mspt-logo{width:56px}
  .gold-brand>span{font-size:15px}
  .gold-bar nav{gap:15px}
 }
@@ -175,8 +175,9 @@
 }
 @media(max-width:660px){
  .gold-bar{align-items:flex-start;gap:5px}
+ .gold-brand .mspt-logo{width:49px}
  .gold-bar .gold-brand{display:grid;justify-items:start;gap:6px!important;width:100%}
- .gold-brand .mspt-logo{width:96px}
+
  .gold-brand>span{font-size:min(15px,4vw)}
  .gold-brand i{margin-top:3px;font-size:9px}
  .gold-bar .gold-profile,.gold-bar .gold-mobile{position:absolute;top:9px;right:0}
@@ -446,7 +447,7 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 @media(min-width:1121px){
  .gold-bar{width:96%;min-height:68px}
  .gold-bar .gold-brand{gap:12px}
- .gold-brand .mspt-logo{width:108px}
+
  .gold-brand>span{font-size:16px;letter-spacing:-.025em}
  .gold-brand i{letter-spacing:.22em;font-size:10px}
  .gold-bar nav{gap:4px;align-self:stretch;color:#334152;font-size:13px}
@@ -467,7 +468,7 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 }
 @media(min-width:1121px) and (max-width:1310px){
  .gold-bar .gold-brand{gap:9px}
- .gold-brand .mspt-logo{width:92px}
+
  .gold-brand>span{font-size:15px}
  .gold-bar nav>button,.gold-bar .gold-project>div:first-child{padding-inline:7px}
  .gold-bar .gold-project>div:first-child{padding-right:0}
