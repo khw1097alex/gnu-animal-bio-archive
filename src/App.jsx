@@ -98,6 +98,7 @@ export default function App({user,access,enabled,handleLogout}) {
   const [memberPanel,showMembers]=useState(false)
   const [activeTab, setActiveTab] = useState('dashboard')
   const [navigationRevision,setNavigationRevision]=useState(0)
+  const calendarState=useRef(null)
   const [newEvent,setNewEvent]=useState(false)
   const [attendanceDate,setAttendanceDate]=useState('')
   const [meetingRoute,setMeetingRoute]=useState(null)
@@ -117,14 +118,14 @@ export default function App({user,access,enabled,handleLogout}) {
   useLabHistory(user.uid,allowed,{
     tab:effectiveTab,
     ...(effectiveTab==='schedule'&&attendanceDate?{date:attendanceDate}:{}),
-    ...(effectiveTab==='schedule'&&newEvent?{newEvent:true}:{}),
+    ...(effectiveTab==='schedule'&&newEvent?{newEvent}:{}),
     ...(meetingRoute&&['projects','planning','outputs'].includes(effectiveTab)?{meetingRoute}:{}),
     ...(effectiveTab==='approvals'&&memberPanel?{memberPanel:true}:{}),
     ...(profileOpen?{profileOpen:true}:{})
   },next=>{
     setActiveTab(next.tab)
     setAttendanceDate(next.date||'')
-    setNewEvent(!!next.newEvent)
+    setNewEvent(next.newEvent||false)
     setMeetingRoute(next.meetingRoute||null)
     showMembers(!!next.memberPanel)
     openProfile(!!next.profileOpen)
@@ -246,16 +247,16 @@ export default function App({user,access,enabled,handleLogout}) {
         {effectiveTab==='dashboard' && <section key={'dashboard-'+user?.uid} className="space-y-6">
           {approved&&!isAdmin&&<Welcome key={user.uid} uid={user.uid}/>}
           {!isAdmin&&approved&&allowed.includes('individual')&&<PerformanceAlerts uid={user.uid} onOpen={()=>navigate('individual')}/>}
-          <LabCalendar projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} dashboard={{canProjects,projectsLoaded,projectsFailed,onNavigate:navigateRoot,
+          <LabCalendar calendarState={calendarState} projects={displayProjects} key={'calendar-'+user?.uid} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} dashboard={{canProjects,projectsLoaded,projectsFailed,onNavigate:navigateRoot,
             exportAction:(isAdmin||approved)&&<ReportExport compact key={'dashboard-export-'+navigationRevision} title={REPORT_TITLES.dashboard} scope="현재 페이지 및 조회 조건 기준 (Current page and filters)"/>}}
-           onSelectDate={(day,add=false)=>{navigateRoot('schedule');setAttendanceDate(day);setNewEvent(add)}}/>
+           onSelectDate={(day,add=false,time='')=>{navigateRoot('schedule');setAttendanceDate(day);setNewEvent(add&&(time||true))}}/>
           {canProjects&&<WorkflowOverview projects={displayProjects} onNavigate={navigateRoot} allowed={allowed} loading={!projectsLoaded||projectsFailed} sample={isProjectsSamplePreview}/>} 
           {isAdmin&&canProjects&&projectsLoaded&&!isProjectsSamplePreview&&<ProjectOverview projects={displayProjects}/>}
 
           <div className="dashboard-panels">{canProjects && <DashboardMeetings key={'meetings-'+user?.uid} projects={displayProjects} userUid={user?.uid||''} ready={projectsLoaded} sample={isProjectsSamplePreview} onOpen={openMeeting}/>}
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
-        {effectiveTab==='schedule' && newEvent&&<QuickEvent key={user.uid+attendanceDate} day={attendanceDate} account={user} isAdmin={isAdmin} enabled={enabled}
+        {effectiveTab==='schedule' && newEvent&&<QuickEvent initialTime={typeof newEvent==='string'?newEvent:''} key={user.uid+attendanceDate} day={attendanceDate} account={user} isAdmin={isAdmin} enabled={enabled}
           ownAddress={primary(access.data)||user.email} contactEmails={access.data?.contactEmails} projects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
           ownerName={isAdmin?(user.displayName||'PI'):access.data?.profile?.name||user.displayName}
           onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}}/>}
@@ -479,8 +480,8 @@ function mailActions({account,fromLogin=false,routes,ready,recipients,invalid,su
  return {gmail,sendMail}
 }
 
-function QuickEvent({day,projects,ownAddress,contactEmails,account,isAdmin,enabled,ownerName,onView}){
- const [date,setDate]=useState(day),[from,setFrom]=useState(''),[to,setTo]=useState('')
+function QuickEvent({day,initialTime="",projects,ownAddress,contactEmails,account,isAdmin,enabled,ownerName,onView}){
+ const [date,setDate]=useState(day),[from,setFrom]=useState(initialTime),[to,setTo]=useState(()=>initialTime&&initialTime<'23:00'?String(Number(initialTime.slice(0,2))+1).padStart(2,'0')+initialTime.slice(2):'')
  const [title,setTitle]=useState(''),[place,setPlace]=useState(''),[body,setBody]=useState('')
  const [category,setCategory]=useState(isAdmin?'lab':'experiment')
  const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[feedback,setFeedback]=useState('')
