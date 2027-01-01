@@ -560,3 +560,43 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
   box-shadow:var(--bevel);border-color:#b59152;
  }
 }
+
+/* Dashboard actions */
+.gold-intro > .dashboard-actions[role="group"] {
+ display:grid;
+ grid-auto-flow:column;
+ grid-auto-columns:1fr;
+ grid-template-columns:none;
+ gap:8px;
+ width:min(100%,426px);
+}
+.gold-intro .dashboard-actions > button {
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:8px;
+ min-width:0;
+ padding:9px 6px;
+ min-height:56px;
+ color:#374151;
+ background:#ffffffed;
+ border:1px solid #bbc5ce;
+ border-radius:11px;
+ box-shadow:0 1px 2px #26394a12;
+ line-height:1.4;
+ white-space:nowrap;
+}
+.gold-intro .dashboard-actions > button svg {flex:none;color:#805c23}
+.gold-intro .dashboard-actions > button .lab-label small {color:#586573;font-size:11px}
+.gold-intro .dashboard-actions > button.dashboard-add {
+ background:var(--foil);color:#392608;border-color:#bd964e;box-shadow:var(--bevel);
+}
+.gold-intro .dashboard-actions > button.dashboard-add :is(svg,.lab-label small) {color:#584017}
+.gold-intro .dashboard-actions > button:enabled:hover {filter:none;border-color:#99722d;box-shadow:0 2px 5px #674a1924}
+.gold-intro .dashboard-actions > button:disabled {opacity:.55;filter:none}
+@media(max-width:720px){
+ .gold-intro > .dashboard-actions[role="group"] {width:100%;gap:6px}
+}
+@media(max-width:450px){
+ .gold-intro .dashboard-actions > button {flex-direction:column;gap:4px;font-size:13px;padding:8px 2px;white-space:normal;word-break:keep-all}
+}
