@@ -182,7 +182,7 @@ function CalendarEntry({items,lookup,more=false}){
  </HoverInfo>
 }
 
-export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,onNewEvent,initialAdding=false,dashboard,initialDate}){
+export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberName,onOpenAttendance,onSelectDate,boardOnly=false,onBoardDate,onNewEvent,initialAdding=false,dashboard,initialDate}){
  const [month,setMonth]=useState(()=> (initialDate||today()).slice(0,7)),[day,setDay]=useState(()=>initialDate||today()),[editing,setEditing]=useState(null),[adding,setAdding]=useState(initialAdding),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const attendance=useCalendarAttendance(month,isAdmin,enabled)
  const data=useEvents(month,enabled),[y,m]=month.split('-').map(Number),n=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay()
@@ -195,6 +195,7 @@ export default function LabCalendar({projects=[],userUid,isAdmin,enabled,memberN
   if(changing||!/^20\d\d-\d\d-\d\d$/.test(date))return
   setMonth(date.slice(0,7))
   select(date)
+  onBoardDate?.(date)
   eventSearch.clear()
  }
  function stepDay(offset){
