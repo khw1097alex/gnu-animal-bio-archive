@@ -1,5 +1,5 @@
 import {ExperimentTimeline} from './WorkspaceVisuals'
-import DetailWorkspace from './DetailWorkspace'
+import DetailWorkspace,{isExperimentPI} from './DetailWorkspace'
 import {savedView,useRememberView} from '../services/projectHistory'
 import {useState,useEffect} from 'react'
 import {collection,doc,onSnapshot,query,where,runTransaction,serverTimestamp,getDocsFromServer} from 'firebase/firestore'
@@ -105,10 +105,12 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
  const scheduleProps={project,sub,kind:'experiment',meetingManage:manager,meetingMember:member,preview,userUid}
  // One linked note per experiment. The two collections share the schedule UUID.
  const noteById=new Map(notes.rows.map(n=>[n.id,n]))
+ const isTeamMember=uid=>!isExperimentPI(project,people.find(p=>p.uid===uid)||{uid})
  const teamLabel=r=>(r.attendeeIds||[]).map(uid=>name(uid)+' · '+(r.roles?.[uid]||'참여')).join(' / ')
  const schedules=records.rows.filter(r=>r.kind==='experiment').map(r=>{
   const linked=noteById.get(r.id),stage=scheduleStage(r,now)
-  return {...r,key:'s'+r.id,kind:'schedule',team:teamLabel(r),owner:name(r.ownerUid),stage,linked,
+  const attendeeIds=(r.attendeeIds||[]).filter(isTeamMember)
+  return {...r,key:'s'+r.id,kind:'schedule',attendeeIds,team:teamLabel({attendeeIds,roles:r.roles}),owner:name(r.ownerUid),stage,linked,
    state:stage+' · '+(linked?states[linked.status]:!notes.ready?'미확인':r.status==='cancelled'?'—':'미작성')}
  })
  const entries=[
@@ -126,12 +128,12 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
  const source=schedules.find(r=>r.id===(draft?.id||entry?.id))
  const adding=active==='new-schedule'
  function startSchedule(r){
-  start({id:r.id,scheduled:true,kind:'experiment',title:r.title,date:r.date,participants:r.roles?r.attendeeIds:eligible.slice(0,50).map(p=>p.uid)})
+  start({id:r.id,scheduled:true,kind:'experiment',title:r.title,date:r.date,participants:r.roles?r.attendeeIds:eligible.filter(p=>isTeamMember(p.uid)).slice(0,50).map(p=>p.uid)})
  }
  function start(n={},copy=false){
   warn('')
   edit({...n,id:copy||!n.id?crypto.randomUUID():n.id,revision:copy?0:n.revision||0,kind:n.kind||'experiment',
-   date:copy?today():n.date||today(),title:copy?n.title+' (복사)':n.title||'',participants:(n.participants||[]).filter(id=>eligible.some(p=>p.uid===id)),
+   date:copy?today():n.date||today(),title:copy?n.title+' (복사)':n.title||'',participants:(n.participants||[]).filter(id=>eligible.some(p=>p.uid===id)&&(!schedules.some(r=>r.id===n.id)||isTeamMember(id))),
    feedback:copy?'':n.feedback||'',links:copy?'':n.links||''})
  }
  async function commit(src,status,reviewing=false){
@@ -194,7 +196,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
    {source&&<p className="text-xs text-[#805e26]">연결 일정 · {source.title} · {source.start}–{source.end} KST · 실제 참여 연구원을 확인하세요.</p>}
    {draft.feedback&&<p className="rounded-lg bg-amber-50 p-3">PI 의견 · {draft.feedback}</p>}
    <details><summary className="cursor-pointer">참여 연구원 · {draft.participants.length}명</summary>
-    <div className="flex flex-wrap gap-3 py-2">{eligible.map(p=><label key={p.uid}><input type="checkbox" checked={draft.participants.includes(p.uid)} onChange={e=>edit({...draft,participants:e.target.checked?[...draft.participants,p.uid]:draft.participants.filter(id=>id!==p.uid)})}/> {p.name}</label>)}</div>
+    <div className="flex flex-wrap gap-3 py-2">{eligible.filter(p=>!source||isTeamMember(p.uid)).map(p=><label key={p.uid}><input type="checkbox" checked={draft.participants.includes(p.uid)} onChange={e=>edit({...draft,participants:e.target.checked?[...draft.participants,p.uid]:draft.participants.filter(id=>id!==p.uid)})}/> {p.name}</label>)}</div>
    </details>
    <div className="grid gap-3 sm:grid-cols-2">{sections(draft).map(([k,label])=>control(k,label+' *',({purpose:5000,discussion:10000})[k]||15000,4))}
     {control('next','향후 계획',3000,2)}{control('links','사진·파일 링크 (https:// 주소, 한 줄에 하나)',6000,2)}
