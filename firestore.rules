@@ -694,15 +694,14 @@ service cloud.firestore {
     let parts = d.date.split('-');
     return /databases/$(database)/documents/lab_calendar/$(parts[0]+'-'+parts[1])/events/$(recordId);
   }
+  function matchingExperimentEvent(d,recordId) {
+    let event = getAfter(detailWorkspaceCalendarPath(d,recordId)).data;
+    return event.ownerUid == d.ownerUid && event.category == 'experiment'
+      && event.date == d.date && event.start == d.start && event.end == d.end
+      && event.status == d.status;
+  }
   function detailWorkspacePublished(d,recordId) {
-    return !d.get('published',false) || (
-      existsAfter(detailWorkspaceCalendarPath(d,recordId))
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.ownerUid == d.ownerUid
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.category == 'experiment'
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.date == d.date
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.start == d.start
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.end == d.end
-      && getAfter(detailWorkspaceCalendarPath(d,recordId)).data.status == d.status);
+    return !d.get('published',false) || matchingExperimentEvent(d,recordId);
   }
   match /research_projects/{projectId}/detail_records/{subId}/scope/{index}/records/{recordId} {
     // Explicit PI grant on the exact path used by DetailWorkspace.jsx.
