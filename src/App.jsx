@@ -185,6 +185,7 @@ export default function App({user,access,enabled,handleLogout}) {
           {canProjects && isAdmin && <LinkedPerformance projects={displayProjects} tab="performance" isAdmin={isAdmin} userUid={user?.uid||''} userEmail={user?.email||''} sample={isProjectsSamplePreview}/>}</div>
         </section>}
         {effectiveTab==='schedule' && newEvent&&<QuickEvent key={user.uid+attendanceDate} day={attendanceDate} account={user} isAdmin={isAdmin} enabled={enabled}
+          ownAddress={primary(access.data)||user.email} projects={canProjects&&projectsLoaded&&!projectsFailed&&!isProjectsSamplePreview?displayProjects:[]}
           ownerName={isAdmin?(user.displayName||'PI'):access.data?.profile?.name||user.displayName}
           onView={day=>{navigateRoot('schedule');setAttendanceDate(day)}}/>}
         {effectiveTab==='schedule' && !newEvent&& <><PageTitle page="schedule"><button type="button" className="day-back" onClick={()=>navigate('dashboard')}>← 대시보드 <small>(Dashboard)</small></button></PageTitle><LabCalendar key={(user?.uid||'')+'-board-'+attendanceDate} userUid={user?.uid||''} isAdmin={isAdmin} enabled={enabled} memberName={isAdmin?'김현욱 (Hyun-Wook Kim)':access.data?.profile?.name||user?.displayName||''} boardOnly onNewEvent={day=>{setAttendanceDate(day);setNewEvent(true);window.scrollTo(0,0)}} projects={displayProjects} initialDate={attendanceDate}/></>}
@@ -254,7 +255,7 @@ function noticeEvent({title,level,start,end,place,notes,category,quick=false}){
  }else if(!/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(start)||!end||end<=start)return {error:'시작과 종료 일시를 확인하세요. (Check the date and times.)'}
  if(end&&date!==end.slice(0,10))return {error:'연구실 일정은 하루 단위로 등록할 수 있습니다. (Choose the same day for start and end.)'}
  if(place.trim().length>200)return {error:'일정 장소는 200자까지 입력할 수 있습니다. (Location limit: 200.)'}
- if(notes.trim().length>1000)return {error:'아래의 일정 공유 내용을 1,000자 이내로 줄여 주세요. 공지 원문은 유지됩니다. (Shorten the calendar notes.)'}
+ if(notes.trim().length>1000)return {error:'참석자와 내용을 합쳐 1,000자 이내로 줄여 주세요. (Shorten the calendar notes.)'}
  return {data:{date,category,title:level.startsWith('공지')?title.trim():'['+level.split(' ')[0]+'] '+title.trim(),
   start:start.slice(11,16),end:end.slice(11,16),location:place.trim(),notes:notes.trim(),status:'planned'}}
 }
@@ -318,73 +319,15 @@ function NoticeCalendar({account,isAdmin,ownerName,title,body,level,start,end,pl
   {failure&&<p role="alert" className="text-red-700">{failure}</p>}
   <div className="flex flex-wrap gap-2">
    <button type="button" className="workspace-button bg-[#8B6F3D] px-4 py-2 disabled:opacity-50" disabled={!data||saving} onClick={register}>{saving?'저장 중…':'예, 일정 등록'}</button>
-   <button type="button" className="workspace-button border bg-white px-4 py-2" aria-pressed={skipped} onClick={()=>{skip(true);const preview=document.getElementById('notice-preview');preview?.focus({preventScroll:true});preview?.scrollIntoView({block:'center'})}}>아니요, 카톡만</button>
+   <button type="button" className="workspace-button border bg-white px-4 py-2" aria-pressed={skipped} onClick={()=>{skip(true);const preview=document.getElementById('notice-preview');preview?.focus({preventScroll:true});preview?.scrollIntoView({block:'center'})}}>{quick?'아니요, 공유만':'아니요, 카톡만'}</button>
   </div>
-  {skipped&&<p role="status" className="text-xs text-slate-600">캘린더에 저장하지 않았습니다. 미리보기에서 복사하세요.</p>}
+  {skipped&&<p role="status" className="text-xs text-slate-600">캘린더에 저장하지 않았습니다. 복사와 메일 발송은 별도입니다.</p>}
 
  </div>
 }
 
-function QuickEvent({day,account,isAdmin,enabled,ownerName,onView}){
- const [date,setDate]=useState(day),[from,setFrom]=useState(''),[to,setTo]=useState('')
- const [title,setTitle]=useState(''),[place,setPlace]=useState(''),[body,setBody]=useState('')
- const [category,setCategory]=useState(isAdmin?'lab':'experiment')
- const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[feedback,setFeedback]=useState('')
- const field='workspace-field mt-1 block w-full min-w-0 px-3 py-2'
- const start=date+'T'+from,end=to?date+'T'+to:''
- const valid=!!title.trim()&&!!date&&(!to||!!from&&to>from)
- const when=[date,from?(from+(to?' ~ '+to:'')+' (KST)'):'종일'].join(' ')
- const message=['[연구실 일정] '+title.trim(),'일시 · '+when,place.trim()&&'장소 · '+place.trim(),body.trim()&&'\n'+body.trim()].filter(Boolean).join('\n')
- async function copy(){
-  if(!valid)return
-  try{await navigator.clipboard.writeText(message);setFeedback('복사했습니다. 카톡 대화방에 붙여넣으세요.')}
-  catch{setFeedback('미리보기 문구를 직접 선택해 복사하세요.')}
- }
- return <section className="workspace-card space-y-4 text-sm">
-  <div className="flex items-center justify-between gap-2">
-   <h2>{isAdmin?'일정 등록':'실험 일정 등록'} (Add event)</h2>
-   <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>onView(saved?date:day)}>일일 상황판으로</button>
-  </div>
-  <div className="grid gap-5 lg:grid-cols-2">
-   <div className="min-w-0 space-y-4">
-    <fieldset disabled={busy||saved} onChange={()=>setFeedback('')} className="grid min-w-0 gap-3">
-     <label>일정명 (Title)<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={200} placeholder="예) 주간 연구실 회의"/></label>
-     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="min-w-0">날짜 (Date)<input type="date" min="2000-01-01" max="2099-12-31" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
-      {isAdmin&&<label>유형 (Type)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>
-       <option value="lab">연구실 주요 일정</option><option value="meeting">회의·세미나</option><option value="training">교육·학술활동</option><option value="experiment">실험 일정</option><option value="other">기타</option>
-      </select></label>}
-     </div>
-     <div className="grid grid-cols-2 gap-3">
-      <label className="min-w-0">시작 (KST)<input type="time" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-      <label className="min-w-0">종료 (KST)<input type="time" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
-     </div>
-     {!from&&!to&&<p className="text-xs text-slate-600">시간을 비워두면 종일 일정으로 표시됩니다.</p>}
-     <label>장소 또는 링크 (선택)<input className={field} maxLength={200} value={place} onChange={e=>setPlace(e.target.value)}/></label>
-     <label>내용 (선택)<textarea rows={3} className={field} maxLength={1000} value={body} onChange={e=>setBody(e.target.value)}/></label>
-    </fieldset>
-    {enabled?<fieldset disabled={busy}><NoticeCalendar quick eventType={category} level="공지" onSaved={()=>setSaved(true)} {...{account,isAdmin,ownerName,title,body,start,end,place,field,setBusy,onView}}/></fieldset>:<p>캘린더 등록을 사용할 수 없습니다.</p>}
-   </div>
-   <div className="min-w-0 space-y-3">
-    <h3 id="notice-preview" tabIndex={-1} className="font-semibold">카톡 복사용 미리보기</h3>
-    <div className="rounded-xl bg-[#B2C7D9] p-4">
-     <p className="ml-auto w-fit max-w-[95%] select-all whitespace-pre-wrap rounded-xl rounded-tr-none bg-[#FEE500] p-3 text-[#191919] [overflow-wrap:anywhere]">{valid?message:'일정명과 날짜를 입력하고 시간을 확인하세요.'}</p>
-    </div>
-    <button type="button" disabled={!valid} className="w-full rounded-lg bg-[#FEE500] px-4 py-3 font-semibold text-slate-900 disabled:opacity-50" onClick={copy}>카톡용 복사</button>
-    <p className="text-xs text-slate-600" role="status">{feedback||'복사만으로는 일정이 등록되거나 메시지가 발송되지 않습니다.'}</p>
-   </div>
-  </div>
- </section>
-}
-
-function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,projects}){
- const senderEmail=account.email.toLowerCase()
- const signature='\n\n보낸 사람 (From) · '+(senderName||senderEmail)
- const [extra,setExtra]=useState('')
- const addresses=extra.toLowerCase().split(/[\s,;]+/).filter(Boolean)
- const invalid=addresses.some(email=>!validAddress(email))
+function useMailContacts({account,ownAddress,isAdmin,projects}){
  const [researchers,setMembers]=useState([]),[chosen,choose]=useState([]),[directory,setDirectory]=useState('명단 조회 중… (Loading members…)')
- const [event,enableEvent]=useState(false),[start,setStart]=useState(''),[end,setEnd]=useState(''),[place,setPlace]=useState('')
  useEffect(()=>{
   if(!isAdmin)return
   return onSnapshot(collection(db,'lab_users'),{includeMetadataChanges:true},snap=>{
@@ -392,10 +335,10 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
   const list=snap.docs.map(d=>d.data()).filter(m=>m.status==='active'&&/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(m.email||''))
    .map(m=>({email:primary(m).toLowerCase(),name:m.profile?.name||m.profile?.englishName||m.email}))
   const unique=[...new Map(list.map(m=>[m.email,m])).values()].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
-  setMembers(unique);choose(old=>old.filter(e=>e===senderEmail||unique.some(m=>m.email===e)))
+  setMembers(unique);choose(old=>old.filter(e=>e===ownAddress.toLowerCase()||unique.some(m=>m.email===e)))
   setDirectory(unique.length?'':'이메일이 등록된 승인 연구원이 없습니다. (No approved members with email addresses.)')
  },()=>{setMembers([]);setDirectory('명단을 불러오지 못했습니다. (Could not load members.)')})
- },[senderEmail,isAdmin])
+ },[ownAddress,isAdmin])
  const contacts=isAdmin?researchers:[
   ...ADMIN_EMAILS.map(email=>({name:'연구책임자 (PI)',email})),
   ...projects.flatMap(p=>[p.pl,...(Array.isArray(p.members)?p.members:[])])
@@ -413,22 +356,24 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
  const recipientSearch=useListSearch()
  const shownContacts=recipientSearch.filter(members,m=>[m.name,m.email])
  const selected=members.filter(m=>chosen.includes(m.email)).map(m=>m.email)
- const recipients=[...new Set([...selected,...addresses.filter(validAddress)])]
 
- const [title,setTitle]=useState(''),[body,setBody]=useState(''),[level,setLevel]=useState('공지 (Notice)')
- const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
- const subject='[연구실 (Lab) '+level+'] '+title.trim()
- const valid=!!start&&!!end&&end>start
- const stamp=t=>t.replace(/[-:]/g,'')+'00'
- const schedule=event&&valid?'\n\n일시 (한국 시간) (Date and time, KST) '+start.replace('T',' ')+' ~ '+end.replace('T',' ')+(place.trim()?'\n장소 (Location) '+place.trim():''):''
- const previewTime=new Date()
- const message=subject+'\n\n'+body.trim()+schedule+signature
- const ready=!!title.trim()&&!!body.trim()&&!busy&&(!event||valid)
- const calendar=(guests)=>'https://calendar.google.com/calendar/render?'+new URLSearchParams({
-  action:'TEMPLATE',text:subject,dates:stamp(start)+'/'+stamp(end),ctz:'Asia/Seoul',location:place.trim(),details:body.trim()+signature,authuser:senderEmail,
-  ...(guests&&recipients.length?{add:recipients.join(',')}:{})
- })
- const mailBody=body.trim()+schedule+signature+(event&&valid?'\n\n내 Google 캘린더에 추가 (Add to my Google Calendar)\n'+calendar(false):'')
+ return {routes,members,selected,choose,directory,recipientSearch,shownContacts,chosen}
+}
+
+function ContactPicker({contacts,isAdmin}){
+ const {routes,members,selected,choose,directory,recipientSearch,shownContacts}=contacts
+ return <div className="space-y-2 text-xs">
+     <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===selected.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택 (Select all)</label>
+     {!routes.ready&&<p>대표 주소 확인 중 (Loading recipients…)</p>}{routes.failed&&<p role="alert">{deliveryWarning}</p>}
+     {isAdmin?directory&&<p>{directory}</p>:<p>본인, PI 및 내 프로젝트 참여자입니다. 이전 참여자가 포함될 수 있으니 발송 전에 확인하세요. (Check project contacts before sending.)</p>}
+     {recipientSearch.controls('수신자 검색 (Find recipients)',shownContacts.length,members.length)}
+     <p role="status">선택 (Selected) {selected.length}명 · 전체 선택은 명단 전체에 적용됩니다. (Select all includes hidden contacts.)</p>
+     <div className="max-h-52 divide-y overflow-y-auto">{shownContacts.map(m=><label key={m.email} className="flex items-center gap-2 py-2"><input type="checkbox" checked={selected.includes(m.email)} onChange={e=>choose(e.target.checked?[...selected,m.email]:selected.filter(v=>v!==m.email))}/><span className="break-all">{m.name} · {m.email}</span></label>)}</div>
+ </div>
+}
+
+function mailActions({account,routes,ready,recipients,invalid,subject,mailBody,setBusy,setStatus}){
+ const senderEmail=account.email.toLowerCase()
  const gmail='https://mail.google.com/mail/?'+new URLSearchParams({view:'cm',fs:'1',authuser:senderEmail,bcc:recipients.join(','),su:subject,body:mailBody})
  async function sendMail(){
   const user=auth.currentUser
@@ -458,6 +403,116 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
    setStatus(sending?'전송 결과가 불확실합니다. 재발송 전 보낸편지함을 확인하세요. (Check Sent before trying again.)':'Google 인증을 완료하지 못했습니다. Gmail 작성창을 이용할 수 있습니다. (Google authentication failed. Try composing in Gmail.)')
   }finally{setBusy(false)}
  }
+ return {gmail,sendMail}
+}
+
+function QuickEvent({day,projects,ownAddress,account,isAdmin,enabled,ownerName,onView}){
+ const [date,setDate]=useState(day),[from,setFrom]=useState(''),[to,setTo]=useState('')
+ const [title,setTitle]=useState(''),[place,setPlace]=useState(''),[body,setBody]=useState('')
+ const [category,setCategory]=useState(isAdmin?'lab':'experiment')
+ const [busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[feedback,setFeedback]=useState('')
+ const field='workspace-field mt-1 block w-full min-w-0 px-3 py-2'
+ const start=date+'T'+from,end=to?date+'T'+to:''
+ const valid=!!title.trim()&&/^20\d\d-\d\d-\d\d$/.test(date)&&(!to||!!from&&to>from)
+ const when=[date,from?(from+(to?' ~ '+to:'')+' (KST)'):'종일'].join(' ')
+ const contacts=useMailContacts({account,ownAddress,isAdmin,projects})
+ const {members,selected,routes,chosen}=contacts
+ const [status,setStatus]=useState('')
+ const [snapshot,freeze]=useState(null)
+ const attendees=snapshot??members.filter(m=>selected.includes(m.email))
+ const recipients=attendees.map(m=>m.email)
+ const unavailable=chosen.length!==selected.length||recipients.some(email=>!selected.includes(email))
+ const names=attendees.map((m,i)=>{
+  const name=m.email===ownAddress.toLowerCase()?ownerName:m.name
+  return name&&!name.includes('@')?name:'참석자 '+(i+1)
+ })
+ const line=names.length?'참석자 · '+names.join(', '):''
+ const notes=[line,body.trim()].filter(Boolean).join('\n')
+ const subject='[연구실 일정] '+title.trim()
+ const message=[subject,'일시 · '+when,place.trim()&&'장소 · '+place.trim(),line,body.trim()&&'\n'+body.trim()].filter(Boolean).join('\n')
+ const ready=valid&&!busy&&!unavailable&&routes.ready&&!!recipients.length
+ const {gmail,sendMail}=mailActions({account,routes,ready,recipients,subject,
+  mailBody:message+'\n\n보낸 사람 · '+(ownerName||account.email),setBusy,setStatus})
+ async function copy(){
+  if(!valid)return
+  try{await navigator.clipboard.writeText(message);setFeedback('복사했습니다. 카톡 대화방에 붙여넣으세요.')}
+  catch{setFeedback('미리보기 문구를 직접 선택해 복사하세요.')}
+ }
+ return <section className="workspace-card space-y-4 text-sm">
+  <div className="flex items-center justify-between gap-2">
+   <h2>{isAdmin?'일정 등록':'실험 일정 등록'} (Add event)</h2>
+   <button type="button" disabled={busy} className="rounded-lg border px-3 py-2" onClick={()=>onView(saved?date:day)}>일일 상황판으로</button>
+  </div>
+  <div className="grid gap-5 lg:grid-cols-2">
+   <div className="min-w-0 space-y-4">
+    <fieldset disabled={busy||saved} onChange={()=>{setFeedback('');setStatus('')}} className="grid min-w-0 gap-3">
+     <label>일정명 (Title)<input className={field} value={title} onChange={e=>setTitle(e.target.value)} maxLength={200} placeholder="예) 주간 연구실 회의"/></label>
+     <div className="grid gap-3 sm:grid-cols-2">
+      <label className="min-w-0">날짜 (Date)<input type="date" min="2000-01-01" max="2099-12-31" className={field} value={date} onChange={e=>setDate(e.target.value)}/></label>
+      {isAdmin&&<label>유형 (Type)<select className={field} value={category} onChange={e=>setCategory(e.target.value)}>
+       <option value="lab">연구실 주요 일정</option><option value="meeting">회의·세미나</option><option value="training">교육·학술활동</option><option value="experiment">실험 일정</option><option value="other">기타</option>
+      </select></label>}
+     </div>
+     <div className="grid grid-cols-2 gap-3">
+      <label className="min-w-0">시작 (KST)<input type="time" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+      <label className="min-w-0">종료 (KST)<input type="time" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
+     </div>
+     {!from&&!to&&<p className="text-xs text-slate-600">시간을 비워두면 종일 일정으로 표시됩니다.</p>}
+     <label>장소 또는 링크 (선택)<input className={field} maxLength={200} value={place} onChange={e=>setPlace(e.target.value)}/></label>
+     <label>내용 (선택)<textarea rows={3} className={field} maxLength={1000} value={body} onChange={e=>setBody(e.target.value)}/></label>
+     <details className="rounded-lg border bg-white px-3 py-2">
+      <summary className="cursor-pointer font-semibold">참석자 선택 (Attendees) · {attendees.length}명</summary>
+      <div className="mt-2"><ContactPicker contacts={contacts} isAdmin={isAdmin}/></div>
+     </details>
+     {line&&<p className="text-xs break-words">참석자 이름이 일정 내용과 공유 문구에 포함됩니다.</p>}
+    </fieldset>
+    {unavailable&&<p role="alert">참석자 주소가 바뀌었거나 명단 연결이 끊겼습니다. 명단을 확인하세요.</p>}
+    {enabled?<fieldset disabled={busy||unavailable&&!saved}><NoticeCalendar quick eventType={category} level="공지" onSaved={()=>{freeze(attendees);setSaved(true)}} body={notes} {...{account,isAdmin,ownerName,title,start,end,place,field,setBusy,onView}}/></fieldset>:<p>캘린더 등록을 사용할 수 없습니다.</p>}
+   </div>
+   <div className="min-w-0 space-y-3">
+    <h3 id="notice-preview" tabIndex={-1} className="font-semibold">카톡 복사용 미리보기</h3>
+    <div className="rounded-xl bg-[#B2C7D9] p-4">
+     <p className="ml-auto w-fit max-w-[95%] select-all whitespace-pre-wrap rounded-xl rounded-tr-none bg-[#FEE500] p-3 text-[#191919] [overflow-wrap:anywhere]">{valid?message:'일정명과 날짜를 입력하고 시간을 확인하세요.'}</p>
+    </div>
+    <button type="button" disabled={!valid} className="w-full rounded-lg bg-[#FEE500] px-4 py-3 font-semibold text-slate-900 disabled:opacity-50" onClick={copy}>카톡용 복사</button>
+    <p className="text-xs text-slate-600" role="status">{feedback||'복사만으로는 일정이 등록되거나 메시지가 발송되지 않습니다.'}</p>
+    <div className="space-y-2 border-t pt-3">
+     <button type="button" className="workspace-button w-full border px-3 py-2 font-semibold disabled:opacity-50" disabled={!ready} onClick={sendMail}>참석자에게 메일 발송 · {recipients.length}명</button>
+     <p className="text-xs text-slate-600">{recipients.length?'위 일정 내용을 주소 확인 후 숨은참조로 보냅니다.':'참석자를 선택하면 메일을 보낼 수 있습니다.'}</p>
+     {ready&&<a href={gmail} target="_blank" rel="noreferrer" className="inline-block text-xs underline">Gmail 작성창 열기</a>}
+     {status&&<p role="status" className="text-xs font-semibold">{status}</p>}
+    </div>
+   </div>
+  </div>
+ </section>
+}
+
+function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,projects}){
+ const senderEmail=account.email.toLowerCase()
+ const signature='\n\n보낸 사람 (From) · '+(senderName||senderEmail)
+ const [extra,setExtra]=useState('')
+ const addresses=extra.toLowerCase().split(/[\s,;]+/).filter(Boolean)
+ const invalid=addresses.some(email=>!validAddress(email))
+ const [event,enableEvent]=useState(false),[start,setStart]=useState(''),[end,setEnd]=useState(''),[place,setPlace]=useState('')
+ const contacts=useMailContacts({account,ownAddress,isAdmin,projects})
+ const {routes,selected}=contacts
+ const recipients=[...new Set([...selected,...addresses.filter(validAddress)])]
+
+ const [title,setTitle]=useState(''),[body,setBody]=useState(''),[level,setLevel]=useState('공지 (Notice)')
+ const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
+ const subject='[연구실 (Lab) '+level+'] '+title.trim()
+ const valid=!!start&&!!end&&end>start
+ const stamp=t=>t.replace(/[-:]/g,'')+'00'
+ const schedule=event&&valid?'\n\n일시 (한국 시간) (Date and time, KST) '+start.replace('T',' ')+' ~ '+end.replace('T',' ')+(place.trim()?'\n장소 (Location) '+place.trim():''):''
+ const previewTime=new Date()
+ const message=subject+'\n\n'+body.trim()+schedule+signature
+ const ready=!!title.trim()&&!!body.trim()&&!busy&&(!event||valid)
+ const calendar=(guests)=>'https://calendar.google.com/calendar/render?'+new URLSearchParams({
+  action:'TEMPLATE',text:subject,dates:stamp(start)+'/'+stamp(end),ctz:'Asia/Seoul',location:place.trim(),details:body.trim()+signature,authuser:senderEmail,
+  ...(guests&&recipients.length?{add:recipients.join(',')}:{})
+ })
+ const mailBody=body.trim()+schedule+signature+(event&&valid?'\n\n내 Google 캘린더에 추가 (Add to my Google Calendar)\n'+calendar(false):'')
+ const {gmail,sendMail}=mailActions({account,routes,ready,recipients,invalid,subject,mailBody,setBusy,setStatus})
  const canShare=typeof navigator.share==='function'
  async function deliver(copy){
   if(!ready)return
@@ -517,12 +572,7 @@ function GroupNotice({canSchedule,onView,ownAddress,isAdmin,account,senderName,p
     <details><summary className="cursor-pointer py-2 font-semibold">이메일 발송 · Google 캘린더 (선택)</summary>
     <fieldset disabled={busy} className="space-y-3 border-t pt-4" onChange={()=>setStatus('')}>
      <legend className="font-semibold">대표 이메일 수신자 (Email recipients) · {recipients.length}명</legend>
-     <label className="flex gap-2"><input type="checkbox" disabled={!members.length} checked={members.length>0&&members.length===selected.length} onChange={e=>choose(e.target.checked?members.map(m=>m.email):[])}/>전체 선택 (Select all)</label>
-     {!routes.ready&&<p>대표 주소 확인 중 (Loading recipients…)</p>}{routes.failed&&<p role="alert">{deliveryWarning}</p>}
-     {isAdmin?directory&&<p>{directory}</p>:<p>본인, PI 및 내 프로젝트 참여자입니다. 이전 참여자가 포함될 수 있으니 발송 전에 확인하세요. (Check project contacts before sending.)</p>}
-     {recipientSearch.controls('수신자 검색 (Find recipients)',shownContacts.length,members.length)}
-     <p role="status">선택 (Selected) {selected.length}명 · 전체 선택은 명단 전체에 적용됩니다. (Select all includes hidden contacts.)</p>
-     <div className="max-h-52 divide-y overflow-y-auto">{shownContacts.map(m=><label key={m.email} className="flex items-center gap-2 py-2"><input type="checkbox" checked={selected.includes(m.email)} onChange={e=>choose(e.target.checked?[...selected,m.email]:selected.filter(v=>v!==m.email))}/><span className="break-all">{m.name} · {m.email}</span></label>)}</div>
+     <ContactPicker contacts={contacts} isAdmin={isAdmin}/>
      {!isAdmin&&<label className="block">추가 이메일 (Additional emails)
       <input className={field} value={extra} onChange={e=>setExtra(e.target.value)} placeholder="여러 주소는 쉼표로 구분 (Comma-separated)" aria-invalid={invalid}/>
       {invalid&&<span role="alert" className="text-red-700">이메일 주소를 확인하세요. (Check email addresses.)</span>}
