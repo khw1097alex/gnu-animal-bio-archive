@@ -100,7 +100,7 @@ export async function deleteSubproject(expected,subId){
  const linked=[]
  const target=expected.subprojects.find(s=>s.id===subId)
  const index=target.storageIndex??expected.subprojects.indexOf(target)
- for(const group of ['records','meetings','notebook','noteVersions']){
+ for(const group of ['records','meetings','notebook','noteVersions','designs']){
   const source=group!=='meetings'
    ?collection(ref,'detail_records',subId,'scope',String(index),group)
    :collection(ref,'meeting_records',subId,'meetings')
@@ -139,7 +139,7 @@ export async function deleteProject(id,expected){
  const ref=doc(db,PROJECTS_COLLECTION,id)
  const plan=expected?.researchPlan?.path
  const linked=[]
- for(const group of ['records','meetings','notebook','noteVersions']){
+ for(const group of ['records','meetings','notebook','noteVersions','designs']){
   const snap=await getDocsFromServer(collectionGroup(db,group))
   for(const d of snap.docs){
    if(!d.ref.path.startsWith(ref.path+'/'))continue
