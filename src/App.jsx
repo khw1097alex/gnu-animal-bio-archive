@@ -207,7 +207,7 @@ export default function App({user,access,enabled,handleLogout}) {
           const project=firestoreProjects.find(p=>p.id===projectId)
           if(!canProjects||!project)return
           navigateRoot(stageOf(project))
-          setMeetingRoute({projectId,subId,tab:'design'})
+          setMeetingRoute({projectId,subId,tab:'meetings'})
         }}
         allowed={allowed}
         approved={approved}
