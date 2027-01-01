@@ -23,12 +23,14 @@ function useRecords(project,sub,kind,allowed,preview){
  },[key,allowed,preview])
  return {...(state.key===key?state:{rows:[],ready:false,error:''}),index}
 }
-const experimentRoles=['참여','실험 책임','시료 준비','실험 수행','측정·분석','기록','결과 검토','보조']
+export function isExperimentPI(project,person){
+ return person.uid===project.pi?.uid||person.uid?.startsWith('pi:')||isAdminEmail(person.email||'')
+}
 function ExperimentTeam({members,roles,change,disabled}){
  const count=Object.keys(roles).length
  return <fieldset disabled={disabled} className="min-w-0 rounded-xl border border-slate-200 px-3 py-2">
   <legend className="px-1 text-sm font-semibold">참여자 및 역할 (Participants & roles) · {count}명</legend>
-  <p className="mb-1 text-xs text-slate-500">선택한 참여자는 연구노트 작성 시 자동으로 표시됩니다. 역할은 접근 권한에 영향을 주지 않습니다.</p>
+  <p className="mb-1 text-xs text-slate-500">역할은 80자까지 입력할 수 있습니다. 비워 두면 ‘참여’로 표시됩니다.</p>
   {!members.length&&<p className="py-2 text-xs">세부 프로젝트에 등록된 참여자가 없습니다.</p>}
   <div className="grid gap-x-5 sm:grid-cols-2">{members.map(p=>{
    const selected=Object.hasOwn(roles,p.uid)
@@ -37,13 +39,13 @@ function ExperimentTeam({members,roles,change,disabled}){
      <input type="checkbox" checked={selected} disabled={!selected&&count>=50} onChange={e=>{
       const next={...roles}
       if(selected)delete next[p.uid]
-      else next[p.uid]='참여'
+      else next[p.uid]=''
       change(next)
      }}/><span className="break-words">{p.name||p.email||p.uid}</span>
     </label>
-    {selected&&<select className="rounded-lg border border-[#dbc79e] bg-white px-2 py-1.5 text-sm" aria-label={(p.name||p.uid)+' 역할'} value={roles[p.uid]} onChange={e=>change({...roles,[p.uid]:e.target.value})}>
-     {experimentRoles.map(role=><option key={role}>{role}</option>)}
-    </select>}
+    {selected&&<input type="text" maxLength={80} placeholder="역할 직접 입력" className="min-w-0 w-3/5 rounded-lg border border-[#dbc79e] bg-white px-2 py-2 text-sm"
+      aria-label={(p.name||p.uid)+' 역할'} value={roles[p.uid]} onChange={e=>change({...roles,[p.uid]:e.target.value})}/>}
+
    </div>
   })}</div>
  </fieldset>
@@ -54,8 +56,11 @@ export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind
  const data=useRecords(project,sub,kind,allowed,preview),[error,setError]=useState(''),[busy,setBusy]=useState(false),[driveFiles,setDriveFiles]=useState([]),[driveBusy,setDriveBusy]=useState(false),[driveMessage,setDriveMessage]=useState(''),[attendees,setAttendees]=useState([]),[published,setPublished]=useState(kind==='experiment'),[invite,setInvite]=useState(null),[notice,setNotice]=useState(''),[diagnostic,setDiagnostic]=useState(null)
  const [roles,setRoles]=useState({})
  const [editing,setEditing]=useState(null)
- const members=people.filter(p=>sub.participantIds?.includes(p.uid))
- const assignments=()=>({attendeeIds:Object.keys(roles),roles})
+ const members=people.filter(p=>sub.participantIds?.includes(p.uid)&&!isExperimentPI(project,p))
+ const assignments=()=>{
+  const ids=members.filter(p=>Object.hasOwn(roles,p.uid)).map(p=>p.uid)
+  return {attendeeIds:ids,roles:Object.fromEntries(ids.map(id=>[id,roles[id].trim()||'참여']))}
+ }
  const team=<ExperimentTeam members={members} roles={roles} change={setRoles} disabled={busy}/>
  const folder=data.rows.find(x=>x.kind==='folder'&&x.ownerUid===userUid)
  const mayWrite=allowed&&data.ready&&!busy
