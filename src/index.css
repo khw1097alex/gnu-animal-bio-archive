@@ -441,9 +441,13 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
 .gold-bar .menu-label small{margin-top:3px;font-size:11px;letter-spacing:0;color:#70675d}
 @media(min-width:1121px){
  .gold-bar{width:96%;min-height:62px;gap:16px}
- .gold-bar .gold-brand{gap:10px}
+ .gold-bar .gold-brand{gap:12px}
+ .gold-brand>span{border-left:1px solid #ded6c7;padding-left:13px;font:normal 17px/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.018em;color:#413136}
+ .gold-brand i{display:flex;align-items:center;gap:7px;font:500 9px/1.3 Arial,sans-serif;letter-spacing:.24em;color:#885d1a;margin-top:6px}
+ .gold-brand i:before{content:"";width:21px;height:1px;background:linear-gradient(90deg,#b08231,#edcf8c)}
+ .gold-brand .mspt-logo{width:46px}
 
- .gold-bar nav{margin-inline:auto;gap:2px;align-self:stretch;color:#334152;font-size:13px}
+ .gold-bar nav{margin-inline:auto;gap:6px;align-self:stretch;color:#334152;font-size:13px}
  .gold-bar nav>button,.gold-bar .gold-project>div:first-child{height:62px;padding:0 clamp(9px,1vw,16px);border:0;border-radius:0;justify-content:center;gap:4px}
  .gold-bar .gold-project{display:flex;align-items:center;height:100%}
  .gold-bar .gold-project>div:first-child{padding-right:3px}
@@ -451,12 +455,15 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
  .gold-bar .gold-project>div:first-child>button{width:24px}
  .gold-bar nav>button:hover,.gold-bar .gold-project>div:first-child:hover{background:#ffffff70}
  .gold-bar nav>button .menu-label,.gold-project>div:first-child .menu-label{white-space:nowrap;text-align:center;line-height:1.3}
- .gold-bar nav>button .menu-label small,.gold-project>div:first-child .menu-label small{color:#627080;font-weight:400;letter-spacing:.015em;margin-top:2px}
+ .gold-bar nav>button .menu-label small,.gold-project>div:first-child .menu-label small{color:#627080;font-weight:400;font-size:10px;letter-spacing:.035em;margin-top:3px}
  .gold-bar .manage>svg,.gold-bar .gold-project>div:first-child .nav-caret{width:14px;height:14px;color:#576475}
  .gold-bar .gold-project>div:first-child button{border-radius:0;background:transparent}
  .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]) small,.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]) small{color:#775315}
- .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]),.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]){color:#664408;background:linear-gradient(180deg,transparent,#fff3d9b0);box-shadow:inset 0 -2px #ae7e29}
- .gold-bar .gold-profile{border-left:1px solid var(--line);padding-left:18px}
+ .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true]),.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true]){color:#855a11;background:linear-gradient(180deg,transparent 20%,#ffefc859);position:relative}
+ .gold-bar nav>button:is([aria-current],[data-selected=true],[aria-expanded=true])::after,.gold-bar .gold-project>div:first-child:has([aria-current],[aria-expanded=true])::after{content:"";position:absolute;inset:auto 9px 0;height:2px;background:linear-gradient(90deg,#aa7722,#e7c77b 50%,#aa7722);border-radius:2px}
+ .gold-bar .gold-profile{border-left:1px solid #dce0e4;padding-left:18px}
+ .gold-bar .gold-profile svg{color:#6e7884;width:13px}
+ .gold-bar .gold-profile b{background:linear-gradient(145deg,#fffefd,#faf4e6);box-shadow:0 0 0 1px #dfc594,inset 0 0 0 2px white;color:#805516;font:600 13px/31px Arial,sans-serif;width:31px}
  .gold-bar .gold-profile span{max-width:132px}
 }
 @media(min-width:1121px) and (max-width:1310px){
@@ -470,9 +477,10 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
  .gold-bar .gold-mobile,.gold-bar .gold-profile{min-height:44px}
 }
 
+.gold-bar .work-bell svg{stroke-width:1.65}
 .gold-bar .work-bell{position:relative;flex:none;justify-content:center;width:40px;height:42px;color:#4f5b68;border-radius:12px}
 .work-bell:hover,.work-bell[aria-current]{background:#fff4d8}
-.work-bell b{position:absolute;top:1px;right:1px;background:#a22b38;color:white;border-radius:12px;padding:0 4px;min-width:16px;font-size:10px;line-height:16px;box-shadow:0 0 0 2px #f9fafb}
+.work-bell b{position:absolute;top:1px;right:1px;background:#aa3341;color:white;border-radius:12px;padding:0 4px;min-width:16px;font-size:10px;line-height:16px;box-shadow:0 0 0 2px #f9fafb}
 @media(min-width:1121px) and (max-width:1380px){.gold-bar .gold-profile span{display:none}}
 @media(max-width:1120px){.gold-bar .work-bell{margin-left:auto}.gold-bar .work-bell+.gold-profile{margin-left:0}}
 
@@ -506,7 +514,7 @@ main[data-workspace] .project-lookup .list-search button{padding-inline:8px}
   color:#25303d;
  }
  .gold-app .gold-header {
-  background:linear-gradient(180deg,#fffffff5,#f4f7f9ed),var(--steel);
+  background:linear-gradient(110deg,#fffefaed,#ffffffc4 40%,#f9fafbe0 65%,#f2f5f8d9),var(--steel);
   box-shadow:inset 0 1px white,0 2px 8px #2233430d;
   border-bottom-color:#ced6dd;
  }
