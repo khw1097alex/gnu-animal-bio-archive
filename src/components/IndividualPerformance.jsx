@@ -7,7 +7,7 @@ import {useEffect,useState,useRef} from 'react'
 import {collection,doc,getDocs,onSnapshot,addDoc,setDoc,serverTimestamp,runTransaction} from 'firebase/firestore'
 import {db} from '../firebase'
 import {FlaskConical,FolderKanban,BookOpen,GraduationCap,Award,Brain,ChevronRight,LayoutGrid,Plus,Trash2} from 'lucide-react'
-import {confirmedOutputs,OUTPUT_TYPES,CONTRIBUTION_ROLES,outputKey,safeUrl} from '../services/performanceModel'
+import {personalOutputs,OUTPUT_STATUS,confirmedOutputs,OUTPUT_TYPES,CONTRIBUTION_ROLES,outputKey,safeUrl} from '../services/performanceModel'
 const panel='workspace-card rounded-xl border border-[#E4E7EC] bg-white p-4 sm:p-5 space-y-3'
 const field='block w-full workspace-field rounded-lg border border-[#D9DEE6] bg-white p-2 text-sm'
 const btn='workspace-button rounded-lg bg-[#8B6F3D] px-3 py-2 text-sm text-white disabled:opacity-40'
@@ -410,6 +410,8 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  const legacy=gs.rows.filter(g=>g.category==='project')
  const goals=gs.rows.filter(g=>Object.hasOwn(indicators,g.category)),reviews=rs.rows,summary=ss.rows.find(r=>r.id==='evaluation'),locked=Boolean(summary)
  const ready=valid&&gs.ready&&rs.ready&&ss.ready
+ const assigned=notice?[]:personalOutputs(projects,uid)
+ const currentOutputs=assigned.filter(o=>o.period===period)
  const linked=sample?[]:confirmedOutputs(projects,year).filter(o=>months.includes(o.actualDate?.slice(0,7))&&(o.contributors||[]).some(c=>c.uid===uid))
  const canStudent=!isAdmin&&uid===userUid&&ready
  async function perform(fn){if(busy||!ready||locked)return false;setBusy(true);setError('');try{await fn();return true}catch(e){setError(e.message||'저장 실패 (Save failed)');return false}finally{setBusy(false)}}
@@ -429,21 +431,21 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  {!gs.error&&<AchievementHistory archive={archive} period={period} goals={goals}/>}
  <section className={panel}>
  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">성과 영역별 목표 및 실적 (Goals and results by area)</h3><p className="text-xs text-slate-600">(Goals & Results by Category)</p></div><button type="button" aria-pressed={category==='all'} className={outline+(category==='all'?' bg-[#F3EBDD]':'')} onClick={()=>{setCategory('all');setShowGoalForm(false)}}><LayoutGrid className="mr-1 inline h-4 w-4"/>전체 보기 (All)</button></div>
- <p className="text-xs text-slate-600">연구원 목표 저장 → PI 목표 승인 → 연구원 실적 승인 요청 → PI 실적 승인 · 프로젝트 참여는 자동 집계됩니다. (Save goal → PI approval → Submit result → PI approval. Project participation is counted automatically.)</p>
- <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(categories).map(([k,label])=>{const list=goals.filter(g=>g.category===k),approved=list.filter(g=>g.status==='approved').length,pending=list.filter(pendingPI).length,r=avg(list),Icon=categoryIcons[k];const split=label.lastIndexOf(' (');return <button key={k} type="button" aria-haspopup="dialog" aria-pressed={category===k} onClick={()=>{setError('');setCategory(k);setGoalCategory(k);setShowGoalForm(canStudent&&k!=='project'&&!locked&&!list.length)}} className={'min-w-0 rounded-xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(category===k?'border-[#A6864A] bg-[#F6F7F9] ring-1 ring-[#A6864A]':'border-[#E4E7EC] bg-white hover:bg-[#F6F7F9]')}><div className="flex items-start gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F3EBDD] text-[#8B6F3D]"><Icon className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold text-[#72582D]">{label.slice(0,split)}</span><span className="block break-words text-xs text-slate-600">{label.slice(split+2,-1)}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#8B6F3D]"/></div>{k==='project'?<div className="mt-3 space-y-3">
+ <p className="text-xs text-slate-600">연구원 목표 저장 → PI 목표 승인 → 연구원 실적 승인 요청 → PI 실적 승인 · 프로젝트 저자별 성과는 해당 영역에 자동 표시되며 개인 목표 달성률과 별도로 집계됩니다. (Save goal → PI approval → Submit result → PI approval. Project participation is counted automatically.)</p>
+ <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Object.entries(categories).map(([k,label])=>{const auto=currentOutputs.filter(o=>o.category===k),list=goals.filter(g=>g.category===k),approved=list.filter(g=>g.status==='approved').length,pending=list.filter(pendingPI).length,r=avg(list),Icon=categoryIcons[k];const split=label.lastIndexOf(' (');return <button key={k} type="button" aria-haspopup="dialog" aria-pressed={category===k} onClick={()=>{setError('');setCategory(k);setGoalCategory(k);setShowGoalForm(canStudent&&k!=='project'&&!locked&&!list.length&&!auto.length)}} className={'min-w-0 rounded-xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-[#A6864A] '+(category===k?'border-[#A6864A] bg-[#F6F7F9] ring-1 ring-[#A6864A]':'border-[#E4E7EC] bg-white hover:bg-[#F6F7F9]')}><div className="flex items-start gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F3EBDD] text-[#8B6F3D]"><Icon className="h-5 w-5"/></span><span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold text-[#72582D]">{label.slice(0,split)}</span><span className="block break-words text-xs text-slate-600">{label.slice(split+2,-1)}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-[#8B6F3D]"/></div>{k==='project'?<div className="mt-3 space-y-3">
  <div className="grid grid-cols-2 text-xs text-slate-600"><span>핵심 프로젝트 (Core projects)<b className="block text-xl text-slate-900">{notice?'—':coreCount}</b></span><span>세부 프로젝트 (Subprojects)<b className="block text-xl text-slate-900">{notice?'—':subCount}</b></span></div>
- <p className="text-xs text-[#72582D]">{notice||'참여 명단 자동 반영 · 상세 보기 (From participant lists · View details)'}</p></div>:<><div className="mt-3 grid grid-cols-3 gap-1">{[['목표 (Goals)',list.length],['승인 (Approved)',approved],['검토 대기 (Pending)',pending]].map(([l,v])=><div key={l} className="min-w-0"><span className="block break-words text-[11px] text-slate-600">{l}</span><span className="block text-xl font-bold tabular-nums text-[#72582D]">{v}</span></div>)}</div><div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-slate-600">달성률 (Achievement)</span><b className="text-lg tabular-nums text-red-700">{fmt(r)}</b></div><div className="mt-1 h-2 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:(r||0)+'%'}}/></div></>}</button>})}</div>
+ <p className="text-xs text-[#72582D]">{notice||'참여 명단 자동 반영 · 상세 보기 (From participant lists · View details)'}</p></div>:<><div className="mt-3 grid grid-cols-3 gap-1">{[['목표 (Goals)',list.length],['승인 (Approved)',approved],['검토 대기 (Pending)',pending]].map(([l,v])=><div key={l} className="min-w-0"><span className="block break-words text-[11px] text-slate-600">{l}</span><span className="block text-xl font-bold tabular-nums text-[#72582D]">{v}</span></div>)}</div><div className="mt-3 flex items-center justify-between gap-2"><span className="text-xs text-slate-600">달성률 (Achievement)</span><b className="text-lg tabular-nums text-red-700">{fmt(r)}</b></div><div className="mt-1 h-2 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:(r||0)+'%'}}/></div>{auto.length>0&&<p className="mt-2 text-xs font-medium text-[#72582D]">프로젝트 연동 · 계획/진행 {auto.filter(o=>o.status!=='completed').length} · 확정 {auto.filter(o=>o.status==='completed').length}</p>}</>}</button>})}</div>
  <p className="text-xs text-slate-600">목표·승인·검토 대기는 등록 항목 수이며, 달성률은 목표별 승인 실적 달성률의 평균입니다. 서로 다른 단위의 수량은 합산하지 않습니다. (Counts refer to goal records; mixed units are not summed.)</p>
  </section>
  <AreaDetails category={category} period={period} member={isAdmin?members.find(m=>m.id===uid)?.profile?.name||'연구실원 (Lab members)':'내 성과 (My results)'} locked={locked} busy={busy} error={error}
  onDismiss={()=>{setCategory('all');setShowGoalForm(false);setError('')}}>
- {category!=='all'&&!gs.error&&<CategoryTable key={category} archive={archive} category={category} period={period} goals={goals} projects={projects} uid={uid} rows={rows} notice={notice} cardProps={{member:memberName,canStudent,isAdmin,locked:locked||busy,linked,perform}}/>}
+ {category!=='all'&&!gs.error&&<CategoryTable assigned={assigned} key={category} archive={archive} category={category} period={period} goals={goals} projects={projects} uid={uid} rows={rows} notice={notice} cardProps={{member:memberName,canStudent,isAdmin,locked:locked||busy,linked,perform}}/>}
  {(category==='all'||(category==='project'&&(notice||legacy.length>0||gs.error)))&&<ProjectRecords rows={category==='all'||gs.error?rows:[]} notice={notice||(category==='project'?'기존 수기 기록 (Legacy entries)':'')} legacy={legacy} deleteBase={isAdmin&&ready&&!locked&&!busy?base:null} member={memberName}/>}
  {category!=='project'&&<div className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">{category==='all'?'전체 반기 목표 및 성과 (All goals and results for this period)':categories[category]}</h3><p className="text-xs text-slate-600">{goals.filter(g=>category==='all'||g.category===category).length}개 목표 (Goals)</p></div>{!locked&&!showGoalForm&&canStudent&&<button type="button" className={btn} onClick={()=>{setGoalCategory(category==='all'?'thesis':category);setShowGoalForm(v=>!v)}}><Plus className="mr-1 inline h-4 w-4"/>지표별 목표 등록 (Add Goal)</button>}</div>
  {!locked&&canStudent&&showGoalForm&&<form className={panel+' grid gap-3 sm:grid-cols-2'} onSubmit={addGoal}><div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><h3 className="font-semibold">반기 성과목표 등록 (Add Half-year Goal)</h3><button type="button" className={outline} onClick={()=>setShowGoalForm(false)}>취소 (Cancel)</button></div>{category!=='all'?<input type="hidden" name="category" value={category}/>:<label className="text-sm">성과 영역 (Category)<select name="category" className={field} value={goalCategory} onChange={e=>setGoalCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>}<GoalFields key={uid+period+goalCategory} area={goalCategory}/><button className={btn} disabled={busy}>저장 및 목표 승인 요청 (Save and request goal approval)</button><p className="text-sm text-slate-600 sm:col-span-2">저장한 목표는 PI만 수정할 수 있습니다. (Only the PI can edit saved goals.)</p></form>}
  {(category==='all'||gs.error)&&<>{goals.filter(g=>category==='all'||g.category===category).map(g=><div key={uid+period+g.id} {...(reviewItem&&uid===reviewItem.uid&&g.id===reviewItem.key&&period===reviewItem.reviewPeriod?{ref:onReviewReady,tabIndex:-1,'data-review-target':true}:{})}><GoalCard member={memberName} g={g} base={base} canStudent={canStudent} isAdmin={isAdmin} locked={locked||busy} linked={linked} perform={perform}/></div>)}{!goals.some(g=>category==='all'||g.category===category)&&<p className="text-sm text-slate-500">등록된 목표 없음 (No goals)</p>}</>}</div>}</AreaDetails></>}</HistoryProvider>}
  {tab==='review'&&<><AttendanceReference uid={uid} months={[month]} enabled={enabled}/><section className={panel}><h3 className="font-semibold">월별 개인 미팅 현황 (Monthly Meeting Schedule)</h3><div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{months.map(m=>{const r=reviews.find(x=>x.id===m);return <button key={m} type="button" onClick={()=>setMonthNo(Number(m.slice(5)))} className={'rounded-lg border p-2 text-left '+(month===m?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')}><span className="block text-sm font-semibold">{Number(m.slice(5))}월</span><span className="block text-xs text-slate-600">{r?.reviewedAt?'미팅 완료 (Meeting completed)':r?.selfAssessment?'미팅 준비 (Prepare for meeting)':'미등록 (Not recorded)'}</span>{r?.meetingDate&&<span className="block text-xs text-slate-600">{r.meetingDate}</span>}</button>})}</div></section><label className="text-sm">미팅 월 (Meeting Month)<select className={field} value={month} onChange={e=>setMonthNo(Number(e.target.value.slice(5)))}>{months.map(m=><option key={m}>{m}</option>)}</select></label><ReviewForm key={uid+period+month} record={reviews.find(r=>r.id===month)} month={month} goals={goals} base={base} perform={perform} isAdmin={isAdmin} canStudent={canStudent} locked={locked||busy}/></>}
- {tab==='outputs'&&<section className={panel}><h3 className="font-semibold">핵심·세부 프로젝트 확정 성과 (Confirmed project outputs) ({linked.length})</h3><p className="text-xs text-slate-600">동일 유형·식별자 중복 제외, 기여자 UID 및 실제 확정일 기준. (Deduplicated confirmed outputs.)</p>{linked.map(o=><article key={outputKey(o)} className="border-t border-[#E4E7EC] pt-2 text-sm"><b>{o.title}</b><p className="text-xs text-slate-600">{OUTPUT_TYPES[o.type]} · {o.actualDate} · {o.projectTitle} / {o.subprojectTitle}</p><p>{(o.contributors||[]).filter(c=>c.uid===uid).map(c=>CONTRIBUTION_ROLES[c.role]).join(' / ')}</p></article>)}{!linked.length&&<p className="text-sm text-slate-500">연계 확정 성과 없음 (No linked outputs)</p>}</section>}
+ {tab==='outputs'&&<section className={panel}>{notice&&<p role="status">{notice}</p>}<h3 className="font-semibold">프로젝트 성과 계획 (Output plans)</h3>{currentOutputs.filter(o=>o.status!=='completed').map(o=><OutputDetails key={o.key} output={o}/>)}{!currentOutputs.some(o=>o.status!=='completed')&&<p>연동된 계획 없음 (No plans)</p>}<h3 className="font-semibold">핵심·세부 프로젝트 확정 성과 (Confirmed project outputs) ({linked.length})</h3><p className="text-xs text-slate-600">동일 유형·식별자 중복 제외, 기여자 UID 및 실제 확정일 기준. (Deduplicated confirmed outputs.)</p>{linked.map(o=><article key={outputKey(o)} className="border-t border-[#E4E7EC] pt-2 text-sm"><b>{o.title}</b><p className="text-xs text-slate-600">{OUTPUT_TYPES[o.type]} · {o.actualDate} · {o.projectTitle} / {o.subprojectTitle}</p><p>{(o.contributors||[]).filter(c=>c.uid===uid).map(c=>CONTRIBUTION_ROLES[c.role]).join(' / ')}</p></article>)}{!linked.length&&<p className="text-sm text-slate-500">연계 확정 성과 없음 (No linked outputs)</p>}</section>}
  {tab==='half'&&<><AttendanceReference uid={uid} months={months} enabled={enabled}/><HalfReview key={uid+period} base={base} record={summary} goals={goals} reviews={reviews} linked={linked} isAdmin={isAdmin} perform={perform} locked={locked||busy}/></>}
  </>}{error&&<p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}</section>
 }
@@ -542,7 +544,20 @@ function projectRows(rows,period){
  })
 }
 
-function CategoryTable({archive,category,period,goals,projects,uid,rows,notice,cardProps}){
+function OutputDetails({output:o}){
+ return <article className="space-y-1 break-words rounded-lg border bg-white p-3 text-sm">
+  <b>{o.title}</b>
+  <p>{o.projectTitle} / {o.subprojectTitle}</p>
+  <p>{OUTPUT_TYPES[o.type]} · {OUTPUT_STATUS[o.status]}</p>
+  <p>목표일 (Target) {o.targetDate||'—'} · 실제일 (Actual) {o.actualDate||'—'}</p>
+  <p>내 역할 (My role) · {o.roles.map(role=>CONTRIBUTION_ROLES[role]).join(' / ')}</p>
+  <p>{(o.contributors||[]).map(c=>c.name+' · '+CONTRIBUTION_ROLES[c.role]).join(' / ')}</p>
+  {o.identifier&&<p>{o.identifier}</p>}
+  {o.evidence&&(safeUrl(o.evidence)?<a className="underline" target="_blank" rel="noreferrer" href={o.evidence}>증빙 (Evidence)</a>:<p>{o.evidence}</p>)}
+ </article>
+}
+
+function CategoryTable({assigned=[],archive,category,period,goals,projects,uid,rows,notice,cardProps}){
  const [open,setOpen]=useState(null)
  const {selected,records,missing,failed,retryLoad,expand}=archive
  const project=category==='project'
@@ -553,9 +568,16 @@ function CategoryTable({archive,category,period,goals,projects,uid,rows,notice,c
    return projectRows(p===period?rows:participation(projects,uid,months),p)
   }
   const source=p===period?goals:records[p]
-  if(!Array.isArray(source))return []
-  return source.filter(g=>g.category===category).map(g=>resultRow(g,p))
-   .sort((a,b)=>Number(b.g.status==='submitted'&&goalApproved(b.g))-Number(a.g.status==='submitted'&&goalApproved(a.g))||b.date.replace('—','').localeCompare(a.date.replace('—','')))
+  const personal=Array.isArray(source)?source.filter(g=>g.category===category):[]
+  const outputs=assigned.filter(o=>o.category===category&&o.period===p)
+  const auto=outputs.filter(o=>!personal.some(g=>g.linkedKey===o.key)).map(o=>({
+   id:'output/'+o.key,period:p,output:o,title:o.title,date:o.date,
+   event:o.status==='completed'?'성과일':'목표일',
+   label:o.status==='completed'?'성과 확정':OUTPUT_STATUS[o.status]?.split(' (')[0]||o.status,
+   color:o.status==='completed'?'bg-emerald-50 text-emerald-800':'bg-blue-50 text-blue-800'
+  }))
+  return auto.concat(personal.map(g=>({...resultRow(g,p),linkedOutput:outputs.find(o=>o.key===g.linkedKey)}))
+   .sort((a,b)=>Number(b.g.status==='submitted'&&goalApproved(b.g))-Number(a.g.status==='submitted'&&goalApproved(a.g))||b.date.replace('—','').localeCompare(a.date.replace('—',''))))
  }
  const items=[period,...selected].flatMap(entries)
  return <section className="mb-4 space-y-3">
@@ -578,6 +600,7 @@ function CategoryTable({archive,category,period,goals,projects,uid,rows,notice,c
         <button type="button" aria-expanded={active} className="w-full text-left">
          <span className="block text-xs text-slate-500">{r.period.replace('-H1',' 상반기').replace('-H2',' 하반기')}</span>
          <span className="flex items-center gap-1 font-medium"><ChevronRight aria-hidden="true" className={'h-4 w-4 shrink-0 '+(active?'rotate-90':'')}/><span className="line-clamp-2 break-words">{r.title}</span></span>
+         {(r.output||r.linkedOutput)&&<span className="block text-xs text-[#72582D]">프로젝트 · {(r.output||r.linkedOutput).roles.map(role=>CONTRIBUTION_ROLES[role]?.split(' (')[0]).join(' / ')}</span>}
         </button>
        </td>
        <td className="py-3 text-center">
@@ -587,7 +610,8 @@ function CategoryTable({archive,category,period,goals,projects,uid,rows,notice,c
        <td className="text-center tabular-nums"><span className="block text-xs text-slate-500">{r.event}</span>{r.date}</td>
       </tr>
       {active&&<tr><td colSpan={3} className="bg-slate-50 p-2">
-       {project?<ProjectRecords rows={[r.participation]} legacy={[]}/>:
+       {r.linkedOutput&&<OutputDetails output={r.linkedOutput}/>}
+       {r.output?<OutputDetails output={r.output}/>:project?<ProjectRecords rows={[r.participation]} legacy={[]}/>:
         <GoalCard {...cardProps} g={g} base={['lab_performance',uid,'periods',r.period]} locked={prior||cardProps.locked} canStudent={!prior&&cardProps.canStudent} linked={prior?[]:cardProps.linked}/>}
       </td></tr>}
      </tbody>
