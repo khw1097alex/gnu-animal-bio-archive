@@ -661,10 +661,13 @@ service cloud.firestore {
   }
   function validExperimentTeam(d,projectId,index) {
     let roles = d.get('roles',{});
+    let parent = meetingParent(projectId);
     return roles is map && d.attendeeIds is list && d.attendeeIds.size() <= 50
       && d.attendeeIds.size() == roles.size() && d.attendeeIds.toSet() == roles.keys().toSet()
-      && roles.values().hasOnly(['참여','실험 책임','시료 준비','실험 수행','측정·분석','기록','결과 검토','보조'])
-      && (roles.size() == 0 || roles.keys().hasOnly(meetingSub(meetingParent(projectId),int(index)).get('participantIds',[])));
+      && !roles.keys().hasAny([parent.get('pi',{}).get('uid',''),'pi:khw1097@gmail.com',''])
+      && (roles.size() == 0 || (roles.keys().hasOnly(meetingSub(parent,int(index)).get('participantIds',[]))
+          && roles.values().join('\n').split('\n').size() == roles.size()
+          && roles.values().join('\n').matches('[^\\r\\n]{1,80}(\\n[^\\r\\n]{1,80})*')));
   }
   function detailWorkspaceRecord(d,projectId,index) {
     return d.subIndex == int(index)
