@@ -5,8 +5,8 @@ export function memberFields({profile:p,name,email}){
  return [name,email,p?.name,p?.englishName,p?.affiliation,p?.englishAffiliation,p?.degree,p?.researchArea,p?.englishResearchArea]
 }
 
-export function useListSearch(){
- const [query,setQuery]=useState('')
+export function useListSearch(initialQuery=''){
+ const [query,setQuery]=useState(initialQuery)
  const words=normalize(query).split(/\s+/).filter(Boolean)
  function filter(rows,fields){
   if(!words.length)return rows
@@ -26,5 +26,5 @@ export function useListSearch(){
    <button type="button" disabled={!query} onClick={()=>setQuery('')} className="min-h-11 px-2 rounded-lg text-[#72582D] disabled:opacity-50">지우기 (Clear)</button>
   </div>
  }
- return {filter,controls,clear:()=>setQuery(''),active:words.length>0}
+ return {query,filter,controls,clear:()=>setQuery(''),active:words.length>0}
 }
