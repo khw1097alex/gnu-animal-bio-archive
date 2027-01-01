@@ -1,3 +1,4 @@
+import {savedView,useRememberView} from '../services/projectHistory'
 import {useState,useEffect} from 'react'
 import {collection,doc,onSnapshot,query,where,runTransaction,serverTimestamp,getDocsFromServer} from 'firebase/firestore'
 import {auth,db} from '../firebase'
@@ -57,14 +58,20 @@ function Revisions({path,note,name}){
  </details>
 }
 
-export default function Notebook({project,sub,people,userUid,manager,member,preview,openTab}){
+export default function Notebook({activeNote,onNote,project,sub,people,userUid,manager,member,preview,openTab}){
  const path=scopePath(project,sub)
  const pi=!!auth.currentUser?.emailVerified&&isAdminEmail(auth.currentUser.email)
  const allowed=!preview&&!!userUid&&(pi||manager||member&&sub.participantIds?.includes(userUid))
  const notes=useRows([...path,'notebook'],allowed)
  const records=useRows([...path,'records'],allowed)
  const minutes=useRows(['research_projects',project.id,'meeting_records',sub.id,'meetings'],allowed)
- const [filter,choose]=useState('all'),[search,find]=useState(''),[active,select]=useState(''),[draft,edit]=useState(null)
+ const scope='notes:'+project.id+':'+sub.id
+ const prior=savedView(userUid,scope)
+ const [filter,choose]=useState(prior?.filter||'all'),[search,find]=useState(prior?.search||''),[draft,edit]=useState(null)
+ const [localNote,setLocalNote]=useState('')
+ const active=activeNote??localNote
+ const select=id=>{setLocalNote(id);onNote?.(id)}
+ useRememberView(userUid,scope,{filter,search})
  const [busy,setBusy]=useState(false),[error,warn]=useState(''),[review,comment]=useState('')
  const name=uid=>people.find(p=>p.uid===uid)?.name||uid||'—'
  const eligible=people.filter(p=>sub.participantIds?.includes(p.uid))
