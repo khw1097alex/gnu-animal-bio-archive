@@ -382,7 +382,7 @@ function AreaDetails({category,period,member,busy,locked,error,onDismiss,childre
   <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3">
    <div className="flex items-center justify-between gap-2">
     <div><p className="text-xs text-slate-500">{member} · {period.replace('-H1','년 상반기 (first half)').replace('-H2','년 하반기 (second half)')}</p>
-     <h2 className="font-semibold">{category==='project'?'프로젝트 참여 내역 (Project participation)':'목표 및 실적 상세 내역 (Goal and result details)'}</h2></div>
+     <h2 className="font-semibold">{categories[category]}</h2></div>
     <button type="button" disabled={busy} className={outline} onClick={onDismiss}>닫기 (Close)</button>
    </div>
    {locked&&<p className="text-sm">평가가 확정되어 조회만 가능합니다. (Review finalized. Read only.)</p>}
@@ -425,8 +425,8 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  <div className={panel}><h3 className="font-semibold">반기 성과 영역별 달성률 (Half-year Achievement by Category)</h3>{Object.entries(categories).filter(([k])=>goals.some(g=>g.category===k)).map(([k,label])=>{const list=goals.filter(g=>g.category===k),r=avg(list);return <div key={k} className="space-y-1.5"><div className="flex items-center gap-2"><span className="flex-1 text-sm">{label}</span><span className="text-xs text-slate-600">승인 (Approved) {list.filter(g=>g.status==='approved').length} / {list.length}건</span><b className="w-14 text-right text-red-700">{fmt(r)}</b></div><div className="h-3.5 rounded bg-[#F3EBDD]"><div className="h-full rounded bg-[#A6864A]" style={{width:(r||0)+'%'}}/></div></div>})}{!goals.length&&<p className="text-sm text-slate-500">등록된 반기 목표 없음 (No half-year goals)</p>}<p className="text-xs text-slate-600">목표별 승인 실적 달성률(최대 100%)의 평균을 표시합니다. (Mean of approved goal completion rates, capped at 100%.)</p></div>
  <nav className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[['plan','반기 목표·성과','Half-year Goals & Results'],['review','월별 평가 미팅','Monthly Review'],['outputs','연계 연구성과','Linked Outputs'],['half','반기 종합평가','Half-year Evaluation']].map(([k,ko,en])=><button key={k} className={'rounded-lg border p-3 text-left '+(tab===k?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')} onClick={()=>setTab(k)}><span className="block font-medium text-sm">{ko}</span><span className="block text-xs text-slate-600">({en})</span></button>)}</nav>
  {locked&&<p className="rounded bg-[#F3EBDD] p-3 text-sm">반기 평가 확정 · 수정 잠금 (Finalized · Read only)</p>}
- {tab==='plan'&&<>
- {ready&&!gs.error&&<AchievementHistory key={uid+period} uid={uid} period={period} goals={goals}/>}
+ {tab==='plan'&&<HistoryProvider key={uid+period} uid={uid} period={period} enabled={!gs.error}>{archive=><>
+ {!gs.error&&<AchievementHistory archive={archive} period={period} goals={goals}/>}
  <section className={panel}>
  <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">성과 영역별 목표 및 실적 (Goals and results by area)</h3><p className="text-xs text-slate-600">(Goals & Results by Category)</p></div><button type="button" aria-pressed={category==='all'} className={outline+(category==='all'?' bg-[#F3EBDD]':'')} onClick={()=>{setCategory('all');setShowGoalForm(false)}}><LayoutGrid className="mr-1 inline h-4 w-4"/>전체 보기 (All)</button></div>
  <p className="text-xs text-slate-600">연구원 목표 저장 → PI 목표 승인 → 연구원 실적 승인 요청 → PI 실적 승인 · 프로젝트 참여는 자동 집계됩니다. (Save goal → PI approval → Submit result → PI approval. Project participation is counted automatically.)</p>
@@ -437,10 +437,11 @@ export default function IndividualPerformance({userUid,isAdmin,enabled,initialUi
  </section>
  <AreaDetails category={category} period={period} member={isAdmin?members.find(m=>m.id===uid)?.profile?.name||'연구실원 (Lab members)':'내 성과 (My results)'} locked={locked} busy={busy} error={error}
  onDismiss={()=>{setCategory('all');setShowGoalForm(false);setError('')}}>
+ {category!=='all'&&!gs.error&&<CategoryComparison archive={archive} category={category} period={period} goals={goals} projects={projects} uid={uid} rows={rows} notice={notice}/>}
  {(category==='all'||category==='project')&&<ProjectRecords rows={rows} notice={notice} legacy={legacy} deleteBase={isAdmin&&ready&&!locked&&!busy?base:null} member={memberName}/>}
  {category!=='project'&&<div className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold text-[#72582D]">{category==='all'?'전체 반기 목표 및 성과 (All goals and results for this period)':categories[category]}</h3><p className="text-xs text-slate-600">{goals.filter(g=>category==='all'||g.category===category).length}개 목표 (Goals)</p></div>{!locked&&!showGoalForm&&canStudent&&<button type="button" className={btn} onClick={()=>{setGoalCategory(category==='all'?'thesis':category);setShowGoalForm(v=>!v)}}><Plus className="mr-1 inline h-4 w-4"/>지표별 목표 등록 (Add Goal)</button>}</div>
  {!locked&&canStudent&&showGoalForm&&<form className={panel+' grid gap-3 sm:grid-cols-2'} onSubmit={addGoal}><div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><h3 className="font-semibold">반기 성과목표 등록 (Add Half-year Goal)</h3><button type="button" className={outline} onClick={()=>setShowGoalForm(false)}>취소 (Cancel)</button></div>{category!=='all'?<input type="hidden" name="category" value={category}/>:<label className="text-sm">성과 영역 (Category)<select name="category" className={field} value={goalCategory} onChange={e=>setGoalCategory(e.target.value)}>{Object.entries(categories).filter(([k])=>k!=="project").map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>}<GoalFields key={uid+period+goalCategory} area={goalCategory}/><button className={btn} disabled={busy}>저장 및 목표 승인 요청 (Save and request goal approval)</button><p className="text-sm text-slate-600 sm:col-span-2">저장한 목표는 PI만 수정할 수 있습니다. (Only the PI can edit saved goals.)</p></form>}
- {goals.filter(g=>category==='all'||g.category===category).map(g=><div key={uid+period+g.id} {...(reviewItem&&uid===reviewItem.uid&&g.id===reviewItem.key&&period===reviewItem.reviewPeriod?{ref:onReviewReady,tabIndex:-1,'data-review-target':true}:{})}><GoalCard member={memberName} g={g} base={base} canStudent={canStudent} isAdmin={isAdmin} locked={locked||busy} linked={linked} perform={perform}/></div>)}{!goals.some(g=>category==='all'||g.category===category)&&<p className="text-sm text-slate-500">등록된 목표 없음 (No goals)</p>}</div>}</AreaDetails></>}
+ {goals.filter(g=>category==='all'||g.category===category).map(g=><div key={uid+period+g.id} {...(reviewItem&&uid===reviewItem.uid&&g.id===reviewItem.key&&period===reviewItem.reviewPeriod?{ref:onReviewReady,tabIndex:-1,'data-review-target':true}:{})}><GoalCard member={memberName} g={g} base={base} canStudent={canStudent} isAdmin={isAdmin} locked={locked||busy} linked={linked} perform={perform}/></div>)}{!goals.some(g=>category==='all'||g.category===category)&&<p className="text-sm text-slate-500">등록된 목표 없음 (No goals)</p>}</div>}</AreaDetails></>}</HistoryProvider>}
  {tab==='review'&&<><AttendanceReference uid={uid} months={[month]} enabled={enabled}/><section className={panel}><h3 className="font-semibold">월별 개인 미팅 현황 (Monthly Meeting Schedule)</h3><div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{months.map(m=>{const r=reviews.find(x=>x.id===m);return <button key={m} type="button" onClick={()=>setMonthNo(Number(m.slice(5)))} className={'rounded-lg border p-2 text-left '+(month===m?'border-[#A6864A] bg-[#F3EBDD]':'border-[#E4E7EC] bg-white')}><span className="block text-sm font-semibold">{Number(m.slice(5))}월</span><span className="block text-xs text-slate-600">{r?.reviewedAt?'미팅 완료 (Meeting completed)':r?.selfAssessment?'미팅 준비 (Prepare for meeting)':'미등록 (Not recorded)'}</span>{r?.meetingDate&&<span className="block text-xs text-slate-600">{r.meetingDate}</span>}</button>})}</div></section><label className="text-sm">미팅 월 (Meeting Month)<select className={field} value={month} onChange={e=>setMonthNo(Number(e.target.value.slice(5)))}>{months.map(m=><option key={m}>{m}</option>)}</select></label><ReviewForm key={uid+period+month} record={reviews.find(r=>r.id===month)} month={month} goals={goals} base={base} perform={perform} isAdmin={isAdmin} canStudent={canStudent} locked={locked||busy}/></>}
  {tab==='outputs'&&<section className={panel}><h3 className="font-semibold">핵심·세부 프로젝트 확정 성과 (Confirmed project outputs) ({linked.length})</h3><p className="text-xs text-slate-600">동일 유형·식별자 중복 제외, 기여자 UID 및 실제 확정일 기준. (Deduplicated confirmed outputs.)</p>{linked.map(o=><article key={outputKey(o)} className="border-t border-[#E4E7EC] pt-2 text-sm"><b>{o.title}</b><p className="text-xs text-slate-600">{OUTPUT_TYPES[o.type]} · {o.actualDate} · {o.projectTitle} / {o.subprojectTitle}</p><p>{(o.contributors||[]).filter(c=>c.uid===uid).map(c=>CONTRIBUTION_ROLES[c.role]).join(' / ')}</p></article>)}{!linked.length&&<p className="text-sm text-slate-500">연계 확정 성과 없음 (No linked outputs)</p>}</section>}
  {tab==='half'&&<><AttendanceReference uid={uid} months={months} enabled={enabled}/><HalfReview key={uid+period} base={base} record={summary} goals={goals} reviews={reviews} linked={linked} isAdmin={isAdmin} perform={perform} locked={locked||busy}/></>}
@@ -460,7 +461,7 @@ function approvedResults(rows){
  return rows.filter(g=>Object.hasOwn(indicators,g.category)&&g.status==='approved'&&Number(g.actual)>0)
 }
 
-function AchievementHistory({uid,period,goals}){
+function HistoryProvider({uid,period,enabled,children}){
  const periods=priorPeriods(period)
  const [limit,setLimit]=useState(4)
  const [records,setRecords]=useState({})
@@ -468,7 +469,7 @@ function AchievementHistory({uid,period,goals}){
  const selected=periods.slice(0,limit)
  const missing=selected.filter(p=>!records[p]).join(',')
  useEffect(()=>{
-  if(!missing)return
+  if(!enabled||!missing)return
   let active=true
   async function read(){
    const pending=missing.split(',')
@@ -486,19 +487,86 @@ function AchievementHistory({uid,period,goals}){
   }
   read()
   return ()=>{active=false}
- },[uid,period,limit,retry])
+ },[uid,period,limit,retry,enabled])
  const failed=selected.some(p=>records[p]==='error')
+ const retryLoad=()=>{setRecords({});setRetry(n=>n+1)}
+ const expand=limit<periods.length?()=>setLimit(periods.length):null
+ return children({selected,records,missing,failed,retryLoad,expand})
+}
+
+function projectItems(rows){
+ return rows.flatMap(({p,role,subs})=>[
+  ...(role?['핵심 · '+p.title+' ('+role+')']:[]),
+  ...subs.map(sub=>'세부 · '+sub.title+' / '+p.title)
+ ])
+}
+
+function comparisonRows(category,goals,archive){
+ const current=goals.filter(g=>g.category===category)
+ const pending=current.filter(g=>g.status==='submitted'&&goalApproved(g))
+ const previous=archive.selected.flatMap(p=>Array.isArray(archive.records[p])?
+  archive.records[p].filter(g=>g.category===category).map(g=>({...g,period:p})):[])
+ return {current:[...pending,...current.filter(g=>!pending.includes(g))],pending,previous}
+}
+
+function CategoryComparison({archive,category,period,goals,projects,uid,rows,notice}){
+ const {selected,missing,failed,retryLoad,expand}=archive
+ const project=category==='project'
+ if(project&&notice)return null
+ const {current,pending,previous}=comparisonRows(category,goals,archive)
+ const assignments=project?projectItems(rows):[]
+ const past=project?selected.flatMap(p=>{
+  const months=Array.from({length:6},(_,i)=>p.slice(0,4)+'-'+String(i+(p.endsWith('1')?1:7)).padStart(2,'0'))
+  return projectItems(participation(projects,uid,months)).map(title=>({period:p,title}))
+ }):previous
+ const list='max-h-60 overflow-y-auto divide-y divide-slate-200 text-sm break-words'
+ return <section className="mb-4 grid gap-3 sm:grid-cols-2">
+  <div className="min-w-0 rounded-xl border border-[#E6D6BC] bg-[#FBF8F2] p-3">
+   <h3 className="font-semibold text-[#72582D]">{period} · {project?'참여 프로젝트 (Projects)':'신청 및 승인 현황 (Current)'}</h3>
+   {project?<p className="text-sm">핵심 {rows.filter(r=>r.role).length} · 세부 {rows.reduce((n,r)=>n+r.subs.length,0)}</p>:
+    <p className="my-1 text-sm">실적 심사 중 <b>{pending.length}</b> · 실적 승인 <b>{current.filter(g=>g.status==='approved').length}</b> · 목표 대기 <b>{current.filter(needsGoal).length}</b></p>}
+   <ul className={list}>
+    {project?assignments.map((title,i)=><li className="py-2" key={i}>{title}</li>):current.map(g=>
+     <li key={g.id} className="py-2">
+      <span className={'text-xs font-semibold '+(pending.includes(g)?'text-amber-800':g.status==='approved'?'text-emerald-800':'text-slate-600')}>{stateLabel(g)}</span>
+      <p>{goalDisplay(g.title).split('\n')[0]}</p>
+      <b>{!needsGoal(g)&&g.status!=='planned'&&g.actual!=null?g.actual+' / ': '목표 '}{g.target} {g.unit}</b>
+      {g.summary&&<p className="line-clamp-2 text-xs">{g.summary}</p>}
+     </li>)}
+   </ul>
+   {!(project?assignments:current).length&&<p className="text-sm">등록 내역 없음 (No records)</p>}
+  </div>
+  <div className="min-w-0 rounded-xl border border-slate-200 p-3">
+   <h3 className="font-semibold">{project?'이전 참여 내역 (Past projects)':'이전 승인 실적 (Previously approved)'}</h3>
+   <div className="my-1 flex flex-wrap justify-between gap-1 text-xs text-slate-600">
+    {selected.length>0&&<span>{selected.at(-1)} ~ {selected[0]}</span>}
+    {expand&&<button type="button" className="font-medium text-[#72582D] underline" onClick={expand}>전체 기간 보기 (All periods)</button>}
+   </div>
+   {!project&&missing?<p role="status">조회 중… (Loading…)</p>:!project&&failed?
+    <button type="button" className="underline" onClick={retryLoad}>조회 실패 · 다시 시도 (Retry)</button>:
+    !past.length?<p className="text-sm">조회 기간 내 이전 내역 없음 (No previous records)</p>:
+    <ul className={list}>{past.map((g,i)=><li key={i} className="py-2">
+     <div className="flex justify-between text-xs text-slate-600">{g.period}{!project&&<b className="text-emerald-800">{g.actual} {g.unit}</b>}</div>
+     <p>{project?g.title:goalDisplay(g.title).split('\n')[0]}</p>
+     {g.summary&&<p className="line-clamp-2 text-xs">{g.summary}</p>}
+    </li>)}</ul>}
+  </div>
+ </section>
+}
+
+function AchievementHistory({archive,period,goals}){
+ const {selected,records,missing,failed,retryLoad,expand}=archive
  const history=selected.filter(p=>Array.isArray(records[p])&&records[p].length)
  const current=approvedResults(goals)
  const totals=indicatorTotals([...current,...history.flatMap(p=>records[p])])
  return <section className={panel}>
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h3 className="font-semibold text-[#72582D]">누적 실적 및 이전 성과 (Achievement history)</h3>
-   {limit<periods.length&&<button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setLimit(periods.length)}>전체 기간 보기 (All periods)</button>}
+   {expand&&<button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={expand}>전체 기간 보기 (All periods)</button>}
   </div>
   <p className="text-xs text-slate-600">{selected.at(-1)||period} ~ {period} · 선택 반기 포함, 승인된 실적만 합산 (Approved results through selected period)</p>
   {missing?<p role="status">이전 성과 조회 중… (Loading history…)</p>:failed?
-   <p role="alert">일부 반기 조회 실패 (History unavailable) <button className="underline" onClick={()=>{setRecords({});setRetry(n=>n+1)}}>다시 시도 (Retry)</button></p>:
+   <p role="alert">일부 반기 조회 실패 (History unavailable) <button className="underline" onClick={retryLoad}>다시 시도 (Retry)</button></p>:
    <>
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{totals.map(r=>
      <div key={r.key} className="rounded-lg bg-[#F3EBDD] p-3 text-sm">
