@@ -105,9 +105,10 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
  const scheduleProps={project,sub,kind:'experiment',meetingManage:manager,meetingMember:member,preview,userUid}
  // One linked note per experiment. The two collections share the schedule UUID.
  const noteById=new Map(notes.rows.map(n=>[n.id,n]))
+ const teamLabel=r=>(r.attendeeIds||[]).map(uid=>name(uid)+' · '+(r.roles?.[uid]||'참여')).join(' / ')
  const schedules=records.rows.filter(r=>r.kind==='experiment').map(r=>{
   const linked=noteById.get(r.id),stage=scheduleStage(r,now)
-  return {...r,key:'s'+r.id,kind:'schedule',owner:name(r.ownerUid),stage,linked,
+  return {...r,key:'s'+r.id,kind:'schedule',team:teamLabel(r),owner:name(r.ownerUid),stage,linked,
    state:stage+' · '+(linked?states[linked.status]:!notes.ready?'미확인':r.status==='cancelled'?'—':'미작성')}
  })
  const entries=[
@@ -120,12 +121,12 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
   ...(sub.results||[]).map(r=>({...r,key:'r'+r.id,kind:'shared',tab:'results',owner:name(r.ownerUid),state:'공유'}))
  ].sort((a,b)=>String(b.date||'').localeCompare(a.date||'')||(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))
  const visible=entries.filter(r=>matchesFilter(r,filter,notes.ready)&&
-  [r.title,r.date,r.owner,r.notes,r.decisions,r.method,r.results,r.discussion,r.purpose,r.next,r.feedback,r.summary,r.note&&number(r.id),...(r.participants||r.attendeeIds||[]).map(name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+  [r.title,r.date,r.owner,r.team,r.notes,r.decisions,r.method,r.results,r.discussion,r.purpose,r.next,r.feedback,r.summary,r.note&&number(r.id),...(r.participants||r.attendeeIds||[]).map(name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  const entry=entries.find(r=>r.key===active)
  const source=schedules.find(r=>r.id===(draft?.id||entry?.id))
  const adding=active==='new-schedule'
  function startSchedule(r){
-  start({id:r.id,scheduled:true,kind:'experiment',title:r.title,date:r.date,participants:eligible.slice(0,50).map(p=>p.uid)})
+  start({id:r.id,scheduled:true,kind:'experiment',title:r.title,date:r.date,participants:r.roles?r.attendeeIds:eligible.slice(0,50).map(p=>p.uid)})
  }
  function start(n={},copy=false){
   warn('')
@@ -189,6 +190,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
     <label>기록일<input className={field} type="date" value={draft.date} onChange={e=>edit({...draft,date:e.target.value})}/></label>
     <label>제목<input className={field} value={draft.title} maxLength={200} onChange={e=>edit({...draft,title:e.target.value})}/></label>
    </div>
+   {source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
    {source&&<p className="text-xs text-[#805e26]">연결 일정 · {source.title} · {source.start}–{source.end} KST · 실제 참여 연구원을 확인하세요.</p>}
    {draft.feedback&&<p className="rounded-lg bg-amber-50 p-3">PI 의견 · {draft.feedback}</p>}
    <details><summary className="cursor-pointer">참여 연구원 · {draft.participants.length}명</summary>
@@ -206,6 +208,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
   </fieldset>:entry?<article className="space-y-3 border-t pt-3">
    <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
    <h4 className="text-base font-semibold">{entry.date} · {labels[entry.kind]} · {entry.title}</h4>
+   {entry.note&&source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
    {entry.note&&source&&<button className={button} onClick={()=>select(source.key)}>연결된 실험 일정 · {source.date} {source.start} →</button>}
    {entry.note?<><NoteBody note={entry} name={name}/>
     {entry.revision>1&&<Revisions key={entry.revision} {...{path,name}} note={entry}/>}
@@ -223,10 +226,14 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
     {entry.decisions&&<p className="whitespace-pre-wrap">결정사항 · {entry.decisions}</p>}
     {validLink(entry.url)&&<a className="underline" href={entry.url} target="_blank" rel="noreferrer">자료 보기</a>}
     {entry.kind==='schedule'?<>
+     <div className="rounded-lg bg-[#faf7f0] p-3">
+      <b>참여자 및 역할 · {entry.attendeeIds?.length||0}명</b>
+      <p className="mt-1">{entry.team||'미지정'}</p>
+     </div>
      <p className="text-xs">{entry.published?'연구실 캘린더 연동':'세부 프로젝트 내 일정'}</p>
      {entry.linked?<button className={primary} onClick={()=>select('n'+entry.id)}>연구노트 열기 · {states[entry.linked.status]}</button>
       :entry.status!=='cancelled'&&<button className={primary} disabled={!notes.ready} onClick={()=>startSchedule(entry)}>이 일정으로 연구노트 작성</button>}
-     <DetailWorkspace {...scheduleProps} scheduleId={entry.id}/>
+     <DetailWorkspace key={entry.id} {...scheduleProps} scheduleId={entry.id}/>
     </>:<button className={button} onClick={()=>openTab(entry.tab)}>관련 탭 열기 →</button>}
    </>}
   </article>:<>
@@ -253,7 +260,7 @@ export default function Notebook({activeNote,onNote,project,sub,people,userUid,m
     {visible.map(r=><button key={r.key} className="grid w-full grid-cols-2 items-center gap-2 px-2 py-3 text-left hover:bg-amber-50 md:grid-cols-[100px_90px_minmax(0,1fr)_100px_154px]" onClick={()=>{select(r.key);comment('');warn('')}}>
      <span className="text-xs tabular-nums text-slate-600">{r.date}{r.kind==='schedule'&&<small className="block">{r.start}–{r.end}</small>}</span>
      <span className={'text-xs font-semibold '+(r.note?'text-[#835d1f]':'text-slate-600')}>{labels[r.kind]}</span>
-     <span className="col-span-2 font-medium md:col-span-1">{r.title}</span>
+     <span className="col-span-2 font-medium md:col-span-1"><span>{r.title}</span>{r.team&&<small className="mt-1 block font-normal text-slate-500">{r.team}</small>}</span>
      <span className="truncate text-xs">{r.owner}</span><span className={'text-xs '+(r.status==='approved'?'text-emerald-700':r.status==='returned'?'text-red-700':'text-slate-600')}>{r.state} ›</span>
     </button>)}
     {!visible.length&&<p className="py-4 text-center text-slate-500">{!preview&&!notes.ready&&!notes.error?'기록 조회 중…':'표시할 기록이 없습니다.'}</p>}

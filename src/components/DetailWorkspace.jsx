@@ -23,10 +23,40 @@ function useRecords(project,sub,kind,allowed,preview){
  },[key,allowed,preview])
  return {...(state.key===key?state:{rows:[],ready:false,error:''}),index}
 }
+const experimentRoles=['참여','실험 책임','시료 준비','실험 수행','측정·분석','기록','결과 검토','보조']
+function ExperimentTeam({members,roles,change,disabled}){
+ const count=Object.keys(roles).length
+ return <fieldset disabled={disabled} className="min-w-0 rounded-xl border border-slate-200 px-3 py-2">
+  <legend className="px-1 text-sm font-semibold">참여자 및 역할 (Participants & roles) · {count}명</legend>
+  <p className="mb-1 text-xs text-slate-500">선택한 참여자는 연구노트 작성 시 자동으로 표시됩니다. 역할은 접근 권한에 영향을 주지 않습니다.</p>
+  {!members.length&&<p className="py-2 text-xs">세부 프로젝트에 등록된 참여자가 없습니다.</p>}
+  <div className="grid gap-x-5 sm:grid-cols-2">{members.map(p=>{
+   const selected=Object.hasOwn(roles,p.uid)
+   return <div key={p.uid} className="flex min-h-11 items-center justify-between gap-2 border-b border-slate-100 py-1">
+    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+     <input type="checkbox" checked={selected} disabled={!selected&&count>=50} onChange={e=>{
+      const next={...roles}
+      if(selected)delete next[p.uid]
+      else next[p.uid]='참여'
+      change(next)
+     }}/><span className="break-words">{p.name||p.email||p.uid}</span>
+    </label>
+    {selected&&<select className="rounded-lg border border-[#dbc79e] bg-white px-2 py-1.5 text-sm" aria-label={(p.name||p.uid)+' 역할'} value={roles[p.uid]} onChange={e=>change({...roles,[p.uid]:e.target.value})}>
+     {experimentRoles.map(role=><option key={role}>{role}</option>)}
+    </select>}
+   </div>
+  })}</div>
+ </fieldset>
+}
 export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind,canEdit,meetingManage,meetingMember,preview,userUid}){
  const current=auth.currentUser,admin=!!(current?.emailVerified&&isAdminEmail(current.email)),people=roster(project),isParticipant=(sub.participantIds||[]).includes(userUid)&&(project.members||[]).some(p=>p.uid===userUid&&p.email===current?.email)
  const allowed=!!userUid&&!preview&&(admin||meetingManage||(meetingMember&&isParticipant))
  const data=useRecords(project,sub,kind,allowed,preview),[error,setError]=useState(''),[busy,setBusy]=useState(false),[driveFiles,setDriveFiles]=useState([]),[driveBusy,setDriveBusy]=useState(false),[driveMessage,setDriveMessage]=useState(''),[attendees,setAttendees]=useState([]),[published,setPublished]=useState(kind==='experiment'),[invite,setInvite]=useState(null),[notice,setNotice]=useState(''),[diagnostic,setDiagnostic]=useState(null)
+ const [roles,setRoles]=useState({})
+ const [editing,setEditing]=useState(null)
+ const members=people.filter(p=>sub.participantIds?.includes(p.uid))
+ const assignments=()=>({attendeeIds:Object.keys(roles),roles})
+ const team=<ExperimentTeam members={members} roles={roles} change={setRoles} disabled={busy}/>
  const folder=data.rows.find(x=>x.kind==='folder'&&x.ownerUid===userUid)
  const mayWrite=allowed&&data.ready&&!busy
  const name=uid=>people.find(p=>p.uid===uid)?.name||uid
@@ -44,10 +74,10 @@ export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind
    }
    await runTransaction(db,async tx=>{
     const r=ref(id),snap=await tx.get(r);let eventRef=null,eventSnap=null
-    if(calendarPayload||existing?.published){const d=calendarPayload?.date||existing.date;eventRef=doc(db,'lab_calendar',d.slice(0,7),'events',id);eventSnap=await tx.get(eventRef)}
+    if(calendarPayload||(existing?.published&&payload.status)){const d=calendarPayload?.date||existing.date;eventRef=doc(db,'lab_calendar',d.slice(0,7),'events',id);eventSnap=await tx.get(eventRef)}
     if(existing){if(!snap.exists()||snap.data().ownerUid!==existing.ownerUid||snap.data().updatedAt?.seconds!==existing.updatedAt?.seconds||snap.data().updatedAt?.nanoseconds!==existing.updatedAt?.nanoseconds)throw Error('기록이 변경되었습니다. 다시 확인하세요. (Record changed.)')
       tx.update(r,{...payload,updatedAt:serverTimestamp()})
-      if(existing.published){if(!eventSnap?.exists())throw Error('연결된 통합 일정이 없습니다. (Linked calendar event missing.)');tx.update(eventRef,{status:payload.status,updatedAt:serverTimestamp()})}
+      if(existing.published&&payload.status){if(!eventSnap?.exists())throw Error('연결된 통합 일정이 없습니다. (Linked calendar event missing.)');tx.update(eventRef,{status:payload.status,updatedAt:serverTimestamp()})}
     }else{if(snap.exists())throw Error('이미 등록된 기록입니다. (Already registered.)')
       tx.set(r,{...payload,subIndex:data.index,ownerUid:current.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
       if(calendarPayload){if(eventSnap.exists())throw Error('통합 일정이 이미 등록되어 있습니다. (Calendar event exists.)');tx.set(eventRef,{...calendarPayload,ownerUid:current.uid,ownerName:calendarName,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})}
@@ -73,10 +103,10 @@ export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind
  if(!title||!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(date)||!start||!end||end<=start){setError('일정명과 시작·종료 시간을 확인하세요. (Check schedule and times.)');return}
  if(kind==='meeting'&&!attendees.length){setError('참석자를 선택하세요. (Select attendees.)');return}
  const publish=kind==='experiment'&&published
- const payload={kind,title,date,start,end,location,notes,status:'planned',attendeeIds:kind==='meeting'?[...attendees]:[],published:publish}
+ const payload={kind,title,date,start,end,location,notes,status:'planned',...(kind==='meeting'?{attendeeIds:[...attendees]}:assignments()),published:publish}
  const calendarPayload=publish?{date,category:'experiment',title:('실험 · '+title).slice(0,200),start,end,location,notes:'',status:'planned'}:null
  const id=crypto.randomUUID()
- if(await saveRecord(id,payload,null,calendarPayload)){form.reset();setAttendees([]);setPublished(kind==='experiment');onScheduled?.(id);setNotice('일정 등록 완료 (Schedule saved)');if(kind==='meeting')setInvite(payload)}
+ if(await saveRecord(id,payload,null,calendarPayload)){form.reset();setAttendees([]);setRoles({});setPublished(kind==='experiment');onScheduled?.(id);setNotice('일정 등록 완료 (Schedule saved)');if(kind==='meeting')setInvite(payload)}
  }
  const routes=useRecipients(kind==='meeting'&&invite?people:[])
  const addresses=r=>!routes.ready?[]:[...new Set((r.attendeeIds||[]).map(uid=>routes.address(people.find(p=>p.uid===uid))).filter(x=>emailPattern.test(x||'')))]
@@ -88,7 +118,24 @@ export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind
  if(scheduleId){
   const row=data.rows.find(r=>r.id===scheduleId)
   return <div className="space-y-2">
-   {row&&statusActions(row)}
+   {row?.status==='planned'&&(admin||row.ownerUid===userUid)&&(editing?
+    <form className="space-y-2" onSubmit={async e=>{
+     e.preventDefault()
+     if(await saveRecord(editing.id,assignments(),editing))setEditing(null)
+    }}>
+     {team}
+     <div className="flex gap-2">
+      <button disabled={!mayWrite} className={btn}>배정 저장</button>
+      <button type="button" className={outline} disabled={busy} onClick={()=>setEditing(null)}>수정 취소</button>
+     </div>
+    </form>:<div className="flex flex-wrap gap-2">
+     <button type="button" className={outline} disabled={!mayWrite} onClick={()=>{
+      setError('')
+      setRoles(Object.fromEntries(members.filter(p=>row.attendeeIds?.includes(p.uid)).map(p=>[p.uid,row.roles?.[p.uid]||'참여'])))
+      setEditing(row)
+     }}>참여자·역할 수정</button>
+     {statusActions(row)}
+    </div>)} 
    {(error||data.error)&&<p role="alert" className="text-red-700">{error||data.error}</p>}
   </div>
  }
@@ -100,7 +147,7 @@ export default function DetailWorkspace({onScheduled,scheduleId,project,sub,kind
  {folder&&<><button disabled={!mayWrite||driveBusy} type="button" className={outline} onClick={loadPdfs}>{driveBusy?'조회 중 (Loading)':'내 폴더 PDF 목록 불러오기 (Google 권한 동의) (Load PDFs from my folder with Google permission)'}</button>{driveMessage&&<p className="text-xs text-slate-600">{driveMessage}</p>}{driveFiles.map(x=><div key={x.id} className="flex items-center gap-2 border-b border-slate-100 py-2 text-sm"><FileText className="h-4 w-4 shrink-0"/><span className="min-w-0 flex-1 break-words">{x.name}</span><button type="button" className={outline} disabled={!mayWrite||data.rows.some(r=>r.kind==='pdf'&&r.driveId===x.id&&r.ownerUid===userUid)} onClick={()=>registerPdf(x.id,x.name)}>연동 (Link)</button></div>)}</>}
  <form className="space-y-2 border-t border-slate-200 pt-3" onSubmit={addPdf}><h4 className="font-medium">PDF 직접 연동 (Link PDF)</h4><input required name="title" maxLength={300} className={field} placeholder="문헌 제목 (Title)"/><input required name="url" type="url" className={field} placeholder="Google Drive PDF 공유 링크 (Shared PDF link)"/><textarea name="summary" maxLength={2000} className={field} placeholder="RAG 활용 목적 또는 문헌 요약 (Optional)"/><button disabled={!mayWrite} className={btn}>PDF 연동 (Link PDF)</button></form>
  <h4 className="font-semibold">연동 문헌 목록 (Linked PDFs)</h4>{data.rows.filter(x=>x.kind==='pdf').map(x=><article key={x.id} className="border-b border-slate-100 py-2 text-sm"><a className="font-semibold text-[#72582D] underline break-words" href={googleFile(x.driveId)} target="_blank" rel="noreferrer">{x.title}</a><p className="text-xs text-slate-500">{name(x.ownerUid)}</p>{x.summary&&<p className="whitespace-pre-wrap break-words">{x.summary}</p>}</article>)}{data.ready&&!data.rows.some(x=>x.kind==='pdf')&&<p className="text-sm text-slate-500">연동 문헌 없음 (No linked PDFs)</p>}</>:<>
- <form className="space-y-3" onSubmit={addSchedule}><label className="text-sm block">{kind==='meeting'?'회의명 (Meeting title)':'실험명 (Experiment title)'} (Title)<input required name="title" maxLength={180} className={field}/></label><div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">일자 (Date)<input required name="date" type="date" defaultValue={dateNow()} min="2000-01-01" max="2099-12-31" className={field}/></label><label className="text-sm">시작 (Start)<input required name="start" type="time" className={field}/></label><label className="text-sm">종료 (End)<input required name="end" type="time" className={field}/></label></div><input name="location" maxLength={200} className={field} placeholder="장소 / 장비 (Location / Equipment)"/><textarea name="notes" maxLength={2000} className={field} placeholder="일정 설명 / 준비사항 (Notes)"/>{kind==='meeting'?<fieldset className="rounded-lg border border-slate-200 p-3"><legend className="text-sm font-medium">참석자 (Attendees)</legend><div className="grid gap-2 sm:grid-cols-2">{people.map(p=><label className="flex items-center gap-2 text-sm" key={p.uid}><input type="checkbox" checked={attendees.includes(p.uid)} onChange={e=>setAttendees(old=>e.target.checked?[...new Set([...old,p.uid])]:old.filter(x=>x!==p.uid))}/><span className="break-words">{p.name}{!emailPattern.test(p.email||'')?' · 이메일 미등록 (Email missing)':''}</span></label>)}</div></fieldset>:<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/><span>연구실 통합캘린더에도 표시 (Share to laboratory calendar)<br/><span className="text-xs text-slate-500">일정명·시간·장소만 공개되며 실험 설명은 공유하지 않습니다. (Only the title, time and location are shared. The description stays private.)</span></span></label>}<button disabled={!mayWrite} className={btn}><Plus className="inline h-4 w-4"/> {kind==='meeting'?'회의 등록 및 초대 준비 (Save & Prepare Invitation)':'일정 등록 (Save Schedule)'}</button></form>
+ <form className="space-y-3" onSubmit={addSchedule}><label className="text-sm block">{kind==='meeting'?'회의명 (Meeting title)':'실험명 (Experiment title)'} (Title)<input required name="title" maxLength={180} className={field}/></label><div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">일자 (Date)<input required name="date" type="date" defaultValue={dateNow()} min="2000-01-01" max="2099-12-31" className={field}/></label><label className="text-sm">시작 (Start)<input required name="start" type="time" className={field}/></label><label className="text-sm">종료 (End)<input required name="end" type="time" className={field}/></label></div><input name="location" maxLength={200} className={field} placeholder="장소 / 장비 (Location / Equipment)"/><textarea name="notes" maxLength={2000} className={field} placeholder="일정 설명 / 준비사항 (Notes)"/>{kind==='experiment'&&team}{kind==='meeting'?<fieldset className="rounded-lg border border-slate-200 p-3"><legend className="text-sm font-medium">참석자 (Attendees)</legend><div className="grid gap-2 sm:grid-cols-2">{people.map(p=><label className="flex items-center gap-2 text-sm" key={p.uid}><input type="checkbox" checked={attendees.includes(p.uid)} onChange={e=>setAttendees(old=>e.target.checked?[...new Set([...old,p.uid])]:old.filter(x=>x!==p.uid))}/><span className="break-words">{p.name}{!emailPattern.test(p.email||'')?' · 이메일 미등록 (Email missing)':''}</span></label>)}</div></fieldset>:<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)}/><span>연구실 통합캘린더에도 표시 (Share to laboratory calendar)<br/><span className="text-xs text-slate-500">일정명·시간·장소만 공개되며 실험 설명은 공유하지 않습니다. (Only the title, time and location are shared. The description stays private.)</span></span></label>}<button disabled={!mayWrite} className={btn}><Plus className="inline h-4 w-4"/> {kind==='meeting'?'회의 등록 및 초대 준비 (Save & Prepare Invitation)':'일정 등록 (Save Schedule)'}</button></form>
  {notice&&<p role="status" className="text-sm font-medium text-emerald-700">{notice}</p>}
  {kind==='meeting'&&invite&&<div className="rounded-xl border border-[#D9DEE6] bg-[#F5F6F8] p-4 space-y-2"><h4 className="font-semibold text-slate-900">회의 초대 메일 발송 (Send Meeting Invitation)</h4><p className="text-sm">{invite.title} · {invite.date} · {invite.start}–{invite.end} KST</p><p className="text-xs text-slate-600 break-all">{routes.failed&&deliveryWarning} 수신자 (To): {!routes.ready?'확인 중 (Loading…)':addresses(invite).join(', ')||'등록된 이메일 없음 (No email addresses)'}</p>{addresses(invite).length!==(invite.attendeeIds||[]).length&&<p className="text-xs text-amber-700">일부 참석자의 이메일이 없거나 중복됩니다. 수신자를 확인하세요. (Some emails are missing or duplicated. Check recipients.)</p>}<div className="flex flex-wrap gap-2">{addresses(invite).length>0&&<a className={btn} href={mailUrl(invite)} target="_blank" rel="noreferrer"><Mail className="inline h-4 w-4"/> Gmail에서 초대 메일 보내기 (Send invitation via Gmail)</a>}<a className={outline} href={calUrl(invite)} target="_blank" rel="noreferrer">Google Calendar에 추가 (Add to Google Calendar)</a><button type="button" className={outline} onClick={()=>setInvite(null)}>닫기 (Close)</button></div><p className="text-xs text-slate-500">Gmail 작성 화면에서 수신자와 내용을 확인한 후 전송하세요. 실제 발송 여부는 시스템에서 확인하지 않습니다. (Review recipients and send in Gmail. Delivery cannot be verified here.)</p></div>}
  {!onScheduled&&<> {kind==='experiment'&&data.ready&&<ExperimentTimeline rows={data.rows} name={name}/>}
