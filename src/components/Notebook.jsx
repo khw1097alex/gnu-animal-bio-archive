@@ -3,7 +3,7 @@ import MeetingRecords from './MeetingRecords'
 import {ExperimentTimeline} from './WorkspaceVisuals'
 import DetailWorkspace,{isExperimentPI} from './DetailWorkspace'
 import {savedView,useRememberView} from '../services/projectHistory'
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useRef} from 'react'
 import {collection,doc,onSnapshot,query,where,runTransaction,serverTimestamp,getDocsFromServer} from 'firebase/firestore'
 import {auth,db} from '../firebase'
 import {isAdminEmail} from '../config/admin'
@@ -204,19 +204,16 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
    date:copy?today():n.date||today(),title:copy?n.title+' (복사)':n.title||'',participants:(n.participants||[]).filter(id=>eligible.some(p=>p.uid===id)&&(!schedules.some(r=>r.id===n.id)||isTeamMember(id))),
    feedback:copy?'':n.feedback||'',links:copy?'':n.links||''})
  }
+ const confirmRef=useRef(null)
+ const [target,askDelete]=useState(null)
+ useEffect(()=>{
+  if(target)confirmRef.current?.showModal()
+ },[target])
  function mayDelete(n){
   return allowed&&n?.note&&(pi||(n.author===userUid&&['draft','returned'].includes(n.status)))
  }
  async function removeNote(n){
   if(busy||!notes.ready||!mayDelete(n))return
-  const prompt=[
-   '이 연구노트를 삭제할까요?',
-   n.date+' · '+n.title+' · '+n.authorName,
-   '노트와 이전 버전이 모두 삭제되며 복구할 수 없습니다.',
-   n.status==='approved'?'개인 성과의 승인 노트 집계에서도 제외됩니다.':'',
-   '연결된 실험 일정과 외부 첨부 파일은 유지됩니다.'
-  ].filter(Boolean).join('\n\n')
-  if(!window.confirm(prompt))return
   setBusy(true);warn('');setRemoved('')
   try{
    const ref=doc(db,...path,'notebook',n.id)
@@ -231,7 +228,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
     for(const version of history.docs)tx.delete(version.ref)
     tx.delete(ref)
    })
-   comment('');toggle('');setRemoved(n.title);select('')
+   askDelete(null);comment('');toggle('');setRemoved(n.title);select('')
   }catch(e){
    warn(e.code==='permission-denied'?'삭제 권한과 Firestore 규칙을 확인하세요.':e.code?'연구노트를 삭제하지 못했습니다. '+e.code:e.message)
   }finally{setBusy(false)}
@@ -314,10 +311,11 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   </fieldset>:entry?<article className="space-y-3 border-t pt-3">
    <div className="flex items-center justify-between gap-2">
     <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
-    {mayDelete(entry)&&<button type="button" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" onClick={()=>removeNote(entry)}>
+    {mayDelete(entry)&&<button type="button" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" onClick={()=>{warn('');askDelete(entry)}}>
      <Trash2 size={14} aria-hidden="true"/>노트 삭제
     </button>}
    </div>
+   {entry.note&&!mayDelete(entry)&&<p className="text-xs text-slate-500">{['approved','pending'].includes(entry.status)?'검토 중이거나 승인된 노트는 PI만 삭제할 수 있습니다.':'이 노트는 작성자와 PI만 삭제할 수 있습니다.'}</p>}
    <h4 className="text-base font-semibold">{entry.date} · {labels[entry.kind]} · {entry.title}</h4>
    {entry.note&&source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
    {entry.note&&source&&<button className={button} disabled={busy} onClick={()=>select(source.key)}>연결된 실험 일정 · {source.date} {source.start} →</button>}
@@ -386,14 +384,19 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
    </div>}
    {savedCount>1&&<p role="status" className="text-sm text-emerald-700">실험 일정 {savedCount}건을 등록했습니다. <button className="underline" onClick={()=>setSavedCount(0)}>닫기</button></p>}
    <div className="divide-y divide-slate-100 border-y border-slate-100">
-    {visible.map(r=><button type="button" key={r.key} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-1 py-3 text-left hover:bg-amber-50/60 md:grid-cols-[92px_78px_minmax(0,1fr)_96px_124px_16px] md:px-2" onClick={()=>{select(r.key);comment('');warn('')}}>
+    {visible.map(r=><div key={r.key} className="flex items-center gap-1">
+    <button type="button" disabled={busy} className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-1 py-3 text-left hover:bg-amber-50/60 md:grid-cols-[92px_78px_minmax(0,1fr)_96px_142px_16px] md:px-2" onClick={()=>{select(r.key);comment('');warn('')}}>
      <span className="col-start-2 row-start-2 text-xs tabular-nums text-slate-500 md:col-auto md:row-auto">{r.date}{r.kind==='schedule'&&r.start&&<small className="block">{r.start}–{r.end}</small>}</span>
      <span className={'col-start-1 row-start-1 w-fit rounded-md px-2 py-1 text-xs font-medium md:col-auto md:row-auto '+(r.note?'bg-[#faf4e7] text-[#805d25]':'bg-slate-100 text-slate-600')}>{labels[r.kind]}</span>
      <span className="min-w-0 font-medium"><span>{r.minutesRecord&&!r.focus?r.title?.replace(/^체크리스트 · (?:업무지시 · |이슈 · )?/,''):r.title}</span>{r.team&&<small className="mt-1 block truncate font-normal text-slate-500">{r.team}</small>}</span>
      <span className="col-start-1 row-start-2 max-w-20 truncate text-xs text-slate-500 md:col-auto md:row-auto">{r.owner}</span>
-     <span className={'max-w-28 justify-self-end text-right text-xs '+(r.status==='approved'||r.state==='완료'?'text-emerald-700':r.status==='returned'||r.state==='기한 초과'?'text-red-700':'text-slate-500')}>{r.state==='기록'?'':r.state}</span>
+     <span className={'max-w-28 md:max-w-full justify-self-end text-right text-xs '+(r.status==='approved'||r.state==='완료'?'text-emerald-700':r.status==='returned'||r.state==='기한 초과'?'text-red-700':'text-slate-500')}>{r.state==='기록'?'':r.state}</span>
      <ChevronRight size={15} className="hidden text-slate-400 md:block"/>
-    </button>)}
+    </button>
+    {mayDelete(r)?<button type="button" disabled={busy} title="노트 삭제" aria-label={r.title+' 노트 삭제'} onClick={()=>{warn('');askDelete(r)}} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-2.5 text-xs text-red-700 hover:bg-red-50">
+      <Trash2 size={15} aria-hidden="true"/>삭제
+    </button>:<span className="hidden w-[58px] shrink-0 md:block" aria-hidden="true"/>}
+    </div>)}
     {!visible.length&&<div className="space-y-2 py-6 text-center text-slate-500">{loading?'기록 조회 중…':<>표시할 기록이 없습니다.<div><button type="button" className="text-[#805d25] underline" onClick={()=>viewFilter('all')}>전체 기록 보기</button></div></>}</div>}
    </div>
    </>}
@@ -408,7 +411,18 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
     </div>
    </details>}
   </>}
-  {error&&<p role="alert" className="text-red-700">{error}</p>}
+  {target&&<dialog ref={confirmRef} aria-labelledby="delete-note-heading" onCancel={e=>{if(busy)e.preventDefault();else{askDelete(null);warn('')}}} className="m-auto w-[min(92vw,420px)] rounded-xl bg-white p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/30">
+   <h3 id="delete-note-heading" className="text-base font-semibold">이 연구노트를 삭제할까요?</h3>
+   <p className="my-3 rounded-lg bg-slate-50 p-3 break-words">{target.date} · {target.authorName}<br/><b>{target.title}</b></p>
+   <p>노트와 수정 이력은 복구할 수 없습니다. 연결된 실험 일정과 외부 파일은 유지됩니다.</p>
+   {target.status==='approved'&&<p className="mt-2">개인 성과의 승인 노트 집계에서도 제외됩니다.</p>}
+   {error&&<p className="mt-2 text-red-700" role="alert">{error}</p>}
+   <div className="mt-4 flex justify-end gap-2">
+    <button type="button" autoFocus disabled={busy} className={button} onClick={()=>{askDelete(null);warn('')}}>취소</button>
+    <button type="button" disabled={busy} className="rounded-lg bg-red-700 px-4 py-2 text-white disabled:opacity-50" onClick={()=>removeNote(target)}>{busy?'삭제 중…':'삭제 확인'}</button>
+   </div>
+  </dialog>}
+  {!target&&error&&<p role="alert" className="text-red-700">{error}</p>}
  </section>
 }
 
