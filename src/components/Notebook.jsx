@@ -1,4 +1,4 @@
-import {BookOpen,CalendarDays,ChevronRight,ClipboardList,FlaskConical,MessagesSquare,NotebookPen,Plus,Search,SlidersHorizontal,TriangleAlert,X,ChartColumn} from 'lucide-react'
+import {Trash2,BookOpen,CalendarDays,ChevronRight,ClipboardList,FlaskConical,MessagesSquare,NotebookPen,Plus,Search,SlidersHorizontal,TriangleAlert,X,ChartColumn} from 'lucide-react'
 import MeetingRecords from './MeetingRecords'
 import {ExperimentTimeline} from './WorkspaceVisuals'
 import DetailWorkspace,{isExperimentPI} from './DetailWorkspace'
@@ -116,7 +116,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
  const [filter,choose]=useState(prior?.filter||'all'),[search,find]=useState(prior?.search||''),[draft,edit]=useState(null)
  const [localNote,setLocalNote]=useState('')
  const active=activeNote??localNote
- const select=id=>{setLocalNote(id);onNote?.(id)}
+ const select=id=>{if(id)setRemoved('');setLocalNote(id);onNote?.(id)}
  useRememberView(userUid,scope,{filter,search})
  const [busy,setBusy]=useState(false),[error,warn]=useState(''),[review,comment]=useState('')
  const name=uid=>people.find(p=>p.uid===uid)?.name||uid||'—'
@@ -166,6 +166,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   [r.title,r.date,r.owner,r.team,...taskList(r).flatMap(t=>[t.title,t.action,t.problem,name(t.ownerUid),t.dueDate,...(t.updates||[]).map(u=>u.note)]),r.notes,r.decisions,r.method,r.results,r.discussion,r.purpose,r.next,r.feedback,r.summary,r.note&&number(r.id),...(r.participants||r.attendeeIds||[]).map(name)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  const entry=entries.find(r=>r.key===active)||workRows.find(r=>r.key===active)
  const source=schedules.find(r=>r.id===(draft?.id||entry?.id))
+ const [removed,setRemoved]=useState('')
  const [savedCount,setSavedCount]=useState(0)
  const adding=active==='new-schedule'
  const mode=Object.hasOwn(modes,active)?modes[active]:null
@@ -202,6 +203,38 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   edit({...n,id:copy||!n.id?crypto.randomUUID():n.id,revision:copy?0:n.revision||0,kind:n.kind||'experiment',
    date:copy?today():n.date||today(),title:copy?n.title+' (복사)':n.title||'',participants:(n.participants||[]).filter(id=>eligible.some(p=>p.uid===id)&&(!schedules.some(r=>r.id===n.id)||isTeamMember(id))),
    feedback:copy?'':n.feedback||'',links:copy?'':n.links||''})
+ }
+ function mayDelete(n){
+  return allowed&&n?.note&&(pi||(n.author===userUid&&['draft','returned'].includes(n.status)))
+ }
+ async function removeNote(n){
+  if(busy||!notes.ready||!mayDelete(n))return
+  const prompt=[
+   '이 연구노트를 삭제할까요?',
+   n.date+' · '+n.title+' · '+n.authorName,
+   '노트와 이전 버전이 모두 삭제되며 복구할 수 없습니다.',
+   n.status==='approved'?'개인 성과의 승인 노트 집계에서도 제외됩니다.':'',
+   '연결된 실험 일정과 외부 첨부 파일은 유지됩니다.'
+  ].filter(Boolean).join('\n\n')
+  if(!window.confirm(prompt))return
+  setBusy(true);warn('');setRemoved('')
+  try{
+   const ref=doc(db,...path,'notebook',n.id)
+   const history=await getDocsFromServer(query(collection(db,...path,'noteVersions'),where('noteId','==',n.id)))
+   // Remove exactly this note's immutable history together with the current revision.
+   await runTransaction(db,async tx=>{
+    const current=(await tx.get(ref)).data()
+    if(!current||current.revision!==n.revision||!current.updatedAt?.isEqual(n.updatedAt)||current.author!==n.author||current.status!==n.status)
+     throw Error('기록이 변경되었거나 이미 삭제되었습니다. 목록에서 다시 확인하세요.')
+    if(auth.currentUser?.uid!==userUid||!auth.currentUser.emailVerified||!mayDelete({...current,note:true}))
+     throw Error('삭제 권한을 확인하세요.')
+    for(const version of history.docs)tx.delete(version.ref)
+    tx.delete(ref)
+   })
+   comment('');toggle('');setRemoved(n.title);select('')
+  }catch(e){
+   warn(e.code==='permission-denied'?'삭제 권한과 Firestore 규칙을 확인하세요.':e.code?'연구노트를 삭제하지 못했습니다. '+e.code:e.message)
+  }finally{setBusy(false)}
  }
  async function commit(src,status,reviewing=false){
   if(busy||!notes.ready)return
@@ -279,15 +312,20 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
     <button className={button} onClick={()=>{edit(null);warn('')}}>취소</button>
    </div>
   </fieldset>:entry?<article className="space-y-3 border-t pt-3">
-   <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
+   <div className="flex items-center justify-between gap-2">
+    <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
+    {mayDelete(entry)&&<button type="button" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" onClick={()=>removeNote(entry)}>
+     <Trash2 size={14} aria-hidden="true"/>노트 삭제
+    </button>}
+   </div>
    <h4 className="text-base font-semibold">{entry.date} · {labels[entry.kind]} · {entry.title}</h4>
    {entry.note&&source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
-   {entry.note&&source&&<button className={button} onClick={()=>select(source.key)}>연결된 실험 일정 · {source.date} {source.start} →</button>}
+   {entry.note&&source&&<button className={button} disabled={busy} onClick={()=>select(source.key)}>연결된 실험 일정 · {source.date} {source.start} →</button>}
    {entry.note?<><NoteBody note={entry} name={name}/>
     {entry.revision>1&&<Revisions key={entry.revision} {...{path,name}} note={entry}/>}
     <div className="flex flex-wrap gap-2">
-     {entry.author===userUid&&['draft','returned'].includes(entry.status)&&<button className={button} onClick={()=>start(entry)}>수정</button>}
-     <button className={button} onClick={()=>start(entry,true)}>복사해 새 노트 작성</button>
+     {entry.author===userUid&&['draft','returned'].includes(entry.status)&&<button className={button} disabled={busy} onClick={()=>start(entry)}>수정</button>}
+     <button className={button} disabled={busy} onClick={()=>start(entry,true)}>복사해 새 노트 작성</button>
     </div>
     {pi&&entry.status==='pending'&&<fieldset disabled={busy} className="space-y-2">
      <label>PI 검토 의견<textarea className={field} maxLength={3000} value={review} onChange={e=>comment(e.target.value)}/></label>
@@ -313,6 +351,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
      </>:entry.kind==='meeting'?<><p>참석자 · {(entry.attendeeIds||[]).map(name).join(', ')}</p>{meetingSchedule}</>:<button className={button} onClick={()=>openTab(entry.tab)}>관련 탭 열기 →</button>}
    </>}
   </article>:<>
+   {removed&&<div role="status" className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm"><span>‘{removed}’ 노트를 삭제했습니다.</span><button type="button" onClick={()=>setRemoved('')} aria-label="삭제 안내 닫기"><X size={15}/></button></div>}
    {empty?<div className="space-y-3 py-5 text-center">
     <BookOpen size={30} strokeWidth={1.6} className="mx-auto text-[#967133]"/>
     <h3 className="text-base font-semibold">아직 연구 기록이 없습니다</h3>
