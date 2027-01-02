@@ -21,6 +21,14 @@ const number=id=>'RN-'+id.slice(0,13).toUpperCase()
 const links=value=>(value||'').split(/\n/).map(x=>x.trim()).filter(Boolean)
 function validLink(text){try{return new URL(text).protocol==='https:'}catch{return false}}
 const sections=n=>n.kind==='experiment'?[['purpose','실험 목적'],['method','실험 방법'],['results','실험 결과'],['discussion','고찰']]:[['results',n.kind==='analysis'?'분석 내용 및 해석':'연구 내용']]
+const deleteLabel=r=>r.note?'노트':labels[r.kind]
+const isSchedule=r=>r.kind==='schedule'||r.kind==='meeting'
+const isMinutes=r=>r.minutesRecord&&r.kind==='minutes'
+function sameRecord(a,b){
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return false
+ return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&sameRecord(a[k],b[k]))
+}
 const scopePath=(project,sub)=>['research_projects',project.id,'detail_records',sub.id,'scope',String(sub.storageIndex??project.subprojects.findIndex(s=>s.id===sub.id))]
 function useRows(path,enabled){
  const key=JSON.stringify(path)
@@ -137,7 +145,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
  const schedules=records.rows.filter(r=>r.kind==='experiment').map(r=>{
   const linked=noteById.get(r.id),stage=scheduleStage(r,now)
   const attendeeIds=(r.attendeeIds||[]).filter(isTeamMember)
-  return {...r,key:'s'+r.id,kind:'schedule',attendeeIds,team:teamLabel({attendeeIds,roles:r.roles}),owner:name(r.ownerUid),stage,linked,
+  return {...r,original:r,key:'s'+r.id,kind:'schedule',attendeeIds,team:teamLabel({attendeeIds,roles:r.roles}),owner:name(r.ownerUid),stage,linked,
    state:stage+' · '+(linked?states[linked.status]:!notes.ready?'미확인':r.status==='cancelled'?'—':'미작성')}
  })
  const entries=[
@@ -145,10 +153,10 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   ...notes.rows.map(n=>({...n,key:'n'+n.id,note:true,owner:n.authorName,state:states[n.status]})),
   ...meetings.map(m=>{
     const list=taskList(m),remaining=list.filter(t=>!closed(t)),kind=kindOf(m)
-    return {...m,key:'m'+m.id,kind,owner:name(m.createdBy),minutesRecord:true,
+    return {...m,original:m,legacy:!minutes.rows.includes(m),key:'m'+m.id,kind,owner:name(m.createdBy),minutesRecord:true,
       state:!list.length?'기록':!remaining.length?'완료':remaining.some(overdue)?'기한 초과':remaining.some(t=>t.status==='review')?'검토 요청':'진행 중 '+remaining.length+'건'}
   }),
-  ...records.rows.filter(r=>['meeting','pdf'].includes(r.kind)).map(r=>({...r,key:'s'+r.id,
+  ...records.rows.filter(r=>['meeting','pdf'].includes(r.kind)).map(r=>({...r,original:r,key:'s'+r.id,
    date:r.date||stamp(r.createdAt).slice(0,10),kind:r.kind,
    tab:r.kind==='pdf'?'literature':undefined,owner:name(r.ownerUid),state:states[r.status]||'등록'})),
   ...(sub.results||[]).map(r=>({...r,key:'r'+r.id,kind:'shared',tab:'results',owner:name(r.ownerUid),state:'공유'}))
@@ -210,12 +218,46 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   if(target)confirmRef.current?.showModal()
  },[target])
  function mayDelete(n){
-  return allowed&&n?.note&&(pi||(n.author===userUid&&['draft','returned'].includes(n.status)))
+  if(!allowed||!n)return false
+  if(isMinutes(n)||isSchedule(n))return pi
+  return n.note&&(pi||(n.author===userUid&&['draft','returned'].includes(n.status)))
+ }
+ async function deleteScheduleOrMinutes(n){
+  const changed=()=>{throw Error('기록이 변경됐습니다. 목록에서 다시 확인하세요.')}
+  await runTransaction(db,async tx=>{
+   const user=auth.currentUser
+   if(!user?.emailVerified||user.uid!==userUid||!isAdminEmail(user.email))throw Error('PI 권한을 확인하세요.')
+   if(isMinutes(n)&&n.legacy){
+    const parent=doc(db,'research_projects',project.id)
+    const slots=(await tx.get(parent)).data()?.subprojects
+    const index=Number(path.at(-1)),slot=slots?.[index]
+    if(slot?.id!==sub.id)changed()
+    const matches=(slot.meetings||[]).filter(m=>m.id===n.id)
+    if(matches.length!==1||!sameRecord(matches[0],n.original))changed()
+    tx.update(parent,{subprojects:slots.map((s,i)=>i===index?{...s,meetings:s.meetings.filter(m=>m.id!==n.id)}:s)})
+    return
+   }
+   const ref=isMinutes(n)?doc(db,'research_projects',project.id,'meeting_records',sub.id,'meetings',n.id):doc(db,...path,'records',n.id)
+   const current=(await tx.get(ref)).data()
+   if(!current||!sameRecord({...current,id:n.id},n.original))changed()
+   if(isSchedule(n)&&current.kind==='experiment'&&current.published){
+    const event=doc(db,'lab_calendar',current.date.slice(0,7),'events',n.id)
+    const linked=(await tx.get(event)).data()
+    if(linked){
+     if(linked.category!=='experiment'||linked.date!==current.date||linked.ownerUid!==current.ownerUid)
+      throw Error('연결된 캘린더 일정이 달라 삭제를 중단했습니다.')
+     tx.delete(event)
+    }
+   }
+   tx.delete(ref)
+  })
  }
  async function removeNote(n){
-  if(busy||!notes.ready||!mayDelete(n))return
+  if(busy||!mayDelete(n)||(n.note&&!notes.ready))return
   setBusy(true);warn('');setRemoved('')
   try{
+   if(!n.note)await deleteScheduleOrMinutes(n)
+   else{
    const ref=doc(db,...path,'notebook',n.id)
    const history=await getDocsFromServer(query(collection(db,...path,'noteVersions'),where('noteId','==',n.id)))
    // Remove exactly this note's immutable history together with the current revision.
@@ -228,9 +270,10 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
     for(const version of history.docs)tx.delete(version.ref)
     tx.delete(ref)
    })
+   }
    askDelete(null);comment('');toggle('');setRemoved(n.title);select('')
   }catch(e){
-   warn(e.code==='permission-denied'?'삭제 권한과 Firestore 규칙을 확인하세요.':e.code?'연구노트를 삭제하지 못했습니다. '+e.code:e.message)
+   warn(e.code==='permission-denied'?'삭제 권한과 Firestore 규칙을 확인하세요.':e.code?'기록을 삭제하지 못했습니다. '+e.code:e.message)
   }finally{setBusy(false)}
  }
  async function commit(src,status,reviewing=false){
@@ -312,9 +355,10 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
    <div className="flex items-center justify-between gap-2">
     <button disabled={busy} className="text-xs underline" onClick={()=>{select('');warn('');comment('')}}>← 전체 기록</button>
     {mayDelete(entry)&&<button type="button" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" onClick={()=>{warn('');askDelete(entry)}}>
-     <Trash2 size={14} aria-hidden="true"/>노트 삭제
+     <Trash2 size={14} aria-hidden="true"/>{deleteLabel(entry)} 삭제
     </button>}
    </div>
+   {(isSchedule(entry)||isMinutes(entry))&&!pi&&<p className="text-xs text-slate-500">일정과 회의록은 PI만 삭제할 수 있습니다.</p>}
    {entry.note&&!mayDelete(entry)&&<p className="text-xs text-slate-500">{['approved','pending'].includes(entry.status)?'검토 중이거나 승인된 노트는 PI만 삭제할 수 있습니다.':'이 노트는 작성자와 PI만 삭제할 수 있습니다.'}</p>}
    <h4 className="text-base font-semibold">{entry.date} · {labels[entry.kind]} · {entry.title}</h4>
    {entry.note&&source?.team&&<p className="text-xs">일정 배정 · {source.team}</p>}
@@ -349,7 +393,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
      </>:entry.kind==='meeting'?<><p>참석자 · {(entry.attendeeIds||[]).map(name).join(', ')}</p>{meetingSchedule}</>:<button className={button} onClick={()=>openTab(entry.tab)}>관련 탭 열기 →</button>}
    </>}
   </article>:<>
-   {removed&&<div role="status" className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm"><span>‘{removed}’ 노트를 삭제했습니다.</span><button type="button" onClick={()=>setRemoved('')} aria-label="삭제 안내 닫기"><X size={15}/></button></div>}
+   {removed&&<div role="status" className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm"><span>‘{removed}’ 기록을 삭제했습니다.</span><button type="button" onClick={()=>setRemoved('')} aria-label="삭제 안내 닫기"><X size={15}/></button></div>}
    {empty?<div className="space-y-3 py-5 text-center">
     <BookOpen size={30} strokeWidth={1.6} className="mx-auto text-[#967133]"/>
     <h3 className="text-base font-semibold">아직 연구 기록이 없습니다</h3>
@@ -393,7 +437,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
      <span className={'max-w-28 md:max-w-full justify-self-end text-right text-xs '+(r.status==='approved'||r.state==='완료'?'text-emerald-700':r.status==='returned'||r.state==='기한 초과'?'text-red-700':'text-slate-500')}>{r.state==='기록'?'':r.state}</span>
      <ChevronRight size={15} className="hidden text-slate-400 md:block"/>
     </button>
-    {mayDelete(r)?<button type="button" disabled={busy} title="노트 삭제" aria-label={r.title+' 노트 삭제'} onClick={()=>{warn('');askDelete(r)}} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-2.5 text-xs text-red-700 hover:bg-red-50">
+    {mayDelete(r)?<button type="button" disabled={busy} title={deleteLabel(r)+' 삭제'} aria-label={r.title+' '+deleteLabel(r)+' 삭제'} onClick={()=>{warn('');askDelete(r)}} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-2.5 text-xs text-red-700 hover:bg-red-50">
       <Trash2 size={15} aria-hidden="true"/>삭제
     </button>:<span className="hidden w-[58px] shrink-0 md:block" aria-hidden="true"/>}
     </div>)}
@@ -412,9 +456,11 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
    </details>}
   </>}
   {target&&<dialog ref={confirmRef} aria-labelledby="delete-note-heading" onCancel={e=>{if(busy)e.preventDefault();else{askDelete(null);warn('')}}} className="m-auto w-[min(92vw,420px)] rounded-xl bg-white p-5 text-slate-800 shadow-xl backdrop:bg-slate-900/30">
-   <h3 id="delete-note-heading" className="text-base font-semibold">이 연구노트를 삭제할까요?</h3>
-   <p className="my-3 rounded-lg bg-slate-50 p-3 break-words">{target.date} · {target.authorName}<br/><b>{target.title}</b></p>
-   <p>노트와 수정 이력은 복구할 수 없습니다. 연결된 실험 일정과 외부 파일은 유지됩니다.</p>
+   <h3 id="delete-note-heading" className="text-base font-semibold">{deleteLabel(target)} 삭제를 진행할까요?</h3>
+   <p className="my-3 rounded-lg bg-slate-50 p-3 break-words">{target.date} · {target.authorName||target.owner}<br/><b>{target.title}</b></p>
+   {target.note?<p>노트와 수정 이력은 복구할 수 없습니다. 연결된 실험 일정과 외부 파일은 유지됩니다.</p>
+    :isMinutes(target)?<p>회의록{taskList(target).length>0?'과 후속 업무 '+taskList(target).length+'건 및 진행 이력':''}을 삭제합니다. 복구할 수 없습니다.</p>
+    :<p>선택한 날짜의 일정 한 건{target.published?'과 연결된 연구실 캘린더 일정':''}을 삭제합니다. 다른 날짜의 일정과 작성한 연구노트는 유지됩니다.</p>}
    {target.status==='approved'&&<p className="mt-2">개인 성과의 승인 노트 집계에서도 제외됩니다.</p>}
    {error&&<p className="mt-2 text-red-700" role="alert">{error}</p>}
    <div className="mt-4 flex justify-end gap-2">
