@@ -690,7 +690,11 @@ service cloud.firestore {
       && request.resource.data.revision==resource.data.revision+1
       && request.resource.data.feedback==resource.data.feedback && writableDesign(request.resource.data);
    }
+   function removableNote(n) {
+    return n.author==request.auth.uid && n.status in ['draft','returned'];
+   }
    match /notebook/{noteId} {
+    allow delete: if notebookMember() && removableNote(resource.data);
     allow read: if notebookMember();
     allow create: if notebookMember() && noteId.matches('[a-f0-9-]{36}') && validNote(request.resource.data)
      && request.resource.data.createdAt==request.time && request.resource.data.revision==1
@@ -704,6 +708,9 @@ service cloud.firestore {
      && getAfter(versionPath(request.resource.data.previous)).data=={'noteId':noteId,'data':resource.data};
    }
    match /noteVersions/{versionId} {
+    allow delete: if notebookMember()
+     && removableNote(get(notebookPath(resource.data.noteId)).data)
+     && !existsAfter(notebookPath(resource.data.noteId));
     allow read: if notebookMember();
     allow create: if notebookMember() && versionId.matches('[a-f0-9-]{36}')
      && request.resource.data.keys().hasOnly(['data','noteId'])
