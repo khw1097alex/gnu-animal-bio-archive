@@ -1,3 +1,4 @@
+import {BookOpen,CalendarDays,ChevronRight,ClipboardList,FlaskConical,MessagesSquare,NotebookPen,Plus,Search,SlidersHorizontal,TriangleAlert,X,ChartColumn} from 'lucide-react'
 import MeetingRecords from './MeetingRecords'
 import {ExperimentTimeline} from './WorkspaceVisuals'
 import DetailWorkspace,{isExperimentPI} from './DetailWorkspace'
@@ -61,7 +62,8 @@ function Revisions({path,note,name}){
  </details>
 }
 
-const mainFilters={all:'전체 기록',minutes:'회의록',experiment:'실험기록',results:'결과분석',issue:'이슈',task:'업무지시',schedule:'실험 일정'}
+const tabs={all:'전체',meet:'회의',lab:'실험',work:'업무',results:'결과'}
+const mainFilters={minutes:'회의록',experiment:'실험기록',issue:'이슈',task:'업무지시',schedule:'실험 일정'}
 const extraFilters={actions:'미완료 업무',late:'기한 초과',reviews:'검토 요청'}
 const kindOf=m=>!String(m.title||'').startsWith('체크리스트 · ')?'minutes':m.title.startsWith('체크리스트 · 업무지시 · ')?'task':'issue'
 const taskList=m=>Array.isArray(m.tasks)?m.tasks:Object.values(m.tasks||{})
@@ -76,8 +78,17 @@ function scheduleStage(r,now){
  if(now<r.date+' '+r.start)return '예정'
  return now<r.date+' '+r.end?'진행 중':'완료 확인 필요'
 }
+const detailsFilters={...labels,...mainFilters,notes:'연구노트만',...scheduleFilters,...extraFilters}
+const createTypes=[
+ ['experiment','실험 기록',FlaskConical],['new-minutes','회의록',MessagesSquare],['analysis','결과 분석',ChartColumn],
+ ['journal','연구 일지',NotebookPen],['new-task','업무지시',ClipboardList],['new-issue','이슈',TriangleAlert],
+ ['new-schedule','실험 일정',CalendarDays],['meeting-plan','회의 일정',CalendarDays]
+]
 function matchesFilter(r,filter,ready){
  switch(filter){
+  case 'meet':return ['minutes','meeting'].includes(r.kind)
+  case 'lab':return ['experiment','schedule'].includes(r.kind)
+  case 'work':return true
   case 'results':return ['analysis','result','shared'].includes(r.kind)
   case 'task':return r.kind==='task'||(r.kind==='minutes'&&taskList(r).length>0)
   case 'actions':return taskList(r).some(t=>!closed(t))
@@ -143,7 +154,7 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
   ...(sub.results||[]).map(r=>({...r,key:'r'+r.id,kind:'shared',tab:'results',owner:name(r.ownerUid),state:'공유'}))
  ].sort((a,b)=>String(b.date||'').localeCompare(a.date||'')||(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))
  // Only split tasks for work filters. The full timeline keeps a single row per original record.
- const workViews=['actions','late','reviews','task','issue']
+ const workViews=['work','actions','late','reviews','task','issue']
  const workRows=entries.filter(r=>r.minutesRecord).flatMap(r=>taskList(r).map((t,index)=>{
   const kind=r.kind==='issue'?'issue':'task'
   return {...r,kind,key:'a'+r.id+':'+(t.id||index),focus:t.id,meetingTitle:r.title,
@@ -160,14 +171,27 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
  const mode=Object.hasOwn(modes,active)?modes[active]:null
  const meetingProps={project,sub,people,userUid,canEdit,onSave,busy:parentBusy,canManage:manager,approvedMember:member,preview,source:minutes}
  const next=schedules.filter(s=>['오늘','예정','진행 중'].includes(s.stage)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))[0]
- const viewFilter=key=>{choose(key);find('');select('')}
- const metrics=[
-  ['최근 회의',latest?.date||'—',()=>latest?select('m'+latest.id):viewFilter('minutes')],
-  ['미완료 업무',pendingTasks.length+'건',()=>viewFilter('actions')],
-  ['기한 초과',pendingTasks.filter(overdue).length+'건',()=>viewFilter('late')],
-  ['검토 요청',pendingNotes+tasks.filter(t=>t.status==='review').length+'건',()=>viewFilter('reviews')],
-  ['다음 실험',next?.date||'—',()=>next?select(next.key):viewFilter('upcoming')]
- ]
+ const [panel,toggle]=useState('')
+ const loading=!preview&&[minutes,records,notes].some(s=>!s.ready&&!s.error)
+ const empty=!entries.length&&!loading&&!minutes.error&&!notes.error&&!records.error
+ const viewFilter=key=>{choose(key);find('');toggle('')}
+ const late=pendingTasks.filter(overdue).length
+ const reviews=pendingNotes+tasks.filter(t=>t.status==='review').length
+ const create=key=>{
+  toggle('');warn('');setSavedCount(0)
+  if(Object.hasOwn(kinds,key))start({kind:key})
+  else select(key)
+ }
+ const createButton=allowed&&<button type="button" className={primary+' inline-flex items-center justify-center gap-1.5'} aria-expanded={panel==='new'} onClick={()=>toggle(panel==='new'?'':'new')}>
+  {panel==='new'?<><X size={15}/>닫기</>:<><Plus size={16}/>{empty?'첫 기록 작성':'새 기록'}</>}
+ </button>
+ const picker=<div className="grid grid-cols-2 gap-2 rounded-xl bg-[#f6f7f9] p-3 sm:grid-cols-4">
+  {createTypes.map(([key,title,Icon])=><button key={key} type="button" disabled={Object.hasOwn(kinds,key)&&!notes.ready} onClick={()=>create(key)}
+   className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-3 text-left font-medium hover:border-amber-500 disabled:opacity-40">
+   <Icon size={16} className="shrink-0 text-[#967133]"/>{title}
+  </button>)}
+ </div>
+
  const meetingSchedule=<DetailWorkspace {...scheduleProps} kind="meeting" embeddedMeeting/>
  const meetingTypes=<><option value="new-minutes">회의록</option><option value="new-issue">이슈</option><option value="new-task">업무지시</option></>
  function startSchedule(r){
@@ -219,14 +243,8 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
  const control=(k,label,max,rows=3)=><label key={k} className="block min-w-0">{label}<textarea className={field} rows={rows} maxLength={max} value={draft[k]||''} onChange={e=>edit({...draft,[k]:e.target.value})}/></label>
  if(!allowed&&!preview)return <p>세부 프로젝트 참여자만 연구노트를 볼 수 있습니다.</p>
  return <section className="workspace-card space-y-3 p-4 text-sm [overflow-wrap:anywhere]">
-  <div className="flex flex-wrap items-center justify-between gap-2">
-   <h3 className="font-semibold">통합 연구노트 <small className="text-slate-500">(Lab notebook)</small></h3>
-   {allowed&&!draft&&!adding&&!mode&&!entry&&active!=='meeting-plan'&&<div className="flex flex-wrap gap-2">
-    <button className={button} onClick={()=>select('meeting-plan')}>회의 일정</button>
-    <button className={button} onClick={()=>select('new-minutes')}>＋ 회의록 작성</button>
-    {allowed&&!entry&&<button className={button} onClick={()=>{setSavedCount(0);select('new-schedule')}}>＋ 실험 일정 등록</button>}
-    <button disabled={!notes.ready} className={primary} onClick={()=>start()}>＋ 연구노트 작성</button></div>}
-  </div>
+  {(draft||adding||mode||entry||active==='meeting-plan')&&<h3 className="font-semibold">연구노트</h3>}
+
   {(notes.error||minutes.error||records.error)&&<p role="alert" className="text-red-700">{notes.error?'연구노트 접근 권한과 Firestore 설정을 확인하세요. ':''}{(minutes.error||records.error)&&'일부 기존 기록을 불러오지 못했습니다.'}</p>}
   {mode||active==='meeting-plan'?<div className="space-y-3">
    <button className={button} onClick={()=>select('')}>← 전체 기록</button>
@@ -295,39 +313,61 @@ export default function Notebook({canEdit,onSave,parentBusy,activeNote,onNote,pr
      </>:entry.kind==='meeting'?<><p>참석자 · {(entry.attendeeIds||[]).map(name).join(', ')}</p>{meetingSchedule}</>:<button className={button} onClick={()=>openTab(entry.tab)}>관련 탭 열기 →</button>}
    </>}
   </article>:<>
-   <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-5">
-    {metrics.map(([label,value,go],i)=><button type="button" key={label} className="bg-white px-2 py-2 text-left last:col-span-2 hover:bg-amber-50 sm:px-3 sm:last:col-span-1" onClick={go}>
-     <span className="block text-xs text-slate-500">{label}</span>
-     <b className={'tabular-nums '+(i===2&&value!=='0건'?'text-red-700':'text-slate-800')}>{(!minutes.ready&&i<4||!records.ready&&i===4||!notes.ready&&i===3)&&!preview?'—':value}</b>
-    </button>)}
+   {empty?<div className="space-y-3 py-5 text-center">
+    <BookOpen size={30} strokeWidth={1.6} className="mx-auto text-[#967133]"/>
+    <h3 className="text-base font-semibold">아직 연구 기록이 없습니다</h3>
+    {allowed&&<p className="text-sm text-slate-500">실험이나 회의 내용을 남기거나 다음 일정을 등록하세요.</p>}
+    {createButton}
+    {panel==='new'&&picker}
+   </div>:<>
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex items-center gap-4" role="group" aria-label="기록 유형">
+     {Object.entries(tabs).map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{choose(key);toggle('')}}
+      className={'border-b-2 py-2 text-sm '+(filter===key?'border-[#b48a3c] font-semibold text-[#815b1b]':'border-transparent text-slate-500 hover:text-slate-800')}>{label}</button>)}
+    </div>
+    <div className="ml-auto flex items-center gap-1">
+     <button type="button" aria-label="검색" title="검색" aria-expanded={panel==='search'} className="rounded-lg p-2 hover:bg-slate-100" onClick={()=>toggle(panel==='search'?'':'search')}><Search size={17}/></button>
+     <button type="button" aria-label="상세 필터" title="상세 필터" aria-expanded={panel==='filter'} className="rounded-lg p-2 hover:bg-slate-100" onClick={()=>toggle(panel==='filter'?'':'filter')}><SlidersHorizontal size={17}/></button>
+     {createButton}
+    </div>
    </div>
-   <details className="text-xs text-slate-600"><summary className="cursor-pointer">연구 목표 · {sub.dueDate||'기한 미정'}　업무 완료 {tasks.length-pendingTasks.length}/{tasks.length}건</summary>
-    <p className="mt-1 whitespace-pre-wrap">{sub.objective||'목표 미등록'}</p></details>
-   {latest?.decisions&&<button className="block w-full truncate rounded-lg bg-[#faf7f0] px-3 py-2 text-left text-xs" onClick={()=>select('m'+latest.id)}>최근 결정 · {latest.decisions}</button>}
-   {!!schedules.length&&<details><summary className="cursor-pointer text-xs font-semibold text-[#805a15]">주간 실험 일정 (Weekly schedule)</summary>
-    <ExperimentTimeline rows={schedules} name={name}/>
-   </details>}
+   {panel==='new'&&picker}
+   {panel==='filter'&&<div className="flex flex-wrap gap-2 rounded-lg bg-slate-50 p-3">
+    {Object.entries(detailsFilters).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key} className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs hover:border-amber-500" onClick={()=>{choose(key);toggle('')}}>{label}</button>)}
+   </div>}
+   {(panel==='search'||search||detailsFilters[filter])&&<div className="flex flex-wrap items-center gap-2">
+    {detailsFilters[filter]&&<button className="flex items-center gap-1 rounded-full bg-[#faf4e8] px-3 py-1.5 text-xs" onClick={()=>choose('all')}>{detailsFilters[filter]}<X size={13}/></button>}
+    {(panel==='search'||search)&&<input type="search" autoFocus={panel==='search'} aria-label="기록 검색" placeholder="제목, 내용, 담당자 검색" className="workspace-field min-w-0 flex-1 px-3 py-2" value={search} onChange={e=>find(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){find('');toggle('')}}}/>}
+   </div>}
+   {(pendingTasks.length>0||reviews>0||next)&&<div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-[#faf8f3] px-3 py-2 text-xs">
+    {pendingTasks.length>0&&<button onClick={()=>viewFilter('actions')}>미완료 업무 <b>{pendingTasks.length}</b></button>}
+    {late>0&&<button className="text-red-700" onClick={()=>viewFilter('late')}>기한 초과 <b>{late}</b></button>}
+    {reviews>0&&<button onClick={()=>viewFilter('reviews')}>검토 요청 <b>{reviews}</b></button>}
+    {next&&<button className="max-w-full truncate" onClick={()=>select(next.key)}>다음 실험 <b>{next.date.slice(5).replace('-','.')}</b> · {next.title}</button>}
+   </div>}
    {savedCount>1&&<p role="status" className="text-sm text-emerald-700">실험 일정 {savedCount}건을 등록했습니다. <button className="underline" onClick={()=>setSavedCount(0)}>닫기</button></p>}
-   <div className="flex flex-wrap gap-1">
-    {Object.entries(mainFilters).map(([key,label])=>
-     <button key={key} aria-pressed={filter===key} className={'rounded-lg border px-2 py-1.5 text-xs '+(filter===key?'border-[#d8b16e] bg-[#fbf3e4] text-[#805a15]':'border-slate-200')} onClick={()=>choose(key)}>{label}</button>)}
-   </div>
-   <div className="flex flex-wrap items-center gap-2">
-    <select className="rounded-lg border bg-white p-2" aria-label="기록 필터" value={filter} onChange={e=>choose(e.target.value)}>{Object.entries({...mainFilters,notes:'연구노트만',...scheduleFilters,...labels,...extraFilters}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-    <input type="search" className="min-w-0 flex-1 rounded-lg border bg-white p-2" aria-label="기록 검색" placeholder="제목·내용·작성자 검색" value={search} onChange={e=>find(e.target.value)}/>
-    <span className="text-xs">{visible.length}건</span>
-    {allowed&&['issue','task'].includes(filter)&&<button className={button} onClick={()=>select('new-'+filter)}>＋ {labels[filter]} 등록</button>}
-   </div>
-   <div className="divide-y divide-slate-100">
-    <div className="hidden grid-cols-[100px_90px_minmax(0,1fr)_100px_154px] gap-2 bg-slate-50 px-2 py-2 text-xs text-slate-500 md:grid">{['일자','구분','연구 내용','담당·작성','상태 / 연구노트'].map(t=><span key={t}>{t}</span>)}</div>
-    {visible.map(r=><button key={r.key} className="grid w-full grid-cols-2 items-center gap-2 px-2 py-3 text-left hover:bg-amber-50 md:grid-cols-[100px_90px_minmax(0,1fr)_100px_154px]" onClick={()=>{select(r.key);comment('');warn('')}}>
-     <span className="text-xs tabular-nums text-slate-600">{r.date}{r.kind==='schedule'&&<small className="block">{r.start?r.start+'–'+r.end:'시간 미지정'}</small>}</span>
-     <span className={'text-xs font-semibold '+(r.note?'text-[#835d1f]':'text-slate-600')}>{labels[r.kind]}</span>
-     <span className="col-span-2 font-medium md:col-span-1"><span>{r.title}</span>{r.team&&<small className="mt-1 block font-normal text-slate-500">{r.team}</small>}</span>
-     <span className="truncate text-xs">{r.owner}</span><span className={'text-xs '+(r.status==='approved'?'text-emerald-700':r.status==='returned'||r.state==='기한 초과'?'text-red-700':'text-slate-600')}>{r.state} ›</span>
+   <div className="divide-y divide-slate-100 border-y border-slate-100">
+    {visible.map(r=><button type="button" key={r.key} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-1 py-3 text-left hover:bg-amber-50/60 md:grid-cols-[92px_78px_minmax(0,1fr)_96px_124px_16px] md:px-2" onClick={()=>{select(r.key);comment('');warn('')}}>
+     <span className="col-start-2 row-start-2 text-xs tabular-nums text-slate-500 md:col-auto md:row-auto">{r.date}{r.kind==='schedule'&&r.start&&<small className="block">{r.start}–{r.end}</small>}</span>
+     <span className={'col-start-1 row-start-1 w-fit rounded-md px-2 py-1 text-xs font-medium md:col-auto md:row-auto '+(r.note?'bg-[#faf4e7] text-[#805d25]':'bg-slate-100 text-slate-600')}>{labels[r.kind]}</span>
+     <span className="min-w-0 font-medium"><span>{r.minutesRecord&&!r.focus?r.title?.replace(/^체크리스트 · (?:업무지시 · |이슈 · )?/,''):r.title}</span>{r.team&&<small className="mt-1 block truncate font-normal text-slate-500">{r.team}</small>}</span>
+     <span className="col-start-1 row-start-2 max-w-20 truncate text-xs text-slate-500 md:col-auto md:row-auto">{r.owner}</span>
+     <span className={'max-w-28 justify-self-end text-right text-xs '+(r.status==='approved'||r.state==='완료'?'text-emerald-700':r.status==='returned'||r.state==='기한 초과'?'text-red-700':'text-slate-500')}>{r.state==='기록'?'':r.state}</span>
+     <ChevronRight size={15} className="hidden text-slate-400 md:block"/>
     </button>)}
-    {!visible.length&&<p className="py-4 text-center text-slate-500">{!preview&&!notes.ready&&!notes.error?'기록 조회 중…':'표시할 기록이 없습니다.'}</p>}
+    {!visible.length&&<div className="space-y-2 py-6 text-center text-slate-500">{loading?'기록 조회 중…':<>표시할 기록이 없습니다.<div><button type="button" className="text-[#805d25] underline" onClick={()=>viewFilter('all')}>전체 기록 보기</button></div></>}</div>}
    </div>
+   </>}
+   {(sub.objective||sub.dueDate||latest||tasks.length>0||schedules.length>0)&&<details className="text-xs text-slate-500">
+    <summary className="cursor-pointer py-1">프로젝트 진행 현황</summary>
+    <div className="mt-1 space-y-2 rounded-lg bg-slate-50 p-3">
+     {sub.objective&&<p className="whitespace-pre-wrap">목표 · {sub.objective}</p>}
+     {sub.dueDate&&<p>기한 · {sub.dueDate}</p>}
+     {tasks.length>0&&<button className="block underline" onClick={()=>viewFilter('work')}>업무 완료 {tasks.length-pendingTasks.length}/{tasks.length}건</button>}
+     {latest&&<button className="block text-left" onClick={()=>select('m'+latest.id)}>최근 회의 · {latest.date} · {latest.decisions||latest.title}</button>}
+     {!!schedules.length&&<ExperimentTimeline rows={schedules} name={name}/>}
+    </div>
+   </details>}
   </>}
   {error&&<p role="alert" className="text-red-700">{error}</p>}
  </section>
